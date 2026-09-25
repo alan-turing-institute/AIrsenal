@@ -168,19 +168,15 @@ def squad_for_next_gameweek(
         fpl_team_id=fpl_team_id,
         use_api=use_api,
     )
-    # Every price and club here is read as at the gameweek the move is made in.
-    # Left to default these take the *current* season's next gameweek, which is
-    # not this plan's gameweek at all when replaying a past season.
     for pid_out in outcome.players_out:
-        removed_ok = squad.remove_player(pid_out, gameweek=gameweek)
-        if not removed_ok:
+        if not squad.remove_player(pid_out, gameweek=gameweek):
             msg = f"Failed to remove {pid_out} from squad"
             raise SquadError(msg)
     for pid_in in outcome.players_in:
-        added_ok = squad.add_player(pid_in, gameweek=gameweek)
-        if not added_ok:
+        if not squad.add_player(pid_in, gameweek=gameweek):
             msg = f"Failed to add {pid_in} to squad"
             raise SquadError(msg)
+
     return squad
 
 
