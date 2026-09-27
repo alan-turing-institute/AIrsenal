@@ -14,6 +14,7 @@ from airsenal.db.models import (
     Fixture,
     Player,
     PlayerAttributes,
+    PlayerRisk,
     PlayerScore,
     Result,
     Team,
@@ -33,6 +34,7 @@ DUMP_FILES: dict[str, type[Base]] = {
     "fifa_team_ratings.csv": FifaTeamRating,
     "transactions.csv": Transaction,
     "player_scores.csv": PlayerScore,
+    "player_risks.csv": PlayerRisk,
 }
 
 
