@@ -18,6 +18,7 @@ import uuid
 from typing import Any
 
 from curl_cffi import requests
+from curl_cffi.requests.exceptions import RequestException
 
 from airsenal.core.env import (
     FPL_LOGIN,
@@ -121,7 +122,7 @@ class FPLAuth:
         """Log in to the FPL API, or raise a RemoteConnectionError if it fails."""
         try:
             self._login_flow()
-        except requests.exceptions.RequestException as e:
+        except RequestException as e:
             msg = "Failed to log in to the FPL API"
             raise RemoteConnectionError(msg) from e
 

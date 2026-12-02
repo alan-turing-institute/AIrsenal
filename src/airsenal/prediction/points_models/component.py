@@ -68,7 +68,7 @@ class ComponentPointsModel:
         minutes_model: MinutesModel | None = None,
         components: list[PointComponent] | None = None,
         points: PointsConfig | None = None,
-    ):
+    ) -> None:
         if components is not None and points is not None:
             msg = (
                 "Pass components or a PointsConfig to choose them, not both: "
@@ -154,7 +154,7 @@ class _FittedComponents:
         involvement: dict[str, pd.DataFrame],
         components: list[PointComponent],
         n_gameweeks: int,
-    ):
+    ) -> None:
         self.goal_probabilities = goal_probabilities
         self.involvement = involvement
         self.components = components
