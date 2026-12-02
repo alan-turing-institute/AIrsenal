@@ -82,14 +82,14 @@ any table still works.
 Read these before changing a protocol:
 
 - **Protocols are not `runtime_checkable`.** `isinstance` against a protocol only
-  checks that the method names exist. mypy checks that implementations actually
+  checks that the method names exist. ty checks that implementations actually
   conform, wherever a table entry or a pipeline field is annotated with the protocol.
 - **Don't use `getattr` at a call site to look for an optional method.** Where models
   differ in what they can do, handle it in one of three ways: in the table's factory
   function (the `xg` team model entry wraps a model that only predicts a mean), with a
   shared helper the models can call (`outcome_proba_from_scores`), or in a single named
   function with a documented fallback (`progress_total`, `describe_pipeline`).
-- **Fitting data is a shared `TypedDict`** (`PlayerFitData`, `TeamFitData`), so mypy
+- **Fitting data is a shared `TypedDict`** (`PlayerFitData`, `TeamFitData`), so ty
   checks both the code that builds it and the models that read it. The data is
   assembled in one place rather than in each model. A model that needs extra data adds
   a `NotRequired` key, and raises a clear error if it is missing.
@@ -154,7 +154,7 @@ widely the number of goals varies around the mean:
   recalculates the value.
 
 Either way, the table entry is still a `ScorelineTeamModel`, so the code that uses it
-doesn't need to know which kind of model it has, and mypy checks the wrapping on the
+doesn't need to know which kind of model it has, and ty checks the wrapping on the
 line where you add it. `tests/e2e/test_team_models.py` has an example under "a model
 that predicts only a mean".
 
@@ -169,7 +169,7 @@ Both wrappers give access to the model inside them:
 
 `prediction/team_models/constant.py` is the smallest complete example. `fit` is given
 a `TeamFitData` (defined in `prediction/protocols.py`). It's a `TypedDict`, so your
-editor and mypy know what's in it without you having to read the code that builds it.
+editor and ty know what's in it without you having to read the code that builds it.
 
 ```python
 from airsenal.prediction.protocols import TeamFitData
@@ -225,7 +225,7 @@ entries must be able to make predictions, and `TeamModel` only covers what every
 model has in common (fitting). Models that only predict a mean still fit the annotation
 because their table entry wraps them.
 
-Because the table is annotated with a protocol, mypy checks that your class conforms
+Because the table is annotated with a protocol, ty checks that your class conforms
 when you add it. Writing the entry as a small function rather than using the class
 directly also lets you delay expensive imports: the Dixon-Coles entries import jax
 inside the function, so the cost is only paid when that model is used.
