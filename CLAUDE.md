@@ -58,7 +58,7 @@ uv run ruff format .
 
 **Type checking:**
 ```bash
-uv run mypy
+uv run ty check
 ```
 
 **Check the package layering:**
@@ -67,7 +67,7 @@ uv run lint-imports
 ```
 
 All of these also run as pre-commit hooks, so this is mostly for running them directly.
-`mypy` checks `src/airsenal` and `tools`; `lint-imports` always checks the whole package,
+`ty` checks `src/airsenal` and `tools`; `lint-imports` always checks the whole package,
 because a layering violation is an edge between two modules and there is nothing to
 narrow to.
 
