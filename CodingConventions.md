@@ -34,11 +34,11 @@ bench boost), a side effect, or which exception escapes. Leave the rest out: a
 parameter list that restates the signature is what rots first, and every entry in it
 is one more thing to keep true.
 
-We use type hints, and `mypy` runs in strict mode over the whole of `src/airsenal` and
-`tools` with no per-module exemptions from annotating (`uv run mypy`). The `[[tool.mypy.overrides]]`
-blocks in `pyproject.toml` name the untyped third-party libraries and the handful of
-modules allowed to call into them directly; everything else reaches those through our own
-typed wrappers. Do not add a module to those blocks to make a new error go away.
+We use type hints, and [ty](https://docs.astral.sh/ty/) checks `src/airsenal` and `tools`
+(`uv run ty check`). Where an untyped third-party library (deap, bpl, numpyro) or dynamic
+code defeats it, suppress the one line with `# ty: ignore[rule-name]`, naming the rule;
+`unused-ignore-comment` is an error, so stale ignores are caught. Do not widen the
+configuration to make a new error go away.
 
 For formatting and linting we use [ruff](https://docs.astral.sh/ruff/), which covers
 formatting, import sorting and linting in one tool:

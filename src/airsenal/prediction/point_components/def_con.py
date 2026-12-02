@@ -67,7 +67,7 @@ class DefConComponent:
 
     name = "def_con"
 
-    def __init__(self, n_prior: int = 10):
+    def __init__(self, n_prior: int = 10) -> None:
         self.n_prior = n_prior
         self.fitted: tuple[pd.Series, pd.Series] | None = None
 

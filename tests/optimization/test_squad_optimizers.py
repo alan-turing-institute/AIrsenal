@@ -128,7 +128,7 @@ def test_progress_is_only_reported_when_something_is_watching():
 def _rebuild_request(squad_optimizer=None, num_iterations=100):
     return TransferRequest(
         move=GameweekMove(chip=Chip.WILDCARD),
-        squad=StubSquad([1, 2, 3]),  # type: ignore[arg-type]
+        squad=StubSquad([1, 2, 3]),  # ty: ignore[invalid-argument-type]
         tag="t",
         gameweeks=[1, 2],
         root_gameweek=1,

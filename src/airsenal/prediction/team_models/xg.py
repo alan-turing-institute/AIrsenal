@@ -56,7 +56,7 @@ class XGTeamModel:
     fifth more than the league does, against the same defence at the same venue.
     """
 
-    def __init__(self, config: XGTeamConfig | None = None):
+    def __init__(self, config: XGTeamConfig | None = None) -> None:
         self.config = config or XGTeamConfig()
         self.teams: list[str] | None = None
         self.attack: dict[str, float] = {}

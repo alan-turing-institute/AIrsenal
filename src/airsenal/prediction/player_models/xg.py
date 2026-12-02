@@ -130,7 +130,7 @@ class XGPlayerModel:
     A fifth to a quarter of team-matches are goalless.
     """
 
-    def __init__(self, config: XGPlayerConfig | None = None):
+    def __init__(self, config: XGPlayerConfig | None = None) -> None:
         self.config = config or XGPlayerConfig()
         self.player_ids: FloatArray | None = None
         self.prior: FloatArray | None = None

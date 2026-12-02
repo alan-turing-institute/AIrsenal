@@ -202,7 +202,11 @@ def get_goal_probabilities_for_fixtures(
             goals, f.away_team, f.home_team, home=False
         )
         probs[f.fixture_id] = {
-            f.home_team: dict(zip(goals, home_team_goal_prob, strict=True)),
-            f.away_team: dict(zip(goals, away_team_goal_prob, strict=True)),
+            f.home_team: dict(
+                zip(goals.astype(int), home_team_goal_prob.astype(float), strict=True)
+            ),
+            f.away_team: dict(
+                zip(goals.astype(int), away_team_goal_prob.astype(float), strict=True)
+            ),
         }
     return probs

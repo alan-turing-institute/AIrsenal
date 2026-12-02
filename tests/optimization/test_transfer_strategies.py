@@ -92,7 +92,7 @@ def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
     squad = object()
     request = TransferRequest(
         move=GameweekMove(0),
-        squad=squad,  # type: ignore[arg-type]
+        squad=squad,  # ty: ignore[invalid-argument-type]
         tag="tag",
         gameweeks=[3, 4],
         root_gameweek=3,
@@ -116,7 +116,7 @@ def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
 def test_request_resolves_the_chip_gameweeks(chip, bench_boost, triple_captain):
     request = TransferRequest(
         move=GameweekMove(1, chip),
-        squad=object(),  # type: ignore[arg-type]
+        squad=object(),  # ty: ignore[invalid-argument-type]
         tag="tag",
         gameweeks=[3, 4, 5],
         root_gameweek=3,
@@ -150,7 +150,7 @@ def test_a_strategy_sizes_its_own_progress_bar(move, expected):
     """
     request = TransferRequest(
         move=move,
-        squad=object(),  # type: ignore[arg-type]
+        squad=object(),  # ty: ignore[invalid-argument-type]
         tag="tag",
         gameweeks=[3, 4],
         root_gameweek=3,

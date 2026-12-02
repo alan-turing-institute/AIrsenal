@@ -57,8 +57,8 @@ def cache_ignoring_session(
             finally:
                 _current_session.reset(token)
 
-        wrapper.cache_clear = cached.cache_clear  # type: ignore[attr-defined]
-        wrapper.cache_info = cached.cache_info  # type: ignore[attr-defined]
+        wrapper.cache_clear = cached.cache_clear  # ty: ignore[missing-attribute]
+        wrapper.cache_info = cached.cache_info  # ty: ignore[missing-attribute]
         register_cache(cached)
         return wrapper
 

@@ -75,4 +75,4 @@ def test_a_window_must_be_given():
     could disagree with it.
     """
     with pytest.raises(TypeError):
-        make_predictedscore_table()  # type: ignore[call-arg]
+        make_predictedscore_table()  # ty: ignore[missing-argument]

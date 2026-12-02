@@ -60,7 +60,7 @@ def test_the_tree_size_against_the_budget_chooses_the_search(
 ):
     monkeypatch.setattr(auto, "count_tree_nodes", lambda *a, **k: n_nodes)
 
-    _optimizer().search(request=None)  # type: ignore[arg-type]
+    _optimizer().search(request=None)  # ty: ignore[invalid-argument-type]
 
     assert searched == [expected]
 
@@ -78,6 +78,6 @@ def test_the_tree_is_counted_as_the_tree_search_would_walk_it(monkeypatch, searc
         tree_search=TreeSearchOptimizer(TreeSearchConfig(every_transfer_count=True))
     )
 
-    optimizer.search(request=None)  # type: ignore[arg-type]
+    optimizer.search(request=None)  # ty: ignore[invalid-argument-type]
 
     assert counted_with == [True]
