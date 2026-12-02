@@ -4,6 +4,7 @@ import re
 from typing import Any
 
 from curl_cffi import requests
+from curl_cffi.requests.exceptions import RequestException
 
 from airsenal.core.env import get_env
 from airsenal.core.logging import get_logger
@@ -35,7 +36,7 @@ def post_webhook(payload: dict[str, Any], webhook_url: str | None = None) -> boo
 
     try:
         result = requests.post(webhook_url, json=payload)
-    except requests.exceptions.RequestException:
+    except RequestException:
         logger.warning("Discord webhook not sent, could not reach it", exc_info=True)
         return False
     if 200 <= result.status_code < 300:

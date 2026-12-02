@@ -60,7 +60,7 @@ def _ensure_deap_types() -> None:
     if not hasattr(creator, "AirsenalFitnessMax"):
         creator.create("AirsenalFitnessMax", base.Fitness, weights=(1.0,))
     if not hasattr(creator, "AirsenalIndividual"):
-        creator.create("AirsenalIndividual", list, fitness=creator.AirsenalFitnessMax)
+        creator.create("AirsenalIndividual", list, fitness=creator.AirsenalFitnessMax)  # ty: ignore[missing-attribute]
 
 
 class SquadOpt:
@@ -160,7 +160,10 @@ class SquadOpt:
         self.toolbox = base.Toolbox()
         self.toolbox.register("individual", self._create_individual)
         self.toolbox.register(
-            "population", tools.initRepeat, list, self.toolbox.individual
+            "population",
+            tools.initRepeat,
+            list,
+            self.toolbox.individual,  # ty: ignore[missing-attribute]
         )
         self.toolbox.register("evaluate", self._evaluate_individual)
 
@@ -212,7 +215,7 @@ class SquadOpt:
             for slot in random.sample(range(len(individual)), n_changes):
                 pos_min, pos_max = self.position_idx[self._slot_positions[slot]]
                 individual[slot] = random.randint(pos_min, pos_max)
-            return creator.AirsenalIndividual(individual)
+            return creator.AirsenalIndividual(individual)  # ty: ignore[missing-attribute]
 
         individual = []
         for pos in self.positions:
@@ -223,7 +226,7 @@ class SquadOpt:
             )
             individual.extend(selected_players)
 
-        return creator.AirsenalIndividual(individual)
+        return creator.AirsenalIndividual(individual)  # ty: ignore[missing-attribute]
 
     def _get_mutation_bounds(self) -> tuple[list[int], list[int]]:
         """
@@ -443,11 +446,11 @@ class SquadOpt:
             "select", tools.selTournament, tournsize=config.tournament_size
         )
 
-        population = self.toolbox.population(n=config.population_size)
+        population = self.toolbox.population(n=config.population_size)  # ty: ignore[missing-attribute]
         if self.base_squad is not None:
             # Making no transfers is always legal, so the search always has at
             # least one valid squad to return.
-            population[0] = creator.AirsenalIndividual(self._seed)
+            population[0] = creator.AirsenalIndividual(self._seed)  # ty: ignore[missing-attribute]
 
         stats = tools.Statistics(lambda ind: ind.fitness.values)
         stats.register("avg", np.mean)
@@ -489,7 +492,7 @@ class SquadOpt:
 
     def _run_generations(
         self,
-        population: list["creator.AirsenalIndividual"],
+        population: list["creator.AirsenalIndividual"],  # ty: ignore[missing-attribute]
         config: GeneticAlgorithmConfig,
         stats: tools.Statistics,
         hall_of_fame: tools.HallOfFame,

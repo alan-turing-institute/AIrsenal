@@ -160,7 +160,7 @@ def get_return_gameweek_by_date(
 
     for fixture in fixtures:
         if fixture.date is None or fixture.gameweek is None:
-            # should be filtered out by query, but to keep mypy happy
+            # should be filtered out by query, but to keep the type checker happy
             continue
         fixture_date = parse_date(fixture.date)
         if fixture_date >= return_date:
@@ -187,7 +187,7 @@ def get_gameweek_by_date(
 
     for fixture in fixtures:
         if not fixture.date:
-            # to keep mypy happy
+            # to keep the type checker happy
             continue
         fixture_date = parse_date(fixture.date)
         if fixture_date >= check_date:
