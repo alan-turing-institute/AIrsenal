@@ -9,7 +9,7 @@ from airsenal.prediction.protocols import PlayerFitData, PlayerInvolvement
 
 if TYPE_CHECKING:
     import jax.numpy as jnp
-
+    from jax.typing import ArrayLike
 
 # How much of a match a player who did not appear is treated as having played.
 # See `NumpyroPlayerModel._model` for why it is not zero.
@@ -29,7 +29,7 @@ class NumpyroPlayerConfig:
 class NumpyroPlayerModel:
     """NumPyro implementation of the AIrsenal player model, fitted by MCMC."""
 
-    def __init__(self, config: NumpyroPlayerConfig | None = None):
+    def __init__(self, config: NumpyroPlayerConfig | None = None) -> None:
         self.config = config or NumpyroPlayerConfig()
         self.player_ids: np.ndarray | None = None
         self.samples: dict[str, Any] | None = None
@@ -41,7 +41,7 @@ class NumpyroPlayerModel:
         minutes: "jnp.ndarray",
         y: "jnp.ndarray",
         alpha: "jnp.ndarray",
-    ) -> "jnp.ndarray":
+    ) -> "ArrayLike":
         # jax and numpyro are imported here rather than at module scope: they are slow
         # to import, and only this model needs them.
         import jax.numpy as jnp  # noqa: PLC0415

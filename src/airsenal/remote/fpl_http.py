@@ -4,7 +4,7 @@ import json
 import time
 from typing import Any
 
-from curl_cffi import requests
+from curl_cffi.requests.exceptions import ConnectionError, HTTPError
 
 from airsenal.remote.errors import (
     RemoteConnectionError,
@@ -40,7 +40,7 @@ def get_json(
         try:
             r = session.get(url, headers=headers or {}, params=params)
             break
-        except requests.exceptions.ConnectionError as e:
+        except ConnectionError as e:
             if attempt == attempts:
                 raise RemoteConnectionError(msg) from e
             time.sleep(1)
@@ -52,7 +52,7 @@ def get_json(
 
     try:
         r.raise_for_status()
-    except requests.exceptions.HTTPError as e:
+    except HTTPError as e:
         msg = f"{err_msg}: {e}"
         raise RemoteHTTPError(msg, r.status_code) from e
     msg = (
@@ -80,6 +80,6 @@ def post_json(
         raise RemoteError(msg)
     try:
         resp.raise_for_status()
-    except requests.exceptions.HTTPError as e:
+    except HTTPError as e:
         msg = f"{err_msg}: {e} {resp.text}"
         raise RemoteHTTPError(msg, resp.status_code) from e

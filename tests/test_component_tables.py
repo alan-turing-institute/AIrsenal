@@ -57,7 +57,7 @@ def test_every_entry_provides_its_protocol(kind, name):
     Every entry has the method its protocol names, and it is callable.
 
     The protocols are deliberately not runtime_checkable: isinstance against one
-    only checks the names exist. This checks the callables; mypy checks the
+    only checks the names exist. This checks the callables; the type checker checks the
     shapes, because each table is annotated with its protocol where it is
     defined.
     """

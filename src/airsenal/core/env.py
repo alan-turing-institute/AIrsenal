@@ -54,8 +54,8 @@ def check_valid_key[**P, R](
             raise KeyError(msg)
         return func(key, *args, **kwargs)
 
-    # functools.wraps would erase the Concatenate signature mypy needs here
-    wrapper.__name__ = func.__name__
+    # functools.wraps would erase the Concatenate signature the type checker needs here
+    wrapper.__name__ = func.__name__  # ty: ignore[missing-attribute]
     wrapper.__doc__ = func.__doc__
     return wrapper
 

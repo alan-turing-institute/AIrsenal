@@ -45,7 +45,7 @@ class SaveComponent:
 
     name = "saves"
 
-    def __init__(self, n_prior: int = 10):
+    def __init__(self, n_prior: int = 10) -> None:
         self.n_prior = n_prior
         self.fitted: pd.Series | None = None
 

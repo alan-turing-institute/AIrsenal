@@ -35,7 +35,7 @@ _SEASON_HELP = "Season in the form 2526."
 _N_GAMEWEEKS_HELP = "Number of gameweeks to look ahead."
 
 
-def _names(table: dict[str, object]) -> str:
+def _names(table: dict[str, Any]) -> str:
     return ", ".join(sorted(table))
 
 

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from curl_cffi import requests
+from curl_cffi.requests.exceptions import RequestException
 
 from airsenal.remote.errors import RemoteError
 
@@ -53,7 +54,7 @@ def download_with_resume(
 
             return dest
 
-        except requests.exceptions.RequestException as e:
+        except RequestException as e:
             if attempt == attempts:
                 msg = f"Failed to download {url} after {attempts} attempts"
                 raise RemoteError(msg) from e

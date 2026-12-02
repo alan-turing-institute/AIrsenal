@@ -116,8 +116,7 @@ venv.bak/
 # mkdocs documentation
 /site
 
-# mypy
-.mypy_cache/
+# import-linter
 .import_linter_cache/
 
 # editor config

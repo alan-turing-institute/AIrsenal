@@ -36,7 +36,7 @@ class ConjugatePlayerModel:
     the prior pulls an individual player towards the pool.
     """
 
-    def __init__(self, config: ConjugatePlayerConfig | None = None):
+    def __init__(self, config: ConjugatePlayerConfig | None = None) -> None:
         self.config = config or ConjugatePlayerConfig()
         self.player_ids: FloatArray | None = None
         self.prior: FloatArray | None = None

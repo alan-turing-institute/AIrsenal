@@ -98,7 +98,7 @@ def _request(
     gameweeks: list[int] = GAMEWEEKS,
 ) -> TransferSearchRequest:
     return TransferSearchRequest(
-        starting_squad=_Squad(),  # type: ignore[arg-type]
+        starting_squad=_Squad(),  # ty: ignore[invalid-argument-type]
         gameweeks=gameweeks,
         tag="tag",
         season="2425",

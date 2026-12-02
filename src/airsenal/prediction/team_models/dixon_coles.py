@@ -44,7 +44,7 @@ class DixonColesTeamModel:
 
     @property
     def teams(self) -> list[str] | None:
-        return self.model.teams
+        return self.model.teams.tolist() if self.model.teams is not None else None
 
     def fit(self, training_data: TeamFitData) -> "DixonColesTeamModel":
         logger.info(
@@ -54,7 +54,7 @@ class DixonColesTeamModel:
             self.rescale_weights,
         )
         self.model.fit(
-            training_data=training_data,
+            training_data=training_data,  # ty: ignore[invalid-argument-type]
             epsilon=self.epsilon,
             rescale_weights=self.rescale_weights,
         )
@@ -66,14 +66,18 @@ class DixonColesTeamModel:
     def predict_score_n_proba(
         self, n: np.ndarray, team: str, opponent: str, home: bool = True, **kwargs: Any
     ) -> np.ndarray:
-        return self.model.predict_score_n_proba(n, team, opponent, home, **kwargs)
+        return np.array(
+            self.model.predict_score_n_proba(n, team, opponent, home, **kwargs)
+        )
 
     def predict_outcome_proba(
         self, home_team: Any, away_team: Any
     ) -> dict[str, np.ndarray]:
         """Home win, draw and away win probabilities for each fixture."""
-        if self.neutral:
-            return self.model.predict_outcome_proba(
+        if isinstance(self.model, NeutralDixonColesMatchPredictor):
+            probs = self.model.predict_outcome_proba(
                 home_team, away_team, neutral_venue=np.zeros(len(home_team))
             )
-        return self.model.predict_outcome_proba(home_team, away_team)
+        else:
+            probs = self.model.predict_outcome_proba(home_team, away_team)
+        return {key: np.array(value) for key, value in probs.items()}
