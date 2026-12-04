@@ -95,6 +95,24 @@ def test_transfer_rows_carries_a_wildcard_forward(fill_players):
     assert rows[-1].gameweek == 2
 
 
+def test_transfer_rows_removes_all_players_before_adding(fill_players):
+    """Multiple transfers can require every outgoing player to leave first."""
+    with session_scope() as ts:
+        plan = Plan(
+            root_gameweek=1,
+            outcomes=(
+                _outcome(1, GameweekMove(2), (0, 2), (17, 15)),
+                _outcome(2, GameweekMove(1), (17,), (30,)),
+            ),
+        )
+        rows = transfer_rows(
+            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
+        )
+
+    assert len(rows) == 3
+    assert rows[-1].player_out == "Roberta"
+
+
 class RecordingOptimizer:
     """Returns a fixed result, so a test can drive run_optimization without a search."""
 
