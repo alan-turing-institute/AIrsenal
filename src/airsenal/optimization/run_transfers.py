@@ -84,7 +84,8 @@ def transfer_rows(
         # plans the next gameweek from the squad that went into this one. The walk
         # has to put it back the same way or it prices the following gameweek's
         # transfers against players the entry never owned.
-        before = squad if outcome.move.carry_forward else fastcopy(squad)
+        before = fastcopy(squad)
+        priced_out = []
         for pid_out, pid_in in zip(
             outcome.players_out, outcome.players_in, strict=True
         ):
@@ -97,7 +98,9 @@ def transfer_rows(
                 fetcher=fetcher,
             )
             squad.remove_player(pid_out, price=sale_price, gameweek=priced_at)
+            priced_out.append((out_player, sale_price, pid_in))
 
+        for out_player, sale_price, pid_in in priced_out:
             in_player = get_player(pid_in, dbsession=dbsession)
             purchase_price = in_player.price(priced_at, season) if in_player else None
             squad.add_player(
@@ -125,7 +128,8 @@ def transfer_rows(
                     purchase_price=purchase_price,
                 )
             )
-        squad = before
+        if not outcome.move.carry_forward:
+            squad = before
     return rows
 
 
