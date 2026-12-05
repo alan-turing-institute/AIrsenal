@@ -177,7 +177,11 @@ class Squad:
         for p in self.players:
             if p.player_id == player_id:
                 return p
-        msg = f"Player {player_id} not in squad"
+        held = [p.player_id for p in self.players]
+        msg = (
+            f"Player {player_id!r} not in squad. This squad holds "
+            f"{len(held)} of {SQUAD_SIZE} players for season {self.season}: {held}"
+        )
         raise ValueError(msg)
 
     def get_sell_price_for_player(

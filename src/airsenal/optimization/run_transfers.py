@@ -88,7 +88,18 @@ def transfer_rows(
         for pid_out, pid_in in zip(
             outcome.players_out, outcome.players_in, strict=True
         ):
-            out_player = squad.get_player_from_id(pid_out)
+            try:
+                out_player = squad.get_player_from_id(pid_out)
+            except ValueError as exc:
+                msg = (
+                    "Could not replay the plan's transfers for gameweek "
+                    f"{gameweek}: chip {outcome.chip or 'none'}, prices from "
+                    f"gameweek {priced_at}, season {season}, use_api={use_api}. "
+                    f"This gameweek sells {list(outcome.players_out)} and buys "
+                    f"{list(outcome.players_in)}. Please report this whole "
+                    "message on the AIrsenal issue tracker."
+                )
+                raise ValueError(msg) from exc
             sale_price = squad.get_sell_price_for_player(
                 pid_out,
                 use_api=use_api,

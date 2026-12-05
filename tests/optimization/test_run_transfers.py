@@ -3,6 +3,7 @@
 import pytest
 
 from airsenal.game.enums import Chip
+from airsenal.game.scoring import SQUAD_SIZE
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization import run_transfers as rt
 from airsenal.optimization.moves import GameweekMove
@@ -103,6 +104,39 @@ class RecordingOptimizer:
 
     def search(self, request) -> TransferSearchResult:  # noqa: ARG002
         return self.result
+
+
+def test_a_failed_lookup_in_the_replay_names_the_plan_and_the_squad(fill_players):
+    """
+    A plan that sells a player the squad does not hold says so usefully.
+
+    Issue 873: the bare "Player X not in squad" told a maintainer nothing about
+    which gameweek was being replayed or what the squad actually held, so two
+    reporters could add nothing to the thread. The squad's own message stays in
+    the chain and this frame adds the context only it has.
+    """
+    with session_scope() as ts:
+        plan = Plan(
+            root_gameweek=3,
+            outcomes=(_outcome(4, GameweekMove(1), (999,), (30,)),),
+        )
+        with pytest.raises(ValueError, match="Could not replay") as excinfo:
+            transfer_rows(
+                plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
+            )
+
+    message = str(excinfo.value)
+    assert "gameweek 4" in message
+    assert "prices from gameweek 3" in message
+    assert "chip none" in message
+    assert "use_api=False" in message
+    assert "[999]" in message
+
+    # The squad layer's own message has to survive in the chain, because that is
+    # the frame a reporter's traceback ends on.
+    cause = str(excinfo.value.__cause__)
+    assert "999" in cause
+    assert f"15 of {SQUAD_SIZE}" in cause
 
 
 def _stub_reporting(monkeypatch, posted, dbsession):
