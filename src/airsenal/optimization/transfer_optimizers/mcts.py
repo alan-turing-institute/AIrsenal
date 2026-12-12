@@ -13,6 +13,11 @@ The dynamics are deterministic: making the same move from the same node gives
 the same squad and score. So every finished plan the search reaches is exactly
 scored, and the result is the best of them, not the most-visited path.
 
+On a long window the budget can run out before any plan reaches the last
+gameweek. The node with the best value is then finished by holding its squad,
+which is the plan its value already scores, so the search still says what to do
+in the first gameweeks rather than falling back on doing nothing.
+
 Making a node is nearly all of the cost, so with `num_thread` above one this
 process keeps the tree and forked workers make the nodes. Up to `num_thread`
 moves are out at once; a subtree with a move out counts that move as a visit
@@ -34,8 +39,8 @@ from concurrent.futures import (
 from dataclasses import dataclass, field
 
 from airsenal.core.console import progress_bar
-from airsenal.core.logging import relay_child_logs
-from airsenal.optimization.moves import GameweekMove
+from airsenal.core.logging import get_logger, relay_child_logs
+from airsenal.optimization.moves import GameweekMove, calc_free_transfers
 from airsenal.optimization.plan import (
     GameweekOutcome,
     Plan,
@@ -59,6 +64,8 @@ from airsenal.optimization.transfer_optimizers.branches import (
 )
 from airsenal.squad.player import CandidateCache
 from airsenal.squad.squad import Squad
+
+logger = get_logger(__name__)
 
 # (move, free transfers it leaves, total hit including it, hit this gameweek), as
 # `next_gameweek_transfers` returns them.
@@ -171,6 +178,8 @@ class _Node:
         self.untried: list[Branch] | None = None
         self.visits = 0
         self.total_value = 0.0
+        # banked points plus the squad held to the end, once the node is made
+        self.value: float | None = None
         # moves being made at or below this node, not yet back
         self.pending = 0
         # every node below this one has been made
@@ -295,6 +304,7 @@ class _Search:
             node = node.parent
 
     def back_up(self, node: _Node, value: float) -> None:
+        node.value = value
         current: _Node | None = node
         while current is not None:
             current.visits += 1
@@ -354,9 +364,23 @@ class _Search:
                 self.run_in(executor, lambda: progress.advance(task))
 
         plans = list(self.finished)
+        unfinished = self.best_unfinished()
+        if unfinished is not None and (
+            not plans or unfinished[1] > max(p.total_score for p in plans)
+        ):
+            node = unfinished[0]
+            if not plans:
+                logger.warning(
+                    "MCTS finished no plan within %s nodes: the best partial plan "
+                    "covers %s of %s gameweeks and holds its squad from there",
+                    self.config.max_expansions,
+                    node.depth,
+                    self.n_gameweeks,
+                )
+            plans.append(self.held_plan(node))
         if not any(plan.is_baseline for plan in plans):
             # the search may not have reached it, and it is what a plan is judged
-            # against - as well as the answer when nothing else finished
+            # against - as well as the answer when no node was made at all
             plans.append(
                 baseline_plan(
                     self.request.starting_squad,
@@ -366,6 +390,47 @@ class _Search:
                 )
             )
         return TransferSearchResult.from_plans(plans)
+
+    def best_unfinished(self) -> tuple[_Node, float] | None:
+        """The best-valued made node short of the last gameweek, and its value."""
+        candidates: list[tuple[_Node, float]] = []
+        stack = list(self.root.children)
+        while stack:
+            node = stack.pop()
+            stack.extend(node.children)
+            if node.depth < self.n_gameweeks and node.value is not None:
+                candidates.append((node, node.value))
+        return max(candidates, key=lambda candidate: candidate[1], default=None)
+
+    def held_plan(self, node: _Node) -> Plan:
+        """`node`'s plan, finished by holding its squad: what `value` scores."""
+        plan = node.plan
+        free_transfers = node.free_transfers
+        for gameweek in self.request.gameweeks[node.depth :]:
+            discount_factor = get_discount_factor(plan.root_gameweek, gameweek)
+            free_transfers = calc_free_transfers(
+                GameweekMove(),
+                free_transfers,
+                self.request.constraints.max_free_transfers,
+            )
+            plan = plan.extend(
+                GameweekOutcome(
+                    gameweek=gameweek,
+                    move=GameweekMove(),
+                    points=get_discounted_squad_score(
+                        node.squad,
+                        [gameweek],
+                        self.request.tag,
+                        root_gameweek=plan.root_gameweek,
+                        sub_weights=self.request.scoring.sub_weights,
+                    ),
+                    discount_factor=discount_factor,
+                    points_hit=0,
+                    free_transfers=free_transfers,
+                    bank=node.squad.budget,
+                )
+            )
+        return plan
 
     def run_in(self, executor: Executor, advance: Callable[[], None]) -> None:
         """Keep up to `num_thread` moves out at once until nothing is left to make."""
