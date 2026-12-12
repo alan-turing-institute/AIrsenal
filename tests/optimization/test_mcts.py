@@ -226,12 +226,28 @@ def test_the_result_is_the_best_plan_it_finished():
 
 
 def test_the_baseline_is_there_even_when_the_search_never_reached_it():
-    """Too small a budget to finish any plan leaves doing nothing as the answer."""
     result = MCTSOptimizer(MCTSConfig(max_expansions=1, seed=0)).search(_request())
 
     assert result.baseline is not None
     assert result.baseline.is_baseline
-    assert result.best is result.baseline
+
+
+def test_a_budget_too_small_to_finish_a_plan_still_moves():
+    """The best partial plan is finished by holding its squad, not dropped."""
+    request = _request(gameweeks=list(range(5, 15)))
+
+    search = mcts._Search(request, MCTSConfig(max_expansions=6, num_thread=1, seed=0))
+    result = search.run()
+
+    assert not search.finished
+    assert len(result.best) == len(request.gameweeks)
+    assert not result.best.is_baseline
+    node, value = search.best_unfinished()
+    assert result.best.outcomes[: node.depth] == node.plan.outcomes
+    assert all(
+        outcome.move == GameweekMove() for outcome in result.best.outcomes[node.depth :]
+    )
+    assert result.best.total_score == pytest.approx(value)
 
 
 def test_no_legal_move_leaves_the_baseline_alone():
