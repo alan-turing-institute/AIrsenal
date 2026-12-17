@@ -95,22 +95,24 @@ def test_transfer_rows_carries_a_wildcard_forward(fill_players):
     assert rows[-1].gameweek == 2
 
 
-def test_transfer_rows_removes_all_players_before_adding(fill_players):
-    """Multiple transfers can require every outgoing player to leave first."""
+def test_transfer_rows_replays_a_partial_wildcard(fill_players):
+    """A wildcard's ins and outs need not pair up by position."""
     with session_scope() as ts:
         plan = Plan(
             root_gameweek=1,
             outcomes=(
-                _outcome(1, GameweekMove(2), (0, 2), (17, 15)),
-                _outcome(2, GameweekMove(1), (17,), (30,)),
+                # out GK, DEF, MID; in MID, GK, DEF
+                _outcome(1, GameweekMove(chip=Chip.WILDCARD), (1, 6, 11), (22, 16, 21)),
+                _outcome(2, GameweekMove(1), (22,), (37,)),
             ),
         )
         rows = transfer_rows(
             plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
         )
 
-    assert len(rows) == 3
-    assert rows[-1].player_out == "Roberta"
+    assert len(rows) == 4
+    assert rows[-1].gameweek == 2
+    assert rows[-1].player_out == "Wendall"
 
 
 class RecordingOptimizer:
