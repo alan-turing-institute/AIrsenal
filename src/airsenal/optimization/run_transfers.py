@@ -43,7 +43,7 @@ from airsenal.reporting.optimization import (
 )
 from airsenal.reporting.squad_view import formation_table
 from airsenal.squad.history import get_starting_squad
-from airsenal.squad.squad import Squad
+from airsenal.squad.squad import Squad, SquadError
 from airsenal.squad.state import get_free_transfers
 
 logger = get_logger(__name__)
@@ -97,20 +97,26 @@ def transfer_rows(
                 dbsession=dbsession,
                 fetcher=fetcher,
             )
-            squad.remove_player(pid_out, price=sale_price, gameweek=priced_at)
+            removed_ok = squad.remove_player(
+                pid_out, price=sale_price, gameweek=priced_at
+            )
+            if not removed_ok:
+                msg = f"Failed to remove {pid_out} from squad"
+                raise SquadError(msg)
             priced_out.append((out_player, sale_price, pid_in))
 
         for out_player, sale_price, pid_in in priced_out:
             in_player = get_player(pid_in, dbsession=dbsession)
             purchase_price = in_player.price(priced_at, season) if in_player else None
-            squad.add_player(
+            added_ok = squad.add_player(
                 pid_in,
                 price=purchase_price,
                 gameweek=priced_at,
-                check_budget=False,
-                check_team=False,
                 dbsession=dbsession,
             )
+            if not added_ok:
+                msg = f"Failed to add {pid_in} to squad after removing {out_player}"
+                raise SquadError(msg)
             rows.append(
                 TransferRow(
                     gameweek=gameweek,
@@ -166,9 +172,15 @@ def squad_for_next_gameweek(
     # Left to default these take the *current* season's next gameweek, which is
     # not this plan's gameweek at all when replaying a past season.
     for pid_out in outcome.players_out:
-        squad.remove_player(pid_out, gameweek=gameweek)
+        removed_ok = squad.remove_player(pid_out, gameweek=gameweek)
+        if not removed_ok:
+            msg = f"Failed to remove {pid_out} from squad"
+            raise SquadError(msg)
     for pid_in in outcome.players_in:
-        squad.add_player(pid_in, gameweek=gameweek)
+        added_ok = squad.add_player(pid_in, gameweek=gameweek)
+        if not added_ok:
+            msg = f"Failed to add {pid_in} to squad"
+            raise SquadError(msg)
     return squad
 
 
