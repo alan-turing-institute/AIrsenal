@@ -45,6 +45,10 @@ TOTAL_PER_POSITION: dict[str, int] = {
 }
 
 
+class SquadError(RuntimeError):
+    """Something went wrong with a squad operation."""
+
+
 @dataclass(frozen=True)
 class SubWeights:
     """
