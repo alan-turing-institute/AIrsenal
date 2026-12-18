@@ -29,6 +29,7 @@ from airsenal.db.queries.players import (
 )
 from airsenal.db.queries.teams import get_team_name
 from airsenal.db.session import get_session
+from airsenal.game.enums import Position
 from airsenal.game.mappings import positions
 from airsenal.game.season import CURRENT_SEASON, default_seasons, sort_seasons
 from airsenal.ingest.absences import get_availability_from_absences
@@ -162,7 +163,7 @@ def _attributes_row(
 def _fill_past_gameweeks(
     player_data: dict[int, list[dict[str, Any]]],
     player: Player,
-    position: str,
+    position: Position,
     gameweek_start: int,
     gameweek: int,
     season: str,
@@ -257,7 +258,7 @@ def fill_attributes_table_from_api(
         if p_summary.get("region") is not None:
             player.region = region_names.get(p_summary["region"])
 
-        position = positions[p_summary["element_type"]]
+        position = Position(positions[p_summary["element_type"]])
 
         pa = _attributes_row(player, gameweek, season, dbsession)
         pa.player = player

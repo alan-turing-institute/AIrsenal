@@ -7,14 +7,19 @@ from sqlalchemy.orm.session import Session
 
 from airsenal.core.console import track
 from airsenal.core.data_files import FilePath, data_file
+from airsenal.core.logging import get_logger
 from airsenal.db.models import Player, PlayerMapping
 from airsenal.db.session import get_session
+from airsenal.game.enums import Position
+from airsenal.game.mappings import positions
 from airsenal.game.season import CURRENT_SEASON, default_seasons, sort_seasons
 from airsenal.ingest.player_mappings import (
     add_mappings,
     make_player_mappings_table,
 )
 from airsenal.remote.fpl_api import get_fetcher
+
+logger = get_logger(__name__)
 
 
 def find_player_in_table(
@@ -85,6 +90,9 @@ def fill_player_table_from_file(
     with open(filename) as f:
         jplayers = json.load(f)
     for jp in track(jplayers, description=f"PLAYERS {season}"):
+        if jp.get("position") == "MNG":
+            logger.info("Skipping manager %s in season %s", jp["name"], season)
+            continue
         name = jp["name"]
         opta_code = jp.get("opta_code")
         p = find_player_in_table(name, dbsession, opta_code=opta_code)
@@ -106,6 +114,9 @@ def fill_player_table_from_api(season: str, dbsession: Session) -> None:
     pd = fetcher.get_player_summary_data()
 
     for k, v in track(pd.items(), description=f"PLAYERS {season}"):
+        if positions.get(v["element_type"]) not in Position:
+            logger.info("Skipping manager %s in season %s", v["web_name"], season)
+            continue
         p = Player()
         p.fpl_api_id = k
         first_name = v["first_name"]
