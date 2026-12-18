@@ -126,7 +126,7 @@ def _available_players(
 def can_field_eleven(players: Iterable[SquadPlayer]) -> bool:
     """Whether some formation can be filled from `players`."""
     counts = Counter(Position(p.position) for p in players)
-    if counts[Position.GK] < 1:
+    if counts[Position.GKP] < 1:
         return False
     return any(
         counts[Position.DEF] >= n_def

@@ -38,8 +38,8 @@ def test_defending_points_0_conceded():
     assert get_defending_points("FWD", 90, {0: 1.0}) == 0
     assert get_defending_points("MID", 90, {0: 1.0}) == 1
     assert get_defending_points("DEF", 90, {0: 1.0}) == 4
-    assert get_defending_points("GK", 90, {0: 1.0}) == 4
-    for pos in ["FWD", "MID", "DEF", "GK"]:
+    assert get_defending_points("GKP", 90, {0: 1.0}) == 4
+    for pos in ["FWD", "MID", "DEF", "GKP"]:
         assert get_defending_points(pos, 59, {0: 1.0}) == 0
 
 
@@ -49,8 +49,8 @@ def test_defending_points_2_conceded():
     assert get_defending_points("FWD", 90, concede_probs) == 0
     assert get_defending_points("MID", 90, concede_probs) == 0
     assert get_defending_points("DEF", 90, concede_probs) == -1
-    assert get_defending_points("GK", 90, concede_probs) == -1
-    for pos in ["DEF", "GK"]:
+    assert get_defending_points("GKP", 90, concede_probs) == -1
+    for pos in ["DEF", "GKP"]:
         assert get_defending_points(pos, 60, concede_probs) == -2 / 3
 
 
@@ -60,8 +60,8 @@ def test_defending_points_4_conceded():
     assert get_defending_points("FWD", 90, concede_probs) == 0
     assert get_defending_points("MID", 90, concede_probs) == 0
     assert get_defending_points("DEF", 90, concede_probs) == -2
-    assert get_defending_points("GK", 90, concede_probs) == -2
-    for pos in ["DEF", "GK"]:
+    assert get_defending_points("GKP", 90, concede_probs) == -2
+    for pos in ["DEF", "GKP"]:
         assert get_defending_points(pos, 60, concede_probs) == -4 / 3
 
 
@@ -72,7 +72,7 @@ def test_attacking_points_0_0():
     assert get_attacking_points("FWD", 90, team_score_prob, player_probs) == 0
     assert get_attacking_points("MID", 90, team_score_prob, player_probs) == 0
     assert get_attacking_points("DEF", 90, team_score_prob, player_probs) == 0
-    assert get_attacking_points("GK", 90, team_score_prob, player_probs) == 0
+    assert get_attacking_points("GKP", 90, team_score_prob, player_probs) == 0
 
 
 def test_attacking_points_1_0_top_scorer():
@@ -87,13 +87,13 @@ def test_attacking_points_1_0_top_scorer():
     assert get_attacking_points("FWD", 90, team_score_prob, player_probs) == 4
     assert get_attacking_points("MID", 90, team_score_prob, player_probs) == 5
     assert get_attacking_points("DEF", 90, team_score_prob, player_probs) == 6
-    assert get_attacking_points("GK", 90, team_score_prob, player_probs) == 10
+    assert get_attacking_points("GKP", 90, team_score_prob, player_probs) == 10
 
     # play 45 mins - 50% chance that goal was scored while they were playing
     assert get_attacking_points("FWD", 45, team_score_prob, player_probs) == 2
     assert get_attacking_points("MID", 45, team_score_prob, player_probs) == 2.5
     assert get_attacking_points("DEF", 45, team_score_prob, player_probs) == 3
-    assert get_attacking_points("GK", 45, team_score_prob, player_probs) == 5
+    assert get_attacking_points("GKP", 45, team_score_prob, player_probs) == 5
 
 
 def test_attacking_points_1_0_top_assister():
@@ -103,13 +103,13 @@ def test_attacking_points_1_0_top_assister():
     assert get_attacking_points("FWD", 90, team_score_prob, player_probs) == 3
     assert get_attacking_points("MID", 90, team_score_prob, player_probs) == 3
     assert get_attacking_points("DEF", 90, team_score_prob, player_probs) == 3
-    assert get_attacking_points("GK", 90, team_score_prob, player_probs) == 3
+    assert get_attacking_points("GKP", 90, team_score_prob, player_probs) == 3
 
     # play 45 mins - 50% chance that goal was scored while they were playing
     assert get_attacking_points("FWD", 45, team_score_prob, player_probs) == 1.5
     assert get_attacking_points("MID", 45, team_score_prob, player_probs) == 1.5
     assert get_attacking_points("DEF", 45, team_score_prob, player_probs) == 1.5
-    assert get_attacking_points("GK", 45, team_score_prob, player_probs) == 1.5
+    assert get_attacking_points("GKP", 45, team_score_prob, player_probs) == 1.5
 
 
 def test_bonus_component():
@@ -136,12 +136,12 @@ def test_save_component():
     component.fitted = pd.Series({1: 1, 2: 2})
 
     # over 60 mins - return the fitted value
-    assert component.expected_points(request(1, "GK", 90)) == 1
-    assert component.expected_points(request(2, "GK", 90)) == 2
+    assert component.expected_points(request(1, "GKP", 90)) == 1
+    assert component.expected_points(request(2, "GKP", 90)) == 2
     # under 60 mins - zero
-    assert component.expected_points(request(1, "GK", 50)) == 0
+    assert component.expected_points(request(1, "GKP", 50)) == 0
     # a keeper with no history
-    assert component.expected_points(request(3, "GK", 90)) == 0
+    assert component.expected_points(request(3, "GKP", 90)) == 0
     # not a goalkeeper - zero
     assert component.expected_points(request(1, "DEF", 90)) == 0
 
@@ -169,4 +169,4 @@ def test_a_component_that_has_not_been_fitted_says_so():
     """
     for component in (BonusComponent(), CardComponent(), SaveComponent()):
         with pytest.raises(RuntimeError, match="not been fitted"):
-            component.expected_points(request(1, "GK", 90))
+            component.expected_points(request(1, "GKP", 90))

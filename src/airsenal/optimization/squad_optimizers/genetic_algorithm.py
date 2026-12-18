@@ -335,7 +335,7 @@ class SquadOpt:
         """
         players = []
         change_idx = [0]
-        # build players list by position (i.e. all GK, then all DEF etc.)
+        # build players list by position (i.e. all GKP, then all DEF etc.)
         for pos in self.positions:
             players += list_players(
                 position=pos,

@@ -6,14 +6,14 @@ from enum import StrEnum
 class Position(StrEnum):
     """A position AIrsenal models a player in."""
 
-    GK = "GK"
+    GKP = "GKP"
     DEF = "DEF"
     MID = "MID"
     FWD = "FWD"
 
     @classmethod
     def back_to_front(cls) -> tuple["Position", ...]:
-        return (cls.GK, cls.DEF, cls.MID, cls.FWD)
+        return (cls.GKP, cls.DEF, cls.MID, cls.FWD)
 
     @classmethod
     def front_to_back(cls) -> tuple["Position", ...]:
