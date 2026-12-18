@@ -8,6 +8,7 @@ from sqlalchemy import ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from airsenal.core.logging import get_logger
+from airsenal.game.enums import Position
 
 logger = get_logger(__name__)
 
@@ -160,7 +161,7 @@ class Player(Base):
         price = gradient * gameweek + intercept
         return round(price)
 
-    def position(self, season: str) -> str | None:
+    def position(self, season: str) -> Position | None:
         """This player's position in `season`, or None if we have no attributes."""
         attr = self._nearest_attributes(None, season)
         if attr is not None:
@@ -317,7 +318,7 @@ class PlayerAttributes(Base):
     gameweek: Mapped[int]
     price: Mapped[int]
     team: Mapped[str100]
-    position: Mapped[str100]
+    position: Mapped[Position]
 
     chance_of_playing_next_round: Mapped[int | None]
     news: Mapped[str100_optional]

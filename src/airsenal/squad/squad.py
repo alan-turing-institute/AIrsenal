@@ -134,18 +134,6 @@ class Squad:
             if price is not None:
                 player.purchase_price = price
 
-        if not Position.is_modelled(player.position):
-            logger.warning(
-                "Skipped adding %s: nothing here models the position %s - a "
-                "manager, in a squad that has no place for one. Reduced squad "
-                "budget by %s.",
-                player,
-                player.position,
-                player.purchase_price,
-            )
-            self.budget -= player.purchase_price
-            return True
-
         if not self.can_add(player, check_budget=check_budget, check_team=check_team):
             return False
         self.players.append(player)

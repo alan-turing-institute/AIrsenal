@@ -885,14 +885,7 @@ def score_prediction_breakdown(
     actual_points: list[float] = []
     for score in player_scores:
         position = score.player.position(season)
-        if (
-            score.fixture.gameweek is None
-            or position is None
-            or not Position.is_modelled(position)
-        ):
-            # A fixture with no gameweek, or a manager - who has performances
-            # and points in the database like anyone else, and no model here to
-            # be scored against.
+        if score.fixture.gameweek is None or position is None:
             total += BreakdownScore(points=PointsScore(n_skipped=1))
             continue
         prediction = model.predict(
