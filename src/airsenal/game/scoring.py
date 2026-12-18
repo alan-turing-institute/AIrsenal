@@ -3,14 +3,14 @@
 from airsenal.game.enums import Position
 
 points_for_goal: dict[str, int] = {
-    Position.GK: 10,
+    Position.GKP: 10,
     Position.DEF: 6,
     Position.MID: 5,
     Position.FWD: 4,
 }
 
 points_for_cs: dict[str, int] = {
-    Position.GK: 4,
+    Position.GKP: 4,
     Position.DEF: 4,
     Position.MID: 1,
     Position.FWD: 0,
@@ -33,7 +33,7 @@ points_for_penalty_miss = -2
 saves_for_point = 3
 
 def_cons_required: dict[str, int] = {
-    Position.GK: 999,
+    Position.GKP: 999,
     Position.DEF: 10,
     Position.MID: 12,
     Position.FWD: 12,

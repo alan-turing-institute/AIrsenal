@@ -101,7 +101,7 @@ def test_transfer_rows_replays_a_partial_wildcard(fill_players):
         plan = Plan(
             root_gameweek=1,
             outcomes=(
-                # out GK, DEF, MID; in MID, GK, DEF
+                # out GKP, DEF, MID; in MID, GKP, DEF
                 _outcome(1, GameweekMove(chip=Chip.WILDCARD), (1, 6, 11), (22, 16, 21)),
                 _outcome(2, GameweekMove(1), (22,), (37,)),
             ),

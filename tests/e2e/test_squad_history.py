@@ -61,7 +61,7 @@ def session(pipeline_db):
     pipeline_db.commit()
 
 
-# a legal starting fifteen from the seeded league: 2 GK, 5 DEF, 5 MID, 3 FWD
+# a legal starting fifteen from the seeded league: 2 GKP, 5 DEF, 5 MID, 3 FWD
 SQUAD_IDS = [0, 1, *range(8, 13), *range(24, 29), 40, 41, 42]
 
 
@@ -153,4 +153,9 @@ def test_the_rebuilt_squad_has_a_legal_shape(session):
     counts = dict.fromkeys(Position, 0)
     for player in squad.players:
         counts[Position(player.position)] += 1
-    assert counts == {Position.GK: 2, Position.DEF: 5, Position.MID: 5, Position.FWD: 3}
+    assert counts == {
+        Position.GKP: 2,
+        Position.DEF: 5,
+        Position.MID: 5,
+        Position.FWD: 3,
+    }

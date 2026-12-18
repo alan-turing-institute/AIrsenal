@@ -10,25 +10,25 @@ def test_position_compares_equal_to_its_string():
     Query filters and string-keyed dicts compare against it directly, so `==`
     and indexing must work with a plain literal on the other side.
     """
-    assert Position.GK == "GK"
-    assert "GK" in {Position.GK: 1}
+    assert Position.GKP == "GKP"
+    assert "GKP" in {Position.GKP: 1}
 
 
 def test_position_formats_as_a_bare_string():
     """
-    `str()` of a member is its value, not "Position.GK".
+    `str()` of a member is its value, not "Position.GKP".
 
     A mixin enum without an explicit `__str__` formats as the latter, which
     would end up in log lines and database columns.
     """
-    assert f"{Position.GK}" == "GK"
+    assert f"{Position.GKP}" == "GKP"
     assert str(Position.MID) == "MID"
     assert "{}".format(Position.DEF) == "DEF"  # noqa: UP032
 
 
 def test_position_orderings_are_reverses_of_each_other():
     assert Position.back_to_front() == (
-        Position.GK,
+        Position.GKP,
         Position.DEF,
         Position.MID,
         Position.FWD,

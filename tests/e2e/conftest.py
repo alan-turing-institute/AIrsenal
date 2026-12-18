@@ -50,10 +50,10 @@ FUTURE_GAMEWEEKS = [1, 2, 3]
 
 # Enough of each position to build a legal squad (2/5/5/3) with room to transfer,
 # while staying under three players per team.
-SQUAD_SHAPE = {Position.GK: 8, Position.DEF: 16, Position.MID: 16, Position.FWD: 8}
+SQUAD_SHAPE = {Position.GKP: 8, Position.DEF: 16, Position.MID: 16, Position.FWD: 8}
 
-BASE_PRICE = {Position.GK: 40, Position.DEF: 40, Position.MID: 50, Position.FWD: 60}
-PRICE_STEP = {Position.GK: 2, Position.DEF: 3, Position.MID: 5, Position.FWD: 6}
+BASE_PRICE = {Position.GKP: 40, Position.DEF: 40, Position.MID: 50, Position.FWD: 60}
+PRICE_STEP = {Position.GKP: 2, Position.DEF: 3, Position.MID: 5, Position.FWD: 6}
 
 FIRST_DATE = date(2024, 8, 10)
 

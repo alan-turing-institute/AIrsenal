@@ -15,7 +15,7 @@ from tests.conftest import session_scope
 
 GAMEWEEK = 1
 
-# conftest gives player i position by `i % 15`: 0-1 GK, 2-6 DEF, 7-11 MID, 12-14 FWD
+# conftest gives player i position by `i % 15`: 0-1 GKP, 2-6 DEF, 7-11 MID, 12-14 FWD
 GKS = [0, 1]
 DEFS = [2, 3, 4, 5, 6]
 MIDS = [7, 8, 9, 10, 11]

@@ -19,7 +19,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "airsenal"
 # game/enums.py defines them, and game/mappings.py maps the FPL API's own integers
 # and abbreviations - including "MID" for Middlesbrough, which is a club, not a
 # midfielder.
-POSITION_LITERALS = {"GK", "DEF", "MID", "FWD"}
+POSITION_LITERALS = {"GKP", "DEF", "MID", "FWD"}
 POSITION_LITERAL_EXEMPT = {"game/enums.py", "game/mappings.py"}
 
 # Chip is a StrEnum too. game/enums.py defines the values. The rest are not chip
@@ -196,7 +196,7 @@ def test_a_chip_is_written_as_the_enum(path):
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_a_position_is_written_as_the_enum(path):
-    """`Position.GK`, not `"GK"`."""
+    """`Position.GKP`, not `"GKP"`."""
     relative = str(path.relative_to(SRC))
     if relative in POSITION_LITERAL_EXEMPT:
         pytest.skip(f"{relative} is the string boundary")
