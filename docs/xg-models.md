@@ -472,7 +472,7 @@ the fitting data got per expected goal and assist. It's calculated per position,
 because the model is fitted separately for each position and the positions really do
 differ. At 2526 gameweek 20 the factors were:
 
-| | GK | DEF | MID | FWD |
+| | GKP | DEF | MID | FWD |
 |---|---|---|---|---|
 | expected goals -> goals | 0.00 | 0.87 | 1.03 | 0.99 |
 | expected assists -> assists | 4.73 | 1.24 | 1.39 | 2.27 |
@@ -493,7 +493,7 @@ three seasons, predicting one gameweek ahead, with the best value in each row in
 
 | n_goals_prior | 2 | 6 | 10 | 15 | 25 | 60 | 100 | 250 | 700 |
 |---|---|---|---|---|---|---|---|---|---|
-| GK | -0.07414 | -0.07223 | -0.07130 | -0.07056 | -0.06963 | -0.06825 | -0.06765 | -0.06705 | **-0.06687** |
+| GKP | -0.07414 | -0.07223 | -0.07130 | -0.07056 | -0.06963 | -0.06825 | -0.06765 | -0.06705 | **-0.06687** |
 | DEF | -0.43887 | -0.43536 | -0.43448 | **-0.43424** | -0.43455 | -0.43645 | -0.43806 | -0.44100 | -0.44338 |
 | MID | -0.76452 | **-0.76241** | -0.76294 | -0.76420 | -0.76681 | -0.77338 | -0.77781 | -0.78520 | -0.79089 |
 | FWD | -0.98311 | -0.97356 | -0.97009 | -0.96796 | -0.96612 | **-0.96493** | -0.96509 | -0.96616 | -0.96742 |
@@ -507,7 +507,7 @@ the goalkeeper scores stop changing, which is that limit being reached.
 
 So `n_goals_prior` takes one value per position, and the defaults are:
 
-| | GK | DEF | MID | FWD |
+| | GKP | DEF | MID | FWD |
 |---|---|---|---|---|
 | `xg` | 700 | 15 | 6 | 60 |
 
@@ -516,7 +516,7 @@ and scoring the third gives -0.62918, compared with -0.62854 if you knew the bes
 values in advance, and -0.63015 for the best single value (10). So a separate prior per
 position is worth +0.00097 over a single value, measured fairly. `ConjugatePlayerModel`
 would also benefit from separate priors (-0.63517 held out, against -0.63550 at its
-default of 35; its best values are GK 400, DEF 75, MID 25, FWD 150). The gain is a
+default of 35; its best values are GKP 400, DEF 75, MID 25, FWD 150). The gain is a
 third as large and doesn't change which model is better. It has been measured but not
 implemented.
 
@@ -553,7 +553,7 @@ value:
 
 It's better in every season, and for every position that is involved in goals:
 
-| | GK | DEF | MID | FWD |
+| | GKP | DEF | MID | FWD |
 |---|---|---|---|---|
 | performances | 1196 | 6091 | 8574 | 2123 |
 | `conjugate`, prior 35 | -0.06896 | -0.43944 | -0.77116 | -0.96932 |

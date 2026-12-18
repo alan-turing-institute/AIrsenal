@@ -18,7 +18,7 @@ def get_defending_points(
     if minutes >= MIN_MINUTES_FULL:
         defending_points = points_for_cs[position] * team_concede_prob[0]
 
-    if position in (Position.DEF, Position.GK):
+    if position in (Position.DEF, Position.GKP):
         defending_points -= sum(
             (ngoals // 2) * (minutes / 90) * concede_n_prob
             for ngoals, concede_n_prob in team_concede_prob.items()

@@ -2,7 +2,7 @@
 
 from airsenal.game.enums import Chip
 
-positions = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD", 5: "MNG"}
+positions = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD", 5: "MNG"}
 
 # What an entry's `active_chip` says when each chip was played that gameweek.
 # The API's spellings, which are its own: no underscore in "freehit", and short

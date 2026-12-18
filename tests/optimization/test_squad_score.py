@@ -11,24 +11,24 @@ from airsenal.squad.squad import SubWeights
 
 
 def test_sub_weights_defaults():
-    assert SubWeights().gk == 0.03
+    assert SubWeights().GKP == 0.03
     assert SubWeights().outfield == (0.65, 0.3, 0.1)
 
 
 def test_no_subs_ignores_the_bench_entirely():
-    assert SubWeights.none().gk == 0.0
+    assert SubWeights.none().GKP == 0.0
     assert SubWeights.none().outfield == (0.0, 0.0, 0.0)
 
 
 def test_a_bench_boost_counts_every_substitute_in_full():
     """What a bench-boost gameweek passes to `Squad.total_points_for_subs`."""
-    assert SubWeights.full().gk == 1.0
+    assert SubWeights.full().GKP == 1.0
     assert SubWeights.full().outfield == (1.0, 1.0, 1.0)
 
 
 def test_sub_weights_are_immutable():
     with pytest.raises(AttributeError):
-        SubWeights().gk = 0.5
+        SubWeights().GKP = 0.5
 
 
 def test_squad_scoring_config_defaults():

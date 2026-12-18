@@ -82,7 +82,7 @@ def test_a_clean_sheet_needs_the_hour():
 def test_a_keeper_gets_a_point_per_three_saves():
     """2 appearance + 4 clean sheet + 2 for seven saves."""
     components = check_reconciles(
-        performance(points=8, clean_sheets=1, saves=7), Position.GK
+        performance(points=8, clean_sheets=1, saves=7), Position.GKP
     )
     assert components["saves"] == 2
     assert components["defending"] == 4
@@ -115,7 +115,7 @@ def test_the_events_no_component_predicts_go_to_the_residual(field, total, expec
     """
     # two appearance points, nothing for conceding one, plus the event itself
     components = check_reconciles(
-        performance(points=total, conceded=1, **{field: 1}), Position.GK
+        performance(points=total, conceded=1, **{field: 1}), Position.GKP
     )
     assert components[RESIDUAL] == expected
 

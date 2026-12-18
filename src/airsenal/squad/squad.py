@@ -39,7 +39,7 @@ from airsenal.squad.state import get_bank
 logger = get_logger(__name__)
 
 TOTAL_PER_POSITION: dict[str, int] = {
-    Position.GK: 2,
+    Position.GKP: 2,
     Position.DEF: 5,
     Position.MID: 5,
     Position.FWD: 3,
@@ -59,18 +59,18 @@ class SubWeights:
     third.
     """
 
-    gk: float = 0.03
+    GKP: float = 0.03
     outfield: tuple[float, float, float] = (0.65, 0.3, 0.1)
 
     @classmethod
     def none(cls) -> "SubWeights":
         """Ignore the bench entirely."""
-        return cls(gk=0.0, outfield=(0.0, 0.0, 0.0))
+        return cls(GKP=0.0, outfield=(0.0, 0.0, 0.0))
 
     @classmethod
     def full(cls) -> "SubWeights":
         """Count every substitute in full, which is what a bench boost does."""
-        return cls(gk=1.0, outfield=(1.0, 1.0, 1.0))
+        return cls(GKP=1.0, outfield=(1.0, 1.0, 1.0))
 
 
 class Squad:
@@ -269,17 +269,17 @@ class Squad:
         outfield_subs = [
             p
             for p in self.players
-            if (not p.is_starting) and (p.position != Position.GK)
+            if (not p.is_starting) and (p.position != Position.GKP)
         ]
         outfield_subs = sorted(outfield_subs, key=bench_position)
 
         gk_sub = next(
             p
             for p in self.players
-            if (not p.is_starting) and (p.position == Position.GK)
+            if (not p.is_starting) and (p.position == Position.GKP)
         )
 
-        total: float = sub_weights.gk * gk_sub.predicted_points[tag][gameweek]
+        total: float = sub_weights.GKP * gk_sub.predicted_points[tag][gameweek]
 
         for i, player in enumerate(outfield_subs):
             total += sub_weights.outfield[i] * player.predicted_points[tag][gameweek]

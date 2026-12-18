@@ -111,7 +111,9 @@ def test_a_request_defaults_to_the_standard_scoring():
 
     assert request.scoring.budget == 1000
     assert request.scoring.dummy_sub_cost == 45
-    assert request.scoring.sub_weights == SubWeights(gk=0.03, outfield=(0.65, 0.3, 0.1))
+    assert request.scoring.sub_weights == SubWeights(
+        GKP=0.03, outfield=(0.65, 0.3, 0.1)
+    )
 
 
 def test_progress_is_only_reported_when_something_is_watching():

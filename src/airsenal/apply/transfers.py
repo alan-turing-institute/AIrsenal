@@ -243,7 +243,7 @@ def pair_by_position(
 
     Sending a long list to the transfer API replaces like with like positionally,
     so a player out has to sit opposite a player in of the same position. Sorting
-    on the position string does that: DEF, FWD, GK, MID, i.e. alphabetically.
+    on the position string does that: DEF, FWD, GKP, MID, i.e. alphabetically.
     """
     return [
         {**out, **in_}
