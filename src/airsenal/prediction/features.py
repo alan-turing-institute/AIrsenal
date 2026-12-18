@@ -16,7 +16,6 @@ from airsenal.db.queries.gameweeks import is_future_gameweek, next_gameweek
 from airsenal.db.queries.players import list_players
 from airsenal.db.queries.scores import get_expected_goals_by_fixture
 from airsenal.db.session import get_session
-from airsenal.game.enums import Position
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.prediction.player_models.scaling import get_empirical_bayes_estimates
 from airsenal.prediction.protocols import PlayerFitData
@@ -76,12 +75,8 @@ def get_player_history_df(
     player_data: list[dict[str, Any]] = []
 
     if all_players:
-        # Every player in a modelled position: a manager has attributes and
-        # performances like anyone else, and nothing here models one.
         q = dbsession.scalars(
-            select(PlayerAttributes)
-            .where(PlayerAttributes.position.in_(Position.modelled()))
-            .options(selectinload(PlayerAttributes.player))
+            select(PlayerAttributes).options(selectinload(PlayerAttributes.player))
         )
         players = []
         seen_player_ids = set()

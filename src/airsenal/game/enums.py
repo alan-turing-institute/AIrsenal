@@ -12,28 +12,18 @@ class Position(StrEnum):
     FWD = "FWD"
 
     @classmethod
-    def is_modelled(cls, position: str | None) -> bool:
-        """
-        Whether AIrsenal models a player in this position at all.
-
-        Managers (position "MNG", from season 2425) are not: no model predicts
-        them and no squad can contain one, so they are left out of fitting and
-        skipped rather than predicted.
-        """
-        return position in cls
-
-    @classmethod
-    def modelled(cls) -> tuple[str, ...]:
-        """Every position `is_modelled` accepts, for a `WHERE position IN (...)`."""
-        return tuple(str(position) for position in cls)
-
-    @classmethod
     def back_to_front(cls) -> tuple["Position", ...]:
         return (cls.GK, cls.DEF, cls.MID, cls.FWD)
 
     @classmethod
     def front_to_back(cls) -> tuple["Position", ...]:
         return tuple(reversed(cls.back_to_front()))
+
+    def __lt__(self, other: object) -> bool:
+        if not isinstance(other, Position):
+            msg = f"Cannot compare Position with {type(other).__name__} object"
+            raise TypeError(msg)
+        return self.back_to_front().index(self) < self.back_to_front().index(other)
 
 
 class Chip(StrEnum):
