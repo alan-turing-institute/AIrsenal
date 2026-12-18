@@ -119,7 +119,10 @@ def transfer_rows(
                 dbsession=dbsession,
             )
             if not added_ok:
-                msg = f"Failed to add {pid_in} to squad after removing {out_player}"
+                msg = (
+                    f"Could not add player {pid_in} to the squad after removing "
+                    f"{out_player}"
+                )
                 raise SquadError(msg)
             rows.append(
                 TransferRow(
@@ -173,12 +176,12 @@ def squad_for_next_gameweek(
         use_api=use_api,
     )
     for pid_out in outcome.players_out:
-        if not squad.remove_player(pid_out, gameweek=gameweek):
-            msg = f"Failed to remove {pid_out} from squad"
+        if not squad.remove_player(pid_out, gameweek=gameweek, use_api=use_api):
+            msg = f"Player {pid_out} is not in the squad"
             raise SquadError(msg)
     for pid_in in outcome.players_in:
         if not squad.add_player(pid_in, gameweek=gameweek):
-            msg = f"Failed to add {pid_in} to squad"
+            msg = f"Could not add player {pid_in} to squad"
             raise SquadError(msg)
 
     return squad
