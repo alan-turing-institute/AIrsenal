@@ -30,7 +30,7 @@ def test_formation_table():
             return self.name
 
     t.players = [
-        MockPlayer("Keeper", "GK", True),
+        MockPlayer("Keeper", "GKP", True),
         MockPlayer("Defender One", "DEF", True),
         MockPlayer("Defender Two", "DEF", True),
         MockPlayer("Defender Three", "DEF", True),
@@ -41,7 +41,7 @@ def test_formation_table():
         MockPlayer("Captain", "FWD", True),
         MockPlayer("Vice", "FWD", True),
         MockPlayer("Forward Three", "FWD", True),
-        MockPlayer("Sub Keeper", "GK", False, 0),
+        MockPlayer("Sub Keeper", "GKP", False, 0),
         MockPlayer("Sub One", "DEF", False, 0),
         MockPlayer("Sub Two", "MID", False, 1),
         MockPlayer("Sub Three", "FWD", False, 2),

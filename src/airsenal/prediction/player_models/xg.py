@@ -30,7 +30,7 @@ DEFAULT_XG_PLAYER_EPSILON = 0.2
 # How hard a player is pulled towards his position's mean. Swept per position and chosen
 # held out; see docs/xg-models.md.
 DEFAULT_XG_N_GOALS_PRIOR: Mapping[str, int] = {
-    str(Position.GK): 700,
+    str(Position.GKP): 700,
     str(Position.DEF): 15,
     str(Position.MID): 6,
     str(Position.FWD): 60,

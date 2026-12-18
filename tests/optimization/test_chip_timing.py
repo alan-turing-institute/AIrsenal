@@ -19,7 +19,7 @@ from airsenal.optimization.chip_timing import (
 )
 from airsenal.optimization.moves import ChipGameweeks
 
-POSITIONS = ["GK"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
+POSITIONS = ["GKP"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
 CLUBS = [f"C{i:02d}" for i in range(20)]
 
 

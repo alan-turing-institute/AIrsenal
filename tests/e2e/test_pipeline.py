@@ -40,7 +40,7 @@ from tests.e2e.conftest import FUTURE_GAMEWEEKS, SEASON, SQUAD_SHAPE, TEAMS
 BUDGET = 1000
 SQUAD_SIZE = 15
 MAX_PER_TEAM = 3
-FORMATION = {Position.GK: 2, Position.DEF: 5, Position.MID: 5, Position.FWD: 3}
+FORMATION = {Position.GKP: 2, Position.DEF: 5, Position.MID: 5, Position.FWD: 3}
 
 
 def test_database_is_populated(pipeline_db):

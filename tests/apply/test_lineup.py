@@ -18,7 +18,7 @@ from airsenal.game.season import CURRENT_SEASON
 from airsenal.squad.squad import Squad
 from tests.conftest import session_scope
 
-# The dummy database gives player_id 0-1 GK, 2-6 DEF, 7-11 MID and 12-14 FWD, which
+# The dummy database gives player_id 0-1 GKP, 2-6 DEF, 7-11 MID and 12-14 FWD, which
 # is one legal squad. A 4-4-2 out of it benches one of each outfield position.
 SQUAD_IDS = tuple(range(15))
 BENCHED_IDS = (1, 6, 11, 14)
@@ -99,7 +99,7 @@ def test_the_starting_eleven_are_ordered_back_to_front(fill_players, api_ids):
     slots = by_slot(payload)
     positions = [position_of[slots[slot]["element"] - 100] for slot in range(1, 12)]
     assert positions == [
-        Position.GK,
+        Position.GKP,
         *[Position.DEF] * 4,
         *[Position.MID] * 4,
         *[Position.FWD] * 2,

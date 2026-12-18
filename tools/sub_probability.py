@@ -4,7 +4,7 @@ Approximate the probability of each substitute being used.
 The output is the default sub weighting in optimization.
 
 TODO: Determine the actual probability of an XI player not playing
-TODO: Use different probabilities for each position (GK, DEF, MID, FWD)
+TODO: Use different probabilities for each position (GKP, DEF, MID, FWD)
 TODO: Take into account different formations and sub (position) orders
 """
 

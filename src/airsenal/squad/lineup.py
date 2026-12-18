@@ -54,8 +54,8 @@ def choose_starting_eleven(
         v.sort(key=itemgetter(1), reverse=True)
 
     # always start the first-placed and sub the second-placed keeper
-    by_position[Position.GK][0][0].is_starting = True
-    by_position[Position.GK][1][0].is_starting = False
+    by_position[Position.GKP][0][0].is_starting = True
+    by_position[Position.GKP][1][0].is_starting = False
     best_score = 0.0
     best_formation = None
     for f in FORMATIONS:
