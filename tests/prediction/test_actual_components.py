@@ -137,6 +137,5 @@ def test_a_defensive_contribution_counts_only_when_it_was_recorded():
 
 
 def test_a_position_with_no_scoring_rules_is_refused():
-    """`MNG` was a real FPL position in 24/25, and nothing here scores it."""
     with pytest.raises(ValueError, match="not a position"):
         actual_component_points(performance(points=2), "MNG")

@@ -40,8 +40,7 @@ def actual_component_points(score: PlayerScore, position: str) -> dict[str, floa
     `score.points`.
 
     Raises:
-        ValueError: For a position AIrsenal does not model - `MNG`, the manager
-            FPL ran in 24/25 - which has no scoring rules here at all.
+        ValueError: For a position AIrsenal does not model
     """
     if position not in points_for_goal:
         msg = f"{position} is not a position with scoring rules"
