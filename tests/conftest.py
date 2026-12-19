@@ -140,7 +140,7 @@ def no_curl_requests(request, monkeypatch):
 
 def value_generator(index, position):
     """Make up a price for a dummy player, from its index and position."""
-    if position == "GK":
+    if position == "GKP":
         value = 40 + index * random.randint(0, 5)
     elif position == "DEF":
         value = 40 + index * random.randint(5, 10)
@@ -171,7 +171,7 @@ def fill_players():
             except Exception:
                 logger.exception("Error adding %d %s", i, n)
             if i % 15 < 2:
-                pos = "GK"
+                pos = "GKP"
             elif i % 15 < 7:
                 pos = "DEF"
             elif i % 15 < 12:

@@ -5,6 +5,7 @@ Budget, squad size, players per position and the three-per-club limit are all
 checked here.
 """
 
+import copy
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -38,11 +39,15 @@ from airsenal.squad.state import get_bank
 logger = get_logger(__name__)
 
 TOTAL_PER_POSITION: dict[str, int] = {
-    Position.GK: 2,
+    Position.GKP: 2,
     Position.DEF: 5,
     Position.MID: 5,
     Position.FWD: 3,
 }
+
+
+class SquadError(RuntimeError):
+    """Something went wrong with a squad operation."""
 
 
 @dataclass(frozen=True)
@@ -54,18 +59,18 @@ class SubWeights:
     third.
     """
 
-    gk: float = 0.03
+    GKP: float = 0.03
     outfield: tuple[float, float, float] = (0.65, 0.3, 0.1)
 
     @classmethod
     def none(cls) -> "SubWeights":
         """Ignore the bench entirely."""
-        return cls(gk=0.0, outfield=(0.0, 0.0, 0.0))
+        return cls(GKP=0.0, outfield=(0.0, 0.0, 0.0))
 
     @classmethod
     def full(cls) -> "SubWeights":
         """Count every substitute in full, which is what a bench boost does."""
-        return cls(gk=1.0, outfield=(1.0, 1.0, 1.0))
+        return cls(GKP=1.0, outfield=(1.0, 1.0, 1.0))
 
 
 class Squad:
@@ -82,6 +87,22 @@ class Squad:
     def __repr__(self) -> str:
         """Return a concise representation without rendering to the console."""
         return f"Squad(players={len(self.players)}, budget={self.budget})"
+
+    def copy(self) -> "Squad":
+        """
+        A copy whose players can be changed without changing this squad's.
+
+        Each player is copied, but the predicted points it has looked up are
+        shared with its copies: they only ever gain tags, from the database. Far
+        cheaper than a deep copy, and a search makes one for every candidate squad.
+        """
+        new = Squad.__new__(Squad)
+        new.players = [copy.copy(player) for player in self.players]
+        new.budget = self.budget
+        new.season = self.season
+        new.num_position = dict(self.num_position)
+        new.count_per_team = defaultdict(int, self.count_per_team)
+        return new
 
     def is_complete(self) -> bool:
         """Whether the squad has its full complement of players."""
@@ -113,25 +134,7 @@ class Squad:
             if price is not None:
                 player.purchase_price = price
 
-        if not Position.is_modelled(player.position):
-            logger.warning(
-                "Skipped adding %s: nothing here models the position %s - a "
-                "manager, in a squad that has no place for one. Reduced squad "
-                "budget by %s.",
-                player,
-                player.position,
-                player.purchase_price,
-            )
-            self.budget -= player.purchase_price
-            return True
-
-        # check if constraints are met
-        if (
-            not self.check_no_duplicate_player(player)
-            or not self.check_num_in_position(player)
-            or (check_budget and not self.check_cost(player))
-            or (check_team and not self.check_num_per_team(player))
-        ):
+        if not self.can_add(player, check_budget=check_budget, check_team=check_team):
             return False
         self.players.append(player)
         self.count_per_team[player.team] += 1
@@ -200,6 +203,17 @@ class Squad:
             fetcher=fetcher,
         )
 
+    def can_add(
+        self, player: SquadPlayer, check_budget: bool = True, check_team: bool = True
+    ) -> bool:
+        """Whether `add_player` would add this player, without adding them."""
+        return (
+            self.check_no_duplicate_player(player)
+            and self.check_num_in_position(player)
+            and (not check_budget or self.check_cost(player))
+            and (not check_team or self.check_num_per_team(player))
+        )
+
     def check_no_duplicate_player(self, player: SquadPlayer) -> bool:
         """Whether the squad does not already contain this player."""
         return all(p.player_id != player.player_id for p in self.players)
@@ -255,17 +269,17 @@ class Squad:
         outfield_subs = [
             p
             for p in self.players
-            if (not p.is_starting) and (p.position != Position.GK)
+            if (not p.is_starting) and (p.position != Position.GKP)
         ]
         outfield_subs = sorted(outfield_subs, key=bench_position)
 
         gk_sub = next(
             p
             for p in self.players
-            if (not p.is_starting) and (p.position == Position.GK)
+            if (not p.is_starting) and (p.position == Position.GKP)
         )
 
-        total: float = sub_weights.gk * gk_sub.predicted_points[tag][gameweek]
+        total: float = sub_weights.GKP * gk_sub.predicted_points[tag][gameweek]
 
         for i, player in enumerate(outfield_subs):
             total += sub_weights.outfield[i] * player.predicted_points[tag][gameweek]
@@ -274,7 +288,11 @@ class Squad:
 
     def optimize_lineup(self, tag: str, gameweek: int) -> None:
         if not self.is_complete():
-            msg = "Squad is incomplete"
+            names = ", ".join(str(p) for p in self.players)
+            msg = (
+                f"Squad is incomplete: {len(self.players)} of {SQUAD_SIZE} players "
+                f"({names}), with {self.budget} in the bank"
+            )
             raise RuntimeError(msg)
 
         for p in self.players:
@@ -389,6 +407,10 @@ class Squad:
                 gameweek=gameweek,
             )
         return total_value
+
+    def sort(self) -> None:
+        """Sort the squad by position, then by purchase price."""
+        self.players.sort(key=lambda p: (p.position, -p.purchase_price))
 
 
 def get_current_squad_from_api(

@@ -40,14 +40,13 @@ def actual_component_points(score: PlayerScore, position: str) -> dict[str, floa
     `score.points`.
 
     Raises:
-        ValueError: For a position AIrsenal does not model - `MNG`, the manager
-            FPL ran in 24/25 - which has no scoring rules here at all.
+        ValueError: For a position AIrsenal does not model
     """
     if position not in points_for_goal:
         msg = f"{position} is not a position with scoring rules"
         raise ValueError(msg)
     minutes = score.minutes
-    is_defensive = position in (Position.GK, Position.DEF)
+    is_defensive = position in (Position.GKP, Position.DEF)
     components = {
         "appearance": get_appearance_points(minutes),
         "attacking": float(
@@ -68,7 +67,7 @@ def actual_component_points(score: PlayerScore, position: str) -> dict[str, floa
             + points_for_red_card * (score.red_cards or 0)
         ),
         "saves": float(
-            (score.saves or 0) // saves_for_point if position == Position.GK else 0
+            (score.saves or 0) // saves_for_point if position == Position.GKP else 0
         ),
         RESIDUAL: float(
             points_for_own_goal * (score.own_goals or 0)

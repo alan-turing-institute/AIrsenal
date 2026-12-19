@@ -95,10 +95,10 @@ def test_remove_player(fill_players):
         t = Squad(season=TEST_SEASON)
         t.add_player(1, dbsession=ts)
         assert len(t.players) == 1
-        assert t.num_position["GK"] == 1
+        assert t.num_position["GKP"] == 1
         t.remove_player(1, use_api=False, dbsession=ts)
         assert len(t.players) == 0
-        assert t.num_position["GK"] == 0
+        assert t.num_position["GKP"] == 0
         assert t.budget == 1000
 
 
@@ -107,7 +107,20 @@ def test_empty_squad(fill_players):
     t = Squad()
     with pytest.raises(RuntimeError) as errmsg:
         t.get_expected_points("dummy", 1)
-    assert str(errmsg.value) == "Squad is incomplete"
+    assert str(errmsg.value) == (
+        "Squad is incomplete: 0 of 15 players (), with 1000 in the bank"
+    )
+
+
+def test_an_incomplete_squad_says_who_is_in_it_and_what_is_left(fill_players):
+    """So a squad that ran out of money partway through a rebuild can be traced."""
+    with session_scope() as ts:
+        t = Squad(season=TEST_SEASON)
+        t.add_player("Alice", dbsession=ts)
+        with pytest.raises(RuntimeError, match="1 of 15 players") as errmsg:
+            t.get_expected_points("dummy", 1)
+    assert "Alice" in str(errmsg.value)
+    assert f"with {t.budget} in the bank" in str(errmsg.value)
 
 
 def test_order_substitutes():
@@ -173,8 +186,8 @@ def test_get_expected_points():
     # 2 pts starters
     # 1 pt subs
     players = [
-        MockPlayer("a", "A", "GK", 2, True, False, False),
-        MockPlayer("b", "B", "GK", 1, False, False, False),  # sub 1
+        MockPlayer("a", "A", "GKP", 2, True, False, False),
+        MockPlayer("b", "B", "GKP", 1, False, False, False),  # sub 1
         MockPlayer("c", "C", "DEF", 2, True, False, False),
         MockPlayer("d", "D", "DEF", 2, True, False, False),
         MockPlayer("e", "E", "DEF", 2, True, False, False),
@@ -191,7 +204,7 @@ def test_get_expected_points():
     ]
 
     t.players = players
-    t.num_position = {"GK": 2, "DEF": 5, "MID": 5, "FWD": 3}
+    t.num_position = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 
     # no chips
     assert t.get_expected_points(0, 0) == 26

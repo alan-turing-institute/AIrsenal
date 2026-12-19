@@ -36,7 +36,7 @@ class RecentMinutesModel:
     appearances say.
     """
 
-    def __init__(self, config: RecentMinutesConfig | None = None):
+    def __init__(self, config: RecentMinutesConfig | None = None) -> None:
         self.config = config or RecentMinutesConfig()
 
     def predict(self, request: MinutesRequest) -> MinutesDistribution:

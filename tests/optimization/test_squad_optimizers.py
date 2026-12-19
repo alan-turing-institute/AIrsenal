@@ -33,6 +33,9 @@ class StubSquad:
         self.valued_at.append(gameweek)
         return 1000
 
+    def sort(self):
+        pass
+
 
 class StubSquadOptimizer:
     """Records the requests it is given and returns a squad it was handed."""
@@ -111,7 +114,9 @@ def test_a_request_defaults_to_the_standard_scoring():
 
     assert request.scoring.budget == 1000
     assert request.scoring.dummy_sub_cost == 45
-    assert request.scoring.sub_weights == SubWeights(gk=0.03, outfield=(0.65, 0.3, 0.1))
+    assert request.scoring.sub_weights == SubWeights(
+        GKP=0.03, outfield=(0.65, 0.3, 0.1)
+    )
 
 
 def test_progress_is_only_reported_when_something_is_watching():
@@ -128,7 +133,7 @@ def test_progress_is_only_reported_when_something_is_watching():
 def _rebuild_request(squad_optimizer=None, num_iterations=100):
     return TransferRequest(
         move=GameweekMove(chip=Chip.WILDCARD),
-        squad=StubSquad([1, 2, 3]),  # type: ignore[arg-type]
+        squad=StubSquad([1, 2, 3]),  # ty: ignore[invalid-argument-type]
         tag="t",
         gameweeks=[1, 2],
         root_gameweek=1,

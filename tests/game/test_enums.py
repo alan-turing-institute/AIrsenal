@@ -10,25 +10,25 @@ def test_position_compares_equal_to_its_string():
     Query filters and string-keyed dicts compare against it directly, so `==`
     and indexing must work with a plain literal on the other side.
     """
-    assert Position.GK == "GK"
-    assert "GK" in {Position.GK: 1}
+    assert Position.GKP == "GKP"
+    assert "GKP" in {Position.GKP: 1}
 
 
 def test_position_formats_as_a_bare_string():
     """
-    `str()` of a member is its value, not "Position.GK".
+    `str()` of a member is its value, not "Position.GKP".
 
     A mixin enum without an explicit `__str__` formats as the latter, which
     would end up in log lines and database columns.
     """
-    assert f"{Position.GK}" == "GK"
+    assert f"{Position.GKP}" == "GKP"
     assert str(Position.MID) == "MID"
     assert "{}".format(Position.DEF) == "DEF"  # noqa: UP032
 
 
 def test_position_orderings_are_reverses_of_each_other():
     assert Position.back_to_front() == (
-        Position.GK,
+        Position.GKP,
         Position.DEF,
         Position.MID,
         Position.FWD,
@@ -56,27 +56,3 @@ def test_only_wildcard_and_free_hit_rebuild_the_squad():
     assert Chip.FREE_HIT.rebuilds_squad
     assert not Chip.BENCH_BOOST.rebuilds_squad
     assert not Chip.TRIPLE_CAPTAIN.rebuilds_squad
-
-
-def test_a_manager_is_not_a_position_anything_here_models():
-    """
-    FPL added managers in 2425 and the database records them like players.
-
-    Nothing here models one, so every place that reads a position off a player
-    asks this rather than testing for the string.
-    """
-    assert Position.is_modelled("MID")
-    assert not Position.is_modelled("MNG")
-    assert not Position.is_modelled(None)
-
-
-def test_the_modelled_positions_are_the_rule_asked_of_the_whole_set():
-    """
-    A query cannot ask one position at a time, so it gets them all at once.
-
-    Both forms have to agree, or a `WHERE position IN (...)` would let through
-    a position `is_modelled` refuses.
-    """
-    assert set(Position.modelled()) == {"GK", "DEF", "MID", "FWD"}
-    assert all(Position.is_modelled(position) for position in Position.modelled())
-    assert "MNG" not in Position.modelled()

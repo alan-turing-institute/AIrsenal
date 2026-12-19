@@ -29,6 +29,7 @@ from airsenal.db.queries.players import (
 )
 from airsenal.db.queries.teams import get_team_name
 from airsenal.db.session import get_session
+from airsenal.game.enums import Position
 from airsenal.game.mappings import positions
 from airsenal.game.season import CURRENT_SEASON, default_seasons, sort_seasons
 from airsenal.ingest.absences import get_availability_from_absences
@@ -87,6 +88,12 @@ def _optional_int(data: dict[str, Any], key: str) -> int | None:
     """The value under `key` as an int, or None if it is missing or null."""
     value = data.get(key)
     return int(value) if value is not None else None
+
+
+def _optional_float(data: dict[str, Any], key: str) -> float | None:
+    """The value under `key` as a float, or None if it is missing or null."""
+    value = data.get(key)
+    return float(value) if value is not None else None
 
 
 def fill_attributes_table_from_file(
@@ -156,7 +163,7 @@ def _attributes_row(
 def _fill_past_gameweeks(
     player_data: dict[int, list[dict[str, Any]]],
     player: Player,
-    position: str,
+    position: Position,
     gameweek_start: int,
     gameweek: int,
     season: str,
@@ -230,6 +237,7 @@ def fill_attributes_table_from_api(
     n_players = fetcher.get_current_summary_data()["total_players"]
 
     input_data = fetcher.get_player_summary_data()
+    region_names = fetcher.get_region_names()
 
     for player_api_id in track(input_data, description=f"PLAYER ATTRIBUTES {season}"):
         # find the player in the player table
@@ -245,8 +253,12 @@ def fill_attributes_table_from_api(
 
         if player.opta_code is None and "opta_code" in p_summary:
             player.opta_code = p_summary["opta_code"]
+        if p_summary.get("birth_date") is not None:
+            player.birth_date = p_summary["birth_date"]
+        if p_summary.get("region") is not None:
+            player.region = region_names.get(p_summary["region"])
 
-        position = positions[p_summary["element_type"]]
+        position = Position(positions[p_summary["element_type"]])
 
         pa = _attributes_row(player, gameweek, season, dbsession)
         pa.player = player
@@ -281,6 +293,14 @@ def fill_attributes_table_from_api(
                 season=season,
                 dbsession=dbsession,
             )
+        pa.status = p_summary.get("status")
+        pa.penalties_order = _optional_int(p_summary, "penalties_order")
+        pa.direct_freekicks_order = _optional_int(p_summary, "direct_freekicks_order")
+        pa.corners_and_indirect_freekicks_order = _optional_int(
+            p_summary, "corners_and_indirect_freekicks_order"
+        )
+        pa.fpl_expected_points = _optional_float(p_summary, "ep_next")
+        pa.team_join_date = p_summary.get("team_join_date")
         dbsession.add(pa)
 
         # now get data for previous gameweeks

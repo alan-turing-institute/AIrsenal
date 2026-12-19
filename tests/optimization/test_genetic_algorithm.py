@@ -29,7 +29,7 @@ def arithmetic_squad_opt():
     for i in range(60):
         player = Mock()
         player.player_id = f"player_{i}"
-        position = "GK" if i < 10 else "DEF" if i < 30 else "MID" if i < 50 else "FWD"
+        position = "GKP" if i < 10 else "DEF" if i < 30 else "MID" if i < 50 else "FWD"
         player.position = lambda season=None, pos=position: pos  # noqa: ARG005
         player.team = lambda season=None, gameweek=None, i=i: f"Team {i // 3}"  # noqa: ARG005
         player.price = lambda season=None, gameweek=None: 45  # noqa: ARG005
@@ -55,7 +55,7 @@ def arithmetic_squad_opt():
         yield SquadOpt(
             gameweeks=[1],
             tag="test_tag",
-            players_per_position={"GK": 2, "DEF": 5, "MID": 5, "FWD": 3},
+            players_per_position={"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3},
             scoring=SquadScoringConfig(budget=1000, sub_weights=SubWeights()),
         )
 
@@ -97,7 +97,7 @@ def test_deap_class():
             player.player_id = f"player_{i}"
             player.name = f"Player {i}"
             if i < 5:
-                position = "GK"
+                position = "GKP"
             elif i < 20:
                 position = "DEF"
             elif i < 35:
@@ -120,7 +120,7 @@ def test_deap_class():
             optimizer = SquadOpt(
                 gameweeks=[1, 2, 3],
                 tag="test_tag",
-                players_per_position={"GK": 2, "DEF": 5, "MID": 5, "FWD": 3},
+                players_per_position={"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3},
                 scoring=SquadScoringConfig(budget=1000, sub_weights=SubWeights()),
             )
 
@@ -140,7 +140,7 @@ def test_deap_optimization_creates_valid_squad():
             player.player_id = f"player_{i}"
             player.name = f"Player {i}"
             if i < 10:
-                position = "GK"
+                position = "GKP"
             elif i < 30:
                 position = "DEF"
             elif i < 50:
@@ -205,12 +205,12 @@ def test_deap_optimization_creates_valid_squad():
                 selected_players = [self.players[int(idx)] for idx in individual]
 
                 # Check position constraints
-                position_counts = {"GK": 0, "DEF": 0, "MID": 0, "FWD": 0}
+                position_counts = {"GKP": 0, "DEF": 0, "MID": 0, "FWD": 0}
                 for player in selected_players:
                     position_counts[player.position()] += 1
 
                 if (
-                    position_counts["GK"] != 2
+                    position_counts["GKP"] != 2
                     or position_counts["DEF"] != 5
                     or position_counts["MID"] != 5
                     or position_counts["FWD"] != 3
@@ -249,7 +249,7 @@ def test_deap_optimization_creates_valid_squad():
                 optimizer = SquadOpt(
                     gameweeks=[1, 2, 3],
                     tag="test_tag",
-                    players_per_position={"GK": 2, "DEF": 5, "MID": 5, "FWD": 3},
+                    players_per_position={"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3},
                     scoring=SquadScoringConfig(
                         budget=1000,  # £100.0m
                         sub_weights=SubWeights(),
@@ -281,11 +281,11 @@ def test_deap_optimization_creates_valid_squad():
                 ]
 
                 # Check position constraints
-                position_counts = {"GK": 0, "DEF": 0, "MID": 0, "FWD": 0}
+                position_counts = {"GKP": 0, "DEF": 0, "MID": 0, "FWD": 0}
                 for player in selected_players:
                     position_counts[player.position()] += 1
 
-                assert position_counts["GK"] == 2, "Should have exactly 2 goalkeepers"
+                assert position_counts["GKP"] == 2, "Should have exactly 2 goalkeepers"
                 assert position_counts["DEF"] == 5, "Should have exactly 5 defenders"
                 assert position_counts["MID"] == 5, "Should have exactly 5 midfielders"
                 assert position_counts["FWD"] == 3, "Should have exactly 3 forwards"
@@ -395,9 +395,9 @@ def _players_with_points(points_by_position):
 @pytest.mark.parametrize(
     "points_by_position",
     [
-        {"GK": 5.0, "DEF": 0.0, "MID": 5.0, "FWD": 5.0},
-        {"GK": 0.0, "DEF": 5.0, "MID": 0.0, "FWD": 5.0},
-        {"GK": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 0.0},
+        {"GKP": 5.0, "DEF": 0.0, "MID": 5.0, "FWD": 5.0},
+        {"GKP": 0.0, "DEF": 5.0, "MID": 0.0, "FWD": 5.0},
+        {"GKP": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 0.0},
     ],
 )
 def test_each_position_keeps_its_own_players_when_another_has_no_points(
@@ -432,7 +432,7 @@ def test_each_position_keeps_its_own_players_when_another_has_no_points(
 
 def test_players_with_no_points_are_dropped_where_enough_remain():
     """Only the players predicted to score are searched over."""
-    players = _players_with_points({"GK": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 5.0})
+    players = _players_with_points({"GKP": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 5.0})
     for player in players[::2]:
         player.points = 0.0
     with (

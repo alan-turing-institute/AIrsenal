@@ -32,6 +32,7 @@ class FullSquadStrategy:
 
     def propose(self, request: TransferRequest) -> Proposal:
         move = request.move
+        request.squad.sort()
         players_out = [p.player_id for p in request.squad.players]
         budget = request.squad.sale_value(request.root_gameweek, use_api=False)
 
@@ -53,6 +54,7 @@ class FullSquadStrategy:
                 progress=lambda _best_score: request.advance_progress(),
             )
         )
+        new_squad.sort()
         players_in = [p.player_id for p in new_squad.players]
         return Proposal(
             new_squad,

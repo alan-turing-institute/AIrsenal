@@ -22,10 +22,11 @@ from airsenal.optimization.strategies import (
 )
 
 
-def test_all_five_strategies_are_registered():
+def test_all_six_strategies_are_registered():
     assert sorted(TRANSFER_STRATEGIES) == [
         "double",
         "full_squad",
+        "genetic",
         "none",
         "random",
         "single",
@@ -54,14 +55,14 @@ def test_unknown_strategy_lists_the_valid_ones():
         (GameweekMove(0), "none"),
         (GameweekMove(1), "single"),
         (GameweekMove(2), "double"),
-        (GameweekMove(3), "random"),
-        (GameweekMove(15), "random"),
+        (GameweekMove(3), "genetic"),
+        (GameweekMove(15), "genetic"),
         (GameweekMove(chip=Chip.WILDCARD), "full_squad"),
         (GameweekMove(chip=Chip.FREE_HIT), "full_squad"),
         (GameweekMove(0, Chip.BENCH_BOOST), "none"),
         (GameweekMove(1, Chip.BENCH_BOOST), "single"),
         (GameweekMove(2, Chip.TRIPLE_CAPTAIN), "double"),
-        (GameweekMove(4, Chip.TRIPLE_CAPTAIN), "random"),
+        (GameweekMove(4, Chip.TRIPLE_CAPTAIN), "genetic"),
     ],
 )
 def test_strategy_name_for(move, expected):
@@ -91,7 +92,7 @@ def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
     squad = object()
     request = TransferRequest(
         move=GameweekMove(0),
-        squad=squad,  # type: ignore[arg-type]
+        squad=squad,  # ty: ignore[invalid-argument-type]
         tag="tag",
         gameweeks=[3, 4],
         root_gameweek=3,
@@ -115,7 +116,7 @@ def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
 def test_request_resolves_the_chip_gameweeks(chip, bench_boost, triple_captain):
     request = TransferRequest(
         move=GameweekMove(1, chip),
-        squad=object(),  # type: ignore[arg-type]
+        squad=object(),  # ty: ignore[invalid-argument-type]
         tag="tag",
         gameweeks=[3, 4, 5],
         root_gameweek=3,
@@ -149,7 +150,7 @@ def test_a_strategy_sizes_its_own_progress_bar(move, expected):
     """
     request = TransferRequest(
         move=move,
-        squad=object(),  # type: ignore[arg-type]
+        squad=object(),  # ty: ignore[invalid-argument-type]
         tag="tag",
         gameweeks=[3, 4],
         root_gameweek=3,

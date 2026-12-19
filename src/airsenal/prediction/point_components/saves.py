@@ -24,7 +24,7 @@ def fit_save_points(
     """Fit goalkeeper save points model using historical player scores."""
     df = get_player_scores_df(
         min_minutes=min_minutes,
-        position=Position.GK,
+        position=Position.GKP,
         gameweek=gameweek,
         season=season,
         dbsession=dbsession,
@@ -45,7 +45,7 @@ class SaveComponent:
 
     name = "saves"
 
-    def __init__(self, n_prior: int = 10):
+    def __init__(self, n_prior: int = 10) -> None:
         self.n_prior = n_prior
         self.fitted: pd.Series | None = None
 
@@ -59,7 +59,7 @@ class SaveComponent:
         if self.fitted is None:
             msg = "The save component has not been fitted yet."
             raise RuntimeError(msg)
-        if request.position != Position.GK:
+        if request.position != Position.GKP:
             return 0.0
         if request.minutes >= MIN_MINUTES_FULL:
             return float(self.fitted.get(request.player_id, 0.0))

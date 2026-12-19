@@ -10,7 +10,10 @@ from unittest import mock
 
 from airsenal.optimization.moves import GameweekMove
 from airsenal.optimization.protocols import TransferRequest
-from airsenal.optimization.strategies import DEFAULT_STRATEGIES
+from airsenal.optimization.strategies import (
+    TRANSFER_STRATEGIES,
+    StrategySet,
+)
 from airsenal.optimization.strategies.double import make_optimum_double_transfer
 from airsenal.optimization.strategies.single import make_optimum_single_transfer
 from airsenal.squad.squad import Squad, SubWeights
@@ -54,7 +57,7 @@ def generate_dummy_squad(player_points_dict=None):
     t = Squad()
     for i in range(15):
         if i < 2:
-            position = "GK"
+            position = "GKP"
         elif i < 7:
             position = "DEF"
         elif i < 12:
@@ -69,7 +72,7 @@ def predicted_point_mock_generator(point_dict):
     """
     Build a stand-in for `get_predicted_points`.
 
-    `point_dict` is keyed by position: {"GK": {player_id: points}, "DEF": {}, ...}.
+    `point_dict` is keyed by position: {"GKP": {player_id: points}, "DEF": {}, ...}.
     """
 
     def mock_get_predicted_points(
@@ -128,7 +131,7 @@ def test_single_transfer():
     """The best available transfer is chosen when every current player scores alike."""
     t = generate_dummy_squad()
     position_points_dict = {
-        "GK": {0: 2, 1: 2, 100: 0, 101: 0, 200: 3, 201: 2},  # in the orig squad
+        "GKP": {0: 2, 1: 2, 100: 0, 101: 0, 200: 3, 201: 2},  # in the orig squad
         "DEF": {
             2: 2,
             3: 2,
@@ -189,7 +192,7 @@ def test_double_transfer():
     """A squad with two weak players transfers both of them out."""
     t = generate_dummy_squad()
     position_points_dict = {
-        "GK": {0: 2, 1: 2, 100: 0, 101: 0, 200: 3, 201: 7},  # in the orig squad
+        "GKP": {0: 2, 1: 2, 100: 0, 101: 0, 200: 3, 201: 7},  # in the orig squad
         "DEF": {
             2: 2,
             3: 2,
@@ -255,17 +258,18 @@ def test_the_progress_steps_counted_match_the_number_promised():
     points = {
         position: dict.fromkeys(ids, 2)
         for position, ids in {
-            "GK": [0, 1, 100, 101],
+            "GKP": [0, 1, 100, 101],
             "DEF": [2, 3, 4, 5, 6, 103, 104, 105],
             "MID": [7, 8, 9, 10, 11, 108, 109, 110],
             "FWD": [12, 13, 14, 113, 114],
         }.items()
     }
 
-    # every strategy that reports progress at all: the whole-squad rebuild a
-    # wildcard does is the genetic algorithm, which reports nothing back.
+    # the strategies that search mocked predictions; the genetic ones read the
+    # database, and are counted in tests/optimization/test_genetic_transfers.py
+    strategies = StrategySet(many_transfers="random")
     for move in (GameweekMove(1), GameweekMove(2), GameweekMove(3)):
-        strategy = DEFAULT_STRATEGIES.create(move)
+        strategy = strategies.create(move)
         steps = 0
 
         def count_step() -> None:
@@ -298,7 +302,7 @@ ROOT_GAMEWEEK = 1
 
 # Two spare candidates per position, so the pair search has something to pick.
 PRICING_CANDIDATES = {
-    "GK": {0: 2, 1: 2, 100: 3, 101: 3},
+    "GKP": {0: 2, 1: 2, 100: 3, 101: 3},
     "DEF": {**dict.fromkeys(range(2, 7), 2), 102: 3, 103: 3},
     "MID": {**dict.fromkeys(range(7, 12), 2), 104: 3, 105: 3},
     "FWD": {**dict.fromkeys(range(12, 15), 2), 106: 3, 107: 3},
@@ -357,7 +361,7 @@ def test_a_random_search_that_cannot_complete_a_squad_reports_no_transfers():
     """When no sampled set of transfers completes the squad, none are reported."""
     squad = generate_dummy_squad()
     # One candidate for every position, so a second transfer in always fails.
-    points = {position: {200: 5} for position in ("GK", "DEF", "MID", "FWD")}
+    points = {position: {200: 5} for position in ("GKP", "DEF", "MID", "FWD")}
     request = TransferRequest(
         move=GameweekMove(3),
         squad=squad,
@@ -371,7 +375,7 @@ def test_a_random_search_that_cannot_complete_a_squad_reports_no_transfers():
         "airsenal.optimization.strategies.random_search.get_predicted_points",
         side_effect=predicted_point_mock_generator(points),
     ):
-        proposal = DEFAULT_STRATEGIES.create(GameweekMove(3)).propose(request)
+        proposal = TRANSFER_STRATEGIES["random"]().propose(request)
 
     assert proposal.players_in == []
     assert proposal.players_out == []

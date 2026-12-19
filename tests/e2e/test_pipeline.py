@@ -25,9 +25,7 @@ from airsenal.optimization.squad_optimizers.genetic_algorithm import (
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
 from airsenal.optimization.strategies import DEFAULT_STRATEGIES
-from airsenal.optimization.transfer_optimizers.tree_search import (
-    _make_best_transfers,
-)
+from airsenal.optimization.transfer_optimizers.branches import make_best_transfers
 from airsenal.prediction.player_models import (
     build_player_model,
 )
@@ -42,7 +40,7 @@ from tests.e2e.conftest import FUTURE_GAMEWEEKS, SEASON, SQUAD_SHAPE, TEAMS
 BUDGET = 1000
 SQUAD_SIZE = 15
 MAX_PER_TEAM = 3
-FORMATION = {Position.GK: 2, Position.DEF: 5, Position.MID: 5, Position.FWD: 3}
+FORMATION = {Position.GKP: 2, Position.DEF: 5, Position.MID: 5, Position.FWD: 3}
 
 
 def test_database_is_populated(pipeline_db):
@@ -184,7 +182,7 @@ def _request(move, squad, prediction_tag, num_iterations=100):
 
 def _best_transfers(request):
     """One node of the tree, reached directly."""
-    return _make_best_transfers(request, DEFAULT_STRATEGIES.create(request.move))
+    return make_best_transfers(request, DEFAULT_STRATEGIES.create(request.move))
 
 
 @pytest.fixture(scope="module")
