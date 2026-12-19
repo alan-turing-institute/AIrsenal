@@ -33,7 +33,7 @@ class StubSquad:
         self.valued_at.append(gameweek)
         return 1000
 
-    def sort():
+    def sort(self):
         pass
 
 
