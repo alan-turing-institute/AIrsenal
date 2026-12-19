@@ -33,6 +33,9 @@ class StubSquad:
         self.valued_at.append(gameweek)
         return 1000
 
+    def sort():
+        pass
+
 
 class StubSquadOptimizer:
     """Records the requests it is given and returns a squad it was handed."""
