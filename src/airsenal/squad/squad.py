@@ -408,6 +408,10 @@ class Squad:
             )
         return total_value
 
+    def sort(self) -> None:
+        """Sort the squad by position, then by purchase price."""
+        self.players.sort(key=lambda p: (p.position, -p.purchase_price))
+
 
 def get_current_squad_from_api(
     *,
