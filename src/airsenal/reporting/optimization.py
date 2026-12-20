@@ -109,7 +109,7 @@ def print_transfer_table(rows: Sequence[TransferRow]) -> None:
         "Purchase Price",
         title="Transfers",
     )
-    for row in rows:
+    for idx, row in enumerate(rows):
         transfer_table.add_row(
             str(row.gameweek),
             row.player_out,
@@ -121,6 +121,8 @@ def print_transfer_table(rows: Sequence[TransferRow]) -> None:
             row.team_in or "-",
             price_str(row.purchase_price),
         )
+        if idx < len(rows) - 1 and row.gameweek != rows[idx + 1].gameweek:
+            transfer_table.add_section()
     if rows:
         console.print(transfer_table)
     else:
