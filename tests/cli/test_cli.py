@@ -28,6 +28,55 @@ def test_db_help():
     assert "update" in result.stdout
 
 
+def test_db_clean_help():
+    result = runner.invoke(app, ["db", "clean", "--help"])
+
+    assert result.exit_code == 0
+    assert "--all-transactions" in result.stdout
+    assert "--yes" in result.stdout
+
+
+def test_db_clean_aborts_without_confirmation():
+    """A bare 'db clean' asks first, and declining deletes nothing."""
+    result = runner.invoke(app, ["db", "clean"], input="n\n")
+
+    assert result.exit_code != 0
+
+
+def test_db_clean_keeps_the_default_team_by_default(monkeypatch):
+    """Without --all-transactions, the configured team is protected."""
+    called = {}
+
+    def fake_clean(keep_team_id=None, dbsession=None):
+        called["keep_team_id"] = keep_team_id
+        return {"player_prediction": 0, "transfer_suggestion": 0, "transaction": 0}
+
+    monkeypatch.setattr("airsenal.cli.db.clean_generated_data", fake_clean)
+    monkeypatch.setattr("airsenal.cli.db.env.FPL_TEAM_ID", 42)
+
+    result = runner.invoke(app, ["db", "clean", "--yes"])
+
+    assert result.exit_code == 0
+    assert called == {"keep_team_id": 42}
+
+
+def test_db_clean_all_transactions_deletes_every_team(monkeypatch):
+    """--all-transactions passes keep_team_id=None, so nothing is protected."""
+    called = {}
+
+    def fake_clean(keep_team_id="unset", dbsession=None):
+        called["keep_team_id"] = keep_team_id
+        return {"player_prediction": 0, "transfer_suggestion": 0, "transaction": 0}
+
+    monkeypatch.setattr("airsenal.cli.db.clean_generated_data", fake_clean)
+    monkeypatch.setattr("airsenal.cli.db.env.FPL_TEAM_ID", 42)
+
+    result = runner.invoke(app, ["db", "clean", "--all-transactions", "--yes"])
+
+    assert result.exit_code == 0
+    assert called == {"keep_team_id": None}
+
+
 def test_predict_help():
     runner = CliRunner()
 

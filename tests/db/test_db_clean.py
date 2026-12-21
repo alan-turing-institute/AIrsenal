@@ -1,0 +1,109 @@
+"""Cleaning the generated rows without touching the ingested data."""
+
+from sqlalchemy import func, select
+
+from airsenal.db.models import (
+    Fixture,
+    PlayerPrediction,
+    Transaction,
+    TransferSuggestion,
+)
+from airsenal.db.session import clean_generated_data
+from tests.conftest import session_scope
+
+MY_TEAM = 1
+REPLAY_TEAM = -1
+
+
+def _add_generated_rows(dbsession):
+    """Predictions, a suggestion, and one transaction for two teams each.
+
+    The dummy database is shared across tests, so start from a known state by
+    clearing these three tables first.
+    """
+    for model in (PlayerPrediction, TransferSuggestion, Transaction):
+        dbsession.execute(model.__table__.delete())
+    dbsession.add(
+        PlayerPrediction(
+            fixture_id=1, predicted_points=5.0, tag="unit-tests", player_id=1
+        )
+    )
+    dbsession.add(
+        TransferSuggestion(
+            player_id=1,
+            in_or_out=1,
+            gameweek=1,
+            points_gain=2.0,
+            timestamp="t",
+            season="2526",
+            fpl_team_id=MY_TEAM,
+        )
+    )
+    for team in (MY_TEAM, REPLAY_TEAM):
+        dbsession.add(
+            Transaction(
+                player_id=1,
+                gameweek=1,
+                bought_or_sold=1,
+                season="2526",
+                time="t",
+                tag="unit-tests",
+                price=50,
+                free_hit=0,
+                fpl_team_id=team,
+            )
+        )
+    dbsession.commit()
+
+
+def _count(dbsession, model, *where):
+    return dbsession.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+
+def test_clean_deletes_every_generated_row_by_default():
+    with session_scope() as dbsession:
+        _add_generated_rows(dbsession)
+        fixtures_before = _count(dbsession, Fixture)
+
+        deleted = clean_generated_data(dbsession=dbsession)
+
+        assert deleted["player_prediction"] == 1
+        assert deleted["transfer_suggestion"] == 1
+        assert deleted["transaction"] == 2
+        assert _count(dbsession, PlayerPrediction) == 0
+        assert _count(dbsession, TransferSuggestion) == 0
+        assert _count(dbsession, Transaction) == 0
+        # the ingested fixtures are left alone
+        assert _count(dbsession, Fixture) == fixtures_before
+
+
+def test_clean_keeps_one_team_s_transactions():
+    with session_scope() as dbsession:
+        _add_generated_rows(dbsession)
+
+        deleted = clean_generated_data(keep_team_id=MY_TEAM, dbsession=dbsession)
+
+        # only the other team's transaction is deleted
+        assert deleted["transaction"] == 1
+        assert _count(dbsession, Transaction) == 1
+        assert _count(dbsession, Transaction, Transaction.fpl_team_id == MY_TEAM) == 1
+        assert (
+            _count(dbsession, Transaction, Transaction.fpl_team_id == REPLAY_TEAM) == 0
+        )
+        # predictions and suggestions still go in full
+        assert _count(dbsession, PlayerPrediction) == 0
+        assert _count(dbsession, TransferSuggestion) == 0
+
+
+def test_clean_reports_zero_on_an_empty_database():
+    with session_scope() as dbsession:
+        for model in (PlayerPrediction, TransferSuggestion, Transaction):
+            dbsession.execute(model.__table__.delete())
+
+        deleted = clean_generated_data(dbsession=dbsession)
+
+        assert deleted == {
+            "player_prediction": 0,
+            "transfer_suggestion": 0,
+            "transaction": 0,
+        }
