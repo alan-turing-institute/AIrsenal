@@ -4,13 +4,18 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from airsenal.core.caching import clear_query_caches
 from airsenal.db.engine import get_connection_string
-from airsenal.db.models import Base
+from airsenal.db.models import (
+    Base,
+    PlayerPrediction,
+    Transaction,
+    TransferSuggestion,
+)
 
 
 class _DatabaseState:
@@ -115,3 +120,48 @@ def clean_database() -> None:
     engine = get_engine()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+
+
+def clean_generated_data(
+    keep_team_id: int | None = None,
+    dbsession: Session | None = None,
+) -> dict[str, int]:
+    """
+    Delete the rows AIrsenal generates, keeping the ingested FPL data.
+
+    A full rebuild through `clean_database` drops every table, throwing away the
+    ingested teams, fixtures, results, players, attributes and scores along with
+    the generated rows. A replay or a fresh prediction run only needs the
+    generated rows gone, so this deletes those and leaves the ingested data in
+    place.
+
+    Every `player_prediction` and `transfer_suggestion` row is deleted, since
+    both are recomputed from the ingested data. Transactions are the squad
+    history that `airsenal db update` relies on, so `keep_team_id` protects one
+    team's rows: when it is given, only transactions belonging to other teams
+    are deleted, which clears the dummy teams a replay leaves behind while
+    keeping your own squad. When it is None every transaction is deleted.
+
+    Returns the number of rows deleted per table, keyed by table name.
+    """
+    dbsession = get_session(dbsession)
+
+    deleted: dict[str, int] = {}
+    for model in (PlayerPrediction, TransferSuggestion):
+        deleted[model.__tablename__] = (
+            dbsession.scalar(select(func.count()).select_from(model)) or 0
+        )
+        dbsession.execute(delete(model))
+
+    transactions = delete(Transaction)
+    count = select(func.count()).select_from(Transaction)
+    if keep_team_id is not None:
+        transactions = transactions.where(Transaction.fpl_team_id != keep_team_id)
+        count = count.where(Transaction.fpl_team_id != keep_team_id)
+    deleted[Transaction.__tablename__] = dbsession.scalar(count) or 0
+    dbsession.execute(transactions)
+
+    dbsession.commit()
+    # Cached query answers describe rows that no longer exist.
+    clear_query_caches()
+    return deleted
