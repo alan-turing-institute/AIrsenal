@@ -1,4 +1,4 @@
-"""The state of the user's own squad, combining the database and the FPL API."""
+"""The state of the user's own entry, combining the database and the FPL API."""
 
 from collections import Counter
 from typing import Any
@@ -21,6 +21,7 @@ from airsenal.remote.errors import (
     RemoteHTTPError,
 )
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
+from airsenal.squad.squad import Squad
 
 logger = get_logger(__name__)
 
@@ -243,6 +244,40 @@ def get_players_for_gameweek(
             continue
         players.append(player)
     return players
+
+
+def get_current_squad_from_api(
+    *,
+    gameweek: int | None = None,
+    fpl_team_id: int,
+    fetcher: FPLDataFetcher | None = None,
+) -> Squad:
+    """
+    The entry's current squad and bank, from the FPL API.
+
+    Requires the data fetcher to be logged in.
+    """
+    fetcher = fetcher if fetcher is not None else get_fetcher()
+    gameweek = next_gameweek() if gameweek is None else gameweek
+    picks = fetcher.get_current_picks(fpl_team_id)
+
+    squad = Squad(season=CURRENT_SEASON)
+    for p in picks.values():
+        player = get_player_from_api_id(p["element"])
+        if not player:
+            continue
+        squad.add_player(
+            player,
+            price=p["purchase_price"],
+            gameweek=gameweek,
+            check_budget=False,
+            check_team=False,
+        )
+    squad.budget = get_bank(
+        fpl_team_id=fpl_team_id, season=CURRENT_SEASON, fetcher=fetcher
+    )
+
+    return squad
 
 
 def active_chip(entry_chips: list[dict[str, Any]]) -> Chip | None:

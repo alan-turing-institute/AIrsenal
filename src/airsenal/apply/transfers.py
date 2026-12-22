@@ -25,14 +25,15 @@ from airsenal.db.queries.predictions import (
     get_transfer_suggestions,
 )
 from airsenal.db.session import get_session
+from airsenal.entry.history import get_starting_squad
+from airsenal.entry.pricing import entry_sell_price
+from airsenal.entry.state import get_bank, get_entry_start_gameweek
 from airsenal.game.enums import Chip
 from airsenal.game.mappings import api_names_by_chip
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
-from airsenal.squad.history import get_starting_squad
 from airsenal.squad.squad import Squad
-from airsenal.squad.state import get_bank, get_entry_start_gameweek
 
 logger = get_logger(__name__)
 
@@ -144,7 +145,7 @@ def get_sell_price(
         squad = _entry_squad(team_id, season, fetcher)
     for p in squad.players:
         if p.player_id == player_id:
-            return squad.get_sell_price_for_player(p, use_api=True, fetcher=fetcher)
+            return entry_sell_price(p, season=squad.season, fetcher=fetcher)
 
     msg = f"Player {player_id} not found in FPL team {team_id}"
     raise ValueError(msg)

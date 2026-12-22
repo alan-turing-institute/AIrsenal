@@ -52,7 +52,7 @@ module and line number that wrote it, e.g. `airsenal.prediction.run:112`.
 | I want to… | start at |
 |---|---|
 | change what a goal, assist, clean sheet or save is worth | `game/scoring.py` |
-| change how free transfers accrue, or what a hit costs | `free_transfers_after` and `POINTS_HIT_COST` in `game/scoring.py`. The search applies them in `calc_free_transfers` in `optimization/moves.py`; `get_free_transfers` in `squad/state.py` works out how many the user currently has |
+| change how free transfers accrue, or what a hit costs | `free_transfers_after` and `POINTS_HIT_COST` in `game/scoring.py`. The search applies them in `calc_free_transfers` in `optimization/moves.py`; `get_free_transfers` in `entry/state.py` works out how many the user currently has |
 | change squad rules: budget, players per club, players per position | the `check_*` methods of `Squad`, and `TOTAL_PER_POSITION`, in `squad/squad.py`; the budget is in `SquadScoringConfig` in `optimization/squad_score.py` |
 | change how chips work | `Chip` in `game/enums.py`, `game/chips.py` for how many a season gives and when they expire, `optimization/moves.py` for when they can be played, `optimization/chip_timing.py` for the rules behind `--chip-heuristic`, and `chip_gameweeks` in `cli/_components.py` for the flags (`--each-chip-once` is in `transfer_constraints`) |
 | change how the current season is decided | `get_current_season` in `game/season.py` |
@@ -94,7 +94,8 @@ module and line number that wrote it, e.g. `airsenal.prediction.run:112`.
 | change the limit on total hits, or other transfer constraints | `optimization/protocols.py`, and `transfer_constraints` in `cli/_components.py` |
 | change how a squad is built from scratch | `optimization/squad_optimizers/` |
 | change how the starting eleven or captain is picked | `squad/lineup.py` |
-| change selling prices | `squad/pricing.py` |
+| change selling prices | `squad/pricing.py` for how they are calculated, `entry/pricing.py` for getting them from the FPL API |
+| change how the user's bank, chips, free transfers or current squad are found | `entry/state.py`, and `entry/history.py` for past transfers |
 | change what a search saves to the database | `optimization/persist.py` |
 | debug a transfer search that hangs or whose workers crash | `core/concurrency.py`, which forks the worker processes and runs a watchdog that reports stalled workers. Read its docstring before changing how workers are started |
 

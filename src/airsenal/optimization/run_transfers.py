@@ -17,6 +17,9 @@ from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player, get_player_name
 from airsenal.db.session import get_session
+from airsenal.entry.history import NoSquadError, get_starting_squad
+from airsenal.entry.pricing import entry_sell_price
+from airsenal.entry.state import active_chip, get_free_transfers
 from airsenal.game.chips import chips_used_up
 from airsenal.game.enums import Chip
 from airsenal.game.mappings import chips_by_api_name
@@ -49,9 +52,7 @@ from airsenal.reporting.optimization import (
     print_transfer_table,
 )
 from airsenal.reporting.squad_view import formation_table
-from airsenal.squad.history import NoSquadError, get_starting_squad
 from airsenal.squad.squad import Squad, SquadError
-from airsenal.squad.state import active_chip, get_free_transfers
 
 logger = get_logger(__name__)
 
@@ -96,12 +97,18 @@ def transfer_rows(
             outcome.players_out, outcome.players_in, strict=True
         ):
             out_player = squad.get_player_from_id(pid_out)
-            sale_price = squad.get_sell_price_for_player(
-                pid_out,
-                use_api=use_api,
-                gameweek=priced_at,
-                dbsession=dbsession,
-                fetcher=fetcher,
+            sale_price = (
+                entry_sell_price(
+                    out_player,
+                    gameweek=priced_at,
+                    season=squad.season,
+                    fetcher=fetcher,
+                    dbsession=dbsession,
+                )
+                if use_api
+                else squad.get_sell_price_for_player(
+                    out_player, gameweek=priced_at, dbsession=dbsession
+                )
             )
             removed_ok = squad.remove_player(
                 pid_out, price=sale_price, gameweek=priced_at
@@ -178,7 +185,14 @@ def squad_for_next_gameweek(
         use_api=use_api,
     )
     for pid_out in outcome.players_out:
-        if not squad.remove_player(pid_out, gameweek=gameweek, use_api=use_api):
+        price = (
+            entry_sell_price(
+                squad.get_player_from_id(pid_out), gameweek=gameweek, season=season
+            )
+            if use_api
+            else None
+        )
+        if not squad.remove_player(pid_out, price=price, gameweek=gameweek):
             msg = f"Player {pid_out} is not in the squad"
             raise SquadError(msg)
     for pid_in in outcome.players_in:

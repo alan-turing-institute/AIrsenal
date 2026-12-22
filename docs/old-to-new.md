@@ -41,16 +41,16 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/multiprocessing_utils.py` | `core/concurrency.py` (9) |
 | `airsenal/framework/optimization_squad.py` | `optimization/squad_optimizers/genetic_algorithm.py` (3) |
 | `airsenal/framework/optimization_transfers.py` | `optimization/strategies/single.py` (1), `optimization/strategies/double.py` (1), `optimization/strategies/random_search.py` (1), `optimization/transfer_optimizers/branches.py` (1) |
-| `airsenal/framework/optimization_utils.py` | `optimization/persist.py` (4), `optimization/moves.py` (2), `squad/history.py` (2), `optimization/squad_score.py` (2), removed (2), `optimization/transfer_optimizers/branches.py` (2), `db/queries/tags.py` (1), `optimization/plan.py` (1), `optimization/protocols.py` (1) |
+| `airsenal/framework/optimization_utils.py` | `optimization/persist.py` (4), `optimization/moves.py` (2), `entry/history.py` (2), `optimization/squad_score.py` (2), removed (2), `optimization/transfer_optimizers/branches.py` (2), `db/queries/tags.py` (1), `optimization/plan.py` (1), `optimization/protocols.py` (1) |
 | `airsenal/framework/player.py` | `squad/player.py` (4), removed (2) |
 | `airsenal/framework/player_model.py` | `prediction/player_models/conjugate.py` (5), `prediction/protocols.py` (3), removed (3), `prediction/player_models/mcmc.py` (3), `prediction/player_models/scaling.py` (2) |
 | `airsenal/framework/prediction_utils.py` | `db/queries/scores.py` (4), removed (3), `prediction/features.py` (2), `prediction/point_components/bonus.py` (2), `prediction/point_components/def_con.py` (2), `prediction/point_components/saves.py` (2), `prediction/point_components/cards.py` (2), `prediction/player_models/fitting.py` (2), `prediction/point_components/attacking.py` (1), `prediction/point_components/defending.py` (1), `prediction/points_models/component.py` (1), `prediction/run.py` (1), `prediction/point_components/empirical_bayes.py` (1) |
 | `airsenal/framework/random_team_model.py` | `prediction/team_models/random_model.py` (4) |
 | `airsenal/framework/schema.py` | `db/models.py` (17), removed (3), `db/session.py` (3), `remote/transfermarkt.py` (1), `db/engine.py` (1), `db/queries/teams.py` (1) |
 | `airsenal/framework/season.py` | `game/season.py` (3), `db/queries/teams.py` (1), `remote/transfermarkt.py` (1) |
-| `airsenal/framework/squad.py` | `squad/squad.py` (17), `squad/lineup.py` (6) |
-| `airsenal/framework/transaction_utils.py` | `db/queries/transactions.py` (3), `squad/history.py` (2), `squad/state.py` (1) |
-| `airsenal/framework/utils.py` | removed (8), `db/queries/gameweeks.py` (7), `db/queries/fixtures.py` (6), `db/queries/scores.py` (6), `db/queries/players.py` (5), `squad/state.py` (4), `game/season.py` (3), `prediction/minutes.py` (3), `core/dates.py` (2), `db/queries/predictions.py` (2), `reporting/top_players.py` (2), `db/queries/tags.py` (2), `remote/transfermarkt.py` (1), `db/queries/teams.py` (1), `export/player_details.py` (1), `ingest/player_attributes.py` (1), `db/models.py` (1), `remote/fpl_api.py` (1), `core/copy.py` (1) |
+| `airsenal/framework/squad.py` | `squad/squad.py` (16), `squad/lineup.py` (6), `entry/state.py` (1) |
+| `airsenal/framework/transaction_utils.py` | `db/queries/transactions.py` (3), `entry/history.py` (2), `entry/state.py` (1) |
+| `airsenal/framework/utils.py` | removed (8), `db/queries/gameweeks.py` (7), `db/queries/fixtures.py` (6), `db/queries/scores.py` (6), `db/queries/players.py` (5), `entry/state.py` (4), `game/season.py` (3), `prediction/minutes.py` (3), `core/dates.py` (2), `db/queries/predictions.py` (2), `reporting/top_players.py` (2), `db/queries/tags.py` (2), `remote/transfermarkt.py` (1), `db/queries/teams.py` (1), `export/player_details.py` (1), `ingest/player_attributes.py` (1), `db/models.py` (1), `remote/fpl_api.py` (1), `core/copy.py` (1) |
 | `airsenal/scripts/airsenal_run_pipeline.py` | `pipeline/run.py` (6), `optimization/moves.py` (1), `ingest/update.py` (1) |
 | `airsenal/scripts/data_sanity_checks.py` | `ingest/checks.py` (10) |
 | `airsenal/scripts/dump_db_contents.py` | `export/db_dump.py` (2) |
@@ -161,8 +161,8 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/optimization_utils.py` | `check_tag_valid` | `db/queries/tags.py::check_tag_valid` | same name |
 | `airsenal/framework/optimization_utils.py` | `calc_points_hit` | `optimization/moves.py::calc_points_hit` | same name |
 | `airsenal/framework/optimization_utils.py` | `calc_free_transfers` | `optimization/moves.py::calc_free_transfers` | same name |
-| `airsenal/framework/optimization_utils.py` | `get_starting_squad` | `squad/history.py::get_starting_squad` | same name |
-| `airsenal/framework/optimization_utils.py` | `get_squad_from_transactions` | `squad/history.py::get_squad_from_transactions` | same name |
+| `airsenal/framework/optimization_utils.py` | `get_starting_squad` | `entry/history.py::get_starting_squad` | same name |
+| `airsenal/framework/optimization_utils.py` | `get_squad_from_transactions` | `entry/history.py::get_squad_from_transactions` | same name |
 | `airsenal/framework/optimization_utils.py` | `get_discounted_squad_score` | `optimization/squad_score.py::get_discounted_squad_score` | same name |
 | `airsenal/framework/optimization_utils.py` | `get_baseline_strat` | `optimization/plan.py::baseline_plan` | renamed (Strategy -> Plan) |
 | `airsenal/framework/optimization_utils.py` | `fill_suggestion_table` | `optimization/persist.py::fill_suggestion_table` | same name |
@@ -273,13 +273,13 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/squad.py` | `Squad.pick_captains` | `squad/lineup.py::pick_captains` | now a free function in lineup.py |
 | `airsenal/framework/squad.py` | `Squad.get_actual_points` | `squad/squad.py::Squad.get_actual_points` | same name |
 | `airsenal/framework/squad.py` | `Squad.sale_value` | `squad/squad.py::Squad.sale_value` | same name |
-| `airsenal/framework/squad.py` | `get_current_squad_from_api` | `squad/squad.py::get_current_squad_from_api` | same name |
-| `airsenal/framework/transaction_utils.py` | `free_hit_used_in_gameweek` | `squad/state.py::chip_used_in_gameweek` | generalised to any chip |
+| `airsenal/framework/squad.py` | `get_current_squad_from_api` | `entry/state.py::get_current_squad_from_api` | same name |
+| `airsenal/framework/transaction_utils.py` | `free_hit_used_in_gameweek` | `entry/state.py::chip_used_in_gameweek` | generalised to any chip |
 | `airsenal/framework/transaction_utils.py` | `count_transactions` | `db/queries/transactions.py::count_transactions` | same name |
 | `airsenal/framework/transaction_utils.py` | `transaction_exists` | `db/queries/transactions.py::transaction_exists` | same name |
 | `airsenal/framework/transaction_utils.py` | `add_transaction` | `db/queries/transactions.py::add_transaction` | same name |
-| `airsenal/framework/transaction_utils.py` | `fill_initial_squad` | `squad/history.py::record_initial_squad_transactions` | renamed to avoid name clash |
-| `airsenal/framework/transaction_utils.py` | `update_squad` | `squad/history.py::update_squad` | same name |
+| `airsenal/framework/transaction_utils.py` | `fill_initial_squad` | `entry/history.py::record_initial_squad_transactions` | renamed to avoid name clash |
+| `airsenal/framework/transaction_utils.py` | `update_squad` | `entry/history.py::update_squad` | same name |
 | `airsenal/framework/utils.py` | `get_max_gameweek` | `db/queries/gameweeks.py::get_max_gameweek` | same name |
 | `airsenal/framework/utils.py` | `get_next_gameweek` | `db/queries/gameweeks.py::next_gameweek` | renamed; single cached function |
 | `airsenal/framework/utils.py` | `parse_datetime` | `core/dates.py::parse_datetime` | same name |
@@ -291,9 +291,9 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/utils.py` | `get_previous_season` | `game/season.py::get_previous_season` | same name |
 | `airsenal/framework/utils.py` | `get_past_seasons` | `game/season.py::get_past_seasons` | same name |
 | `airsenal/framework/utils.py` | `get_current_players` | removed | removed: dead, caller switched to API data |
-| `airsenal/framework/utils.py` | `get_bank` | `squad/state.py::get_bank` | same name |
-| `airsenal/framework/utils.py` | `get_entry_start_gameweek` | `squad/state.py::get_entry_start_gameweek` | same name |
-| `airsenal/framework/utils.py` | `get_free_transfers` | `squad/state.py::get_free_transfers` | same name |
+| `airsenal/framework/utils.py` | `get_bank` | `entry/state.py::get_bank` | same name |
+| `airsenal/framework/utils.py` | `get_entry_start_gameweek` | `entry/state.py::get_entry_start_gameweek` | same name |
+| `airsenal/framework/utils.py` | `get_free_transfers` | `entry/state.py::get_free_transfers` | same name |
 | `airsenal/framework/utils.py` | `get_gameweek_by_date` | `db/queries/gameweeks.py::get_gameweek_by_date` | same name |
 | `airsenal/framework/utils.py` | `get_team_name` | `db/queries/teams.py::get_team_name` | same name |
 | `airsenal/framework/utils.py` | `get_player` | `db/queries/players.py::get_player` | same name |
@@ -311,7 +311,7 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/utils.py` | `get_fixtures_for_gameweek` | `db/queries/fixtures.py::get_fixtures_for_gameweeks` | renamed (plural), takes list of gameweeks |
 | `airsenal/framework/utils.py` | `get_fixture_teams` | `db/queries/fixtures.py::get_fixture_teams`<br>`export/player_details.py::get_fixture_teams` | same name, now in more than one module |
 | `airsenal/framework/utils.py` | `get_player_scores` | `db/queries/scores.py::get_player_scores` | same name |
-| `airsenal/framework/utils.py` | `get_players_for_gameweek` | `squad/state.py::get_players_for_gameweek` | same name |
+| `airsenal/framework/utils.py` | `get_players_for_gameweek` | `entry/state.py::get_players_for_gameweek` | same name |
 | `airsenal/framework/utils.py` | `get_previous_points_for_same_fixture` | removed | removed: never called |
 | `airsenal/framework/utils.py` | `get_predicted_points_for_player` | `db/queries/predictions.py::get_predicted_points_for_player` | same name |
 | `airsenal/framework/utils.py` | `get_predicted_points` | `db/queries/predictions.py::get_predicted_points` | same name |

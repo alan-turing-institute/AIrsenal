@@ -14,6 +14,7 @@ from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.gameweeks import get_gameweeks_array
 from airsenal.db.queries.tags import check_tag_valid
 from airsenal.db.session import session_scope
+from airsenal.entry.state import get_entry_start_gameweek
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.init_db import check_clean_db, make_init_db
 from airsenal.ingest.update import update_db
@@ -36,7 +37,6 @@ from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import get_fetcher, require_fpl_team_id
 from airsenal.reporting.top_players import get_top_predicted_points
 from airsenal.squad.squad import Squad
-from airsenal.squad.state import get_entry_start_gameweek
 
 logger = get_logger(__name__)
 

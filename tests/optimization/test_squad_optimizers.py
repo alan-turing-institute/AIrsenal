@@ -28,7 +28,7 @@ class StubSquad:
         self.players = [SimpleNamespace(player_id=i) for i in player_ids]
         self.valued_at = []
 
-    def sale_value(self, gameweek, use_api=False):  # noqa: ARG002
+    def sale_value(self, gameweek):
         self.valued_at.append(gameweek)
         return 1000
 

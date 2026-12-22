@@ -52,7 +52,7 @@ def test_get_player_summary_data():
     """
     One row per player, by API id.
 
-    Used by `ingest/players.py`, `squad/pricing.py`, `ingest/player_attributes.py`
+    Used by `ingest/players.py`, `entry/pricing.py`, `ingest/player_attributes.py`
     and `ingest/player_risks.py`.
     """
     data = FPLDataFetcher().get_player_summary_data()

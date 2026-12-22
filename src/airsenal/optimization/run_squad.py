@@ -2,8 +2,8 @@
 Running a from-scratch squad build.
 
 `build_new_squad` chooses fifteen players and reports what it chose. Not to be
-confused with `fill_initial_squad` in `squad.history`, which records fifteen
-players the FPL entry was already given.
+confused with `record_initial_squad_transactions` in `entry.history`, which records
+fifteen players the FPL entry was already given.
 """
 
 from airsenal.core.console import console, progress_bar

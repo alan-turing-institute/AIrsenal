@@ -10,7 +10,7 @@ This page covers where code lives and why. Related pages:
 
 ## The dependency chain
 
-The package is split into thirteen subpackages of `src/airsenal`, arranged in a
+The package is split into fourteen subpackages of `src/airsenal`, arranged in a
 chain. Each may import from the packages listed below it, and never from those
 above it.
 
@@ -22,7 +22,8 @@ optimization   the transfer search and the whole-squad builder
 export         writing data back out
 ingest         filling the database from packaged data and the FPL API
 reporting      rendering results: tables, plots, Discord posts
-squad          the Squad class and the state of the user's own entry
+entry          the state of the user's own FPL entry: bank, chips, transfer history
+squad          the Squad class, and the rules a squad has to follow
 prediction     the models, predicting points with them, and evaluating them
 db             the tables, the queries and the session
 remote         everything that uses the internet
@@ -34,7 +35,7 @@ game           the rules of FPL
 positions, how many points a goal is worth and what `"2122"` means. It doesn't
 import any other airsenal package or third-party library.
 
-The layering is enforced by four `import-linter` contracts in `pyproject.toml`,
+The layering is enforced by five `import-linter` contracts in `pyproject.toml`,
 checked by `uv run lint-imports`:
 
 | contract | what it stops |
@@ -42,6 +43,7 @@ checked by `uv run lint-imports`:
 | Stage packages form a one-way dependency chain | an import going back up the list. The contract is `exhaustive`, so a new package fails the check until it is added to the chain |
 | The database layer does not reach for the FPL API | a database query making a live API call |
 | The database layer neither renders nor talks to the network | `db` importing Rich, matplotlib or an HTTP client |
+| The squad package doesn't use the FPL API | `squad/` importing `remote/`. Code that needs both goes in `entry/` |
 | Only the remote package talks to the network | any other package importing `curl_cffi`, `requests` or `bs4` |
 
 Two rules that import-linter can't express are checked by tests instead:
@@ -122,9 +124,10 @@ a row names a module that doesn't exist.
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
 | `squad/lineup.py` | choosing the starting eleven, bench order and captain |
-| `squad/pricing.py` | players' selling prices |
-| `squad/state.py` | the state of the user's own entry: bank, free transfers, players and chips by gameweek |
-| `squad/history.py` | the user's transaction history, rebuilt from the FPL API |
+| `squad/pricing.py` | players' selling prices, from the database |
+| `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, players and chips by gameweek |
+| `entry/history.py` | the user's transaction history, rebuilt from the FPL API, and the squad it gives |
+| `entry/pricing.py` | the selling prices of the user's players, from the FPL API |
 | `reporting/top_players.py` | the top predicted players, as tables and Discord posts |
 | `reporting/optimization.py` | printing the suggested transfers, and their Discord post |
 | `reporting/squad_view.py` | drawing a squad in the terminal |
