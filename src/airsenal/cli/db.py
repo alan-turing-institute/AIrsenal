@@ -7,7 +7,7 @@ import typer
 from airsenal.cli import options
 from airsenal.core import env
 from airsenal.core.console import console
-from airsenal.db.session import clean_generated_data
+from airsenal.db.session import clean_database, clean_generated_data
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.checks import run_all_checks
 from airsenal.ingest.init_db import create_database
@@ -47,14 +47,24 @@ def update(
 
 @app.command()
 def clean(
-    all_transactions: Annotated[
+    my_transactions: Annotated[
         bool,
         typer.Option(
-            "--all-transactions",
+            "--my-transactions",
             help=(
                 "Also delete your own team's transactions, not just other "
                 "teams'. 'airsenal db update' re-records the current season "
                 "from the FPL API."
+            ),
+        ),
+    ] = False,
+    everything: Annotated[
+        bool,
+        typer.Option(
+            "--all",
+            help=(
+                "Delete everything, including the FPL data. Use 'airsenal db "
+                "create' to fill the database again."
             ),
         ),
     ] = False,
@@ -67,10 +77,25 @@ def clean(
     prediction run starts from a clean slate, without re-ingesting teams,
     fixtures, results, players, attributes and scores. Transactions for teams
     other than your default ($FPL_TEAM_ID) go too, which clears the dummy teams
-    a replay leaves behind. Pass --all-transactions to delete your own team's
+    a replay leaves behind. Pass --my-transactions to delete your own team's
     transactions as well, or set no default team to delete every transaction.
+
+    Pass --all to delete everything, including the ingested FPL data.
     """
-    keep_team_id = None if all_transactions else env.FPL_TEAM_ID
+    if everything:
+        if not yes:
+            typer.confirm(
+                "This deletes everything in the database, including the FPL data. "
+                "Continue?",
+                abort=True,
+            )
+        clean_database()
+        console.print(
+            "Deleted everything. Use 'airsenal db create' to fill the database again."
+        )
+        return
+
+    keep_team_id = None if my_transactions else env.FPL_TEAM_ID
 
     if not yes:
         if keep_team_id is not None:
@@ -78,8 +103,7 @@ def clean(
         else:
             scope = "and every transaction"
         typer.confirm(
-            f"This deletes all predictions and transfer suggestions, {scope}. "
-            "Continue?",
+            f"This deletes all predictions, transfer suggestions, {scope}. Continue?",
             abort=True,
         )
 

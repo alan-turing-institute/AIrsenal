@@ -1,14 +1,22 @@
-"""Cleaning the generated rows without touching the ingested data."""
+"""Cleaning only the generated rows, or everything in the database."""
 
 from sqlalchemy import func, select
+from typer.testing import CliRunner
 
+from airsenal.cli.main import app
 from airsenal.db.models import (
+    Base,
     Fixture,
     PlayerPrediction,
     Transaction,
     TransferSuggestion,
 )
-from airsenal.db.session import clean_generated_data
+from airsenal.db.session import (
+    _db,
+    clean_generated_data,
+    configure_database,
+    get_session,
+)
 from tests.conftest import session_scope
 
 MY_TEAM = 1
@@ -107,3 +115,33 @@ def test_clean_reports_zero_on_an_empty_database():
             "transfer_suggestion": 0,
             "transaction": 0,
         }
+
+
+def test_clean_all_deletes_the_ingested_data_too(tmp_path):
+    """Every table is emptied, but not removed, so they can all be filled again."""
+    # use a separate database, as other tests need the data in the current one
+    current_database = _db.connection_string
+    configure_database(f"sqlite:///{tmp_path}/clean_all.db")
+    try:
+        dbsession = get_session()
+        _add_generated_rows(dbsession)
+        dbsession.add(
+            Fixture(
+                fixture_id=1,
+                gameweek=1,
+                home_team="ARS",
+                away_team="CHE",
+                season="2526",
+                tag="unit-tests",
+            )
+        )
+        dbsession.commit()
+        assert _count(dbsession, Fixture) == 1
+
+        result = CliRunner().invoke(app, ["db", "clean", "--all", "--yes"])
+
+        assert result.exit_code == 0
+        for table in Base.metadata.sorted_tables:
+            assert _count(dbsession, table) == 0
+    finally:
+        configure_database(current_database)

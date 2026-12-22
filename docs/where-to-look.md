@@ -15,7 +15,7 @@ Every command, where it is defined, and the function that does the work.
 | `airsenal db create` | `cli/db.py` | `create_database` in `ingest/init_db.py`, which calls each `ingest/<table>.py` in turn |
 | `airsenal db update` | `cli/db.py` | `update_database` in `ingest/update.py` |
 | `airsenal db check` | `cli/db.py` | `run_all_checks` in `ingest/checks.py` |
-| `airsenal db clean` | `cli/db.py` | `clean_generated_data` in `db/session.py` |
+| `airsenal db clean` | `cli/db.py` | `clean_generated_data` in `db/session.py`, or `clean_database` with `--all` |
 | `airsenal predict` | `cli/predict.py` | `AIrsenalPipeline.predict` → `make_predictedscore_table` in `prediction/run.py`, then `get_top_predicted_points` in `reporting/top_players.py` |
 | `airsenal optimize transfers` | `cli/optimize.py` | `AIrsenalPipeline.optimize` → `run_optimization` in `optimization/run_transfers.py` → the transfer optimizer in `optimization/transfer_optimizers/` |
 | `airsenal optimize squad` | `cli/optimize.py` | `AIrsenalPipeline.optimize` → `build_new_squad` in `optimization/run_squad.py` → the squad optimizer in `optimization/squad_optimizers/` |
