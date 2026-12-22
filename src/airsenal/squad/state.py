@@ -245,6 +245,24 @@ def get_players_for_gameweek(
     return players
 
 
+def active_chip(entry_chips: list[dict[str, Any]]) -> Chip | None:
+    """
+    The chip already activated for the next gameweek, if any.
+
+    Args:
+        entry_chips: From `FPLDataFetcher.get_chips`.
+    """
+    return next(
+        (
+            chips_by_api_name[chip["name"]]
+            for chip in entry_chips
+            if chip["status_for_entry"] == "active"
+            and chip["name"] in chips_by_api_name
+        ),
+        None,
+    )
+
+
 def chip_used_in_gameweek(
     gameweek: int, fpl_team_id: int | None = None, fetcher: FPLDataFetcher | None = None
 ) -> Chip | None:

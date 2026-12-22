@@ -175,7 +175,7 @@ def test_search_uses_chips_from_heuristic(monkeypatch, fill_players):
     """The search must play the heuristic's chips, and knows which have been used."""
     decided = []
 
-    def decide_chips(squad, available, gameweeks, tag, season=None):
+    def decide_chips(squad, available, gameweeks, tag, season=None, active=None):
         decided.append(available)
         return [(1, None, ""), (2, Chip.FREE_HIT, "a blank")]
 

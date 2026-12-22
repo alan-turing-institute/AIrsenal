@@ -15,6 +15,7 @@ from airsenal.db.session import get_session
 from airsenal.game.enums import Chip
 from airsenal.game.mappings import chips_by_api_name
 from airsenal.game.season import CURRENT_SEASON
+from airsenal.squad.state import active_chip
 
 TRANSFER_CHIPS = frozenset(chip for chip in Chip if chip.rebuilds_squad)
 LINEUP_CHIPS = frozenset(Chip) - TRANSFER_CHIPS
@@ -37,19 +38,6 @@ def suggested_chip(gameweek: int, fpl_team_id: int | None = None) -> Chip | None
     if run is None or run.gameweek != gameweek or not run.chip_played:
         return None
     return Chip(run.chip_played)
-
-
-def active_chip(entry_chips: list[dict[str, Any]]) -> Chip | None:
-    """The chip already activated for the next gameweek, if any."""
-    return next(
-        (
-            chips_by_api_name[chip["name"]]
-            for chip in entry_chips
-            if chip["status_for_entry"] == "active"
-            and chip["name"] in chips_by_api_name
-        ),
-        None,
-    )
 
 
 def chip_to_send(

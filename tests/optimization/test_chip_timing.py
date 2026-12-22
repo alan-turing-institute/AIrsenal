@@ -18,6 +18,7 @@ from airsenal.optimization.chip_timing import (
     decide_chips,
 )
 from airsenal.optimization.moves import ChipGameweeks
+from airsenal.remote.errors import RemoteError
 
 POSITIONS = ["GKP"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
 CLUBS = [f"C{i:02d}" for i in range(20)]
@@ -316,11 +317,35 @@ def test_chip_gameweeks_uses_first_gameweek_for_each_chip():
 
 
 class _Fetcher:
-    def __init__(self, names):
-        self.names = names
+    """An entry's chips, from the logged in API or its public history."""
 
-    def get_available_chips(self, fpl_team_id=None):  # noqa: ARG002
-        return self.names
+    def __init__(self, names=(), active=None, history=None, logged_in=True):
+        self.names = list(names)
+        self.active = active
+        self.history = history
+        self.logged_in = logged_in
+
+    def get_chips(self, fpl_team_id=None):  # noqa: ARG002
+        if not self.logged_in:
+            msg = "log in"
+            raise RemoteError(msg)
+        chips = [{"name": n, "status_for_entry": "available"} for n in self.names]
+        if self.active:
+            chips.append({"name": self.active, "status_for_entry": "active"})
+        return chips
+
+    def get_available_chips(self, fpl_team_id=None):
+        return [
+            chip["name"]
+            for chip in self.get_chips(fpl_team_id)
+            if chip["status_for_entry"] == "available"
+        ]
+
+    def get_fpl_team_history_data(self, fpl_team_id=None):  # noqa: ARG002
+        if self.history is None:
+            msg = "down"
+            raise RemoteError(msg)
+        return {"chips": self.history}
 
 
 def test_available_chips_from_api():
@@ -330,11 +355,33 @@ def test_available_chips_from_api():
     assert available == {Chip.FREE_HIT, Chip.TRIPLE_CAPTAIN}
 
 
-def test_available_chips_unknown_api_name_raises():
-    with pytest.raises(ValueError, match="does not know"):
-        rt.available_chips(
-            ChipGameweeks(), 5, season="2526", fetcher=_Fetcher(["mystery"])
-        )
+def test_unknown_chip_is_ignored():
+    """A new type of chip must not stop every run from working."""
+    fetcher = _Fetcher(["mystery", "wildcard"])
+    available = rt.available_chips(ChipGameweeks(), 5, season="2526", fetcher=fetcher)
+    assert available == {Chip.WILDCARD}
+
+
+def test_available_chips_without_login():
+    """The chips already played are in the entry's public history."""
+    history = [{"event": 3, "name": "wildcard"}, {"event": 10, "name": "bboost"}]
+    fetcher = _Fetcher(history=history, logged_in=False)
+
+    assert rt.available_chips(ChipGameweeks(), 12, season="2526", fetcher=fetcher) == {
+        Chip.FREE_HIT,
+        Chip.TRIPLE_CAPTAIN,
+    }
+    assert (
+        rt.available_chips(ChipGameweeks(), 20, season="2526", fetcher=fetcher)
+        == ALL_CHIPS
+    )
+
+
+def test_no_chips_available_if_api_is_down():
+    """Don't suggest a chip that might have been used."""
+    fetcher = _Fetcher(logged_in=False)
+    available = rt.available_chips(ChipGameweeks(), 5, season="2526", fetcher=fetcher)
+    assert available == frozenset()
 
 
 def test_available_chips_from_chips_played():
@@ -358,3 +405,31 @@ def test_heuristic_keeps_chips_already_played(fixtures):
     assert decided.wildcard == -1
     assert decided.played == chips.played
     assert decided.heuristic
+
+
+@pytest.mark.parametrize(
+    ("next_gameweek", "bench_boost", "free_hit"), [(4, 4, -1), (3, -1, 4)]
+)
+def test_heuristic_plays_chip_already_active(
+    fixtures, monkeypatch, next_gameweek, bench_boost, free_hit
+):
+    """
+    Only one chip can be played per gameweek, so no other chip can be used.
+
+    It is only active in the next gameweek, not the first of a later window.
+    """
+    fixtures[4] = _blank({CLUBS[0], CLUBS[1]})
+    monkeypatch.setattr(rt, "next_gameweek", lambda: next_gameweek)
+    fetcher = _Fetcher(["freehit"], active="bboost")
+
+    decided = rt._chips_by_heuristic(
+        ChipGameweeks(heuristic=True),
+        _squad(),
+        [4, 5],
+        "tag",
+        season="2526",
+        fetcher=fetcher,
+    )
+
+    assert decided.bench_boost == bench_boost
+    assert decided.free_hit == free_hit

@@ -5,7 +5,6 @@ from typing import Any
 from airsenal.apply.chips import (
     LINEUP_CHIPS,
     ChipUnavailableError,
-    active_chip,
     chip_label,
     chip_to_send,
     suggested_chip,
@@ -26,6 +25,7 @@ from airsenal.remote.fpl_api import get_fetcher
 from airsenal.reporting.squad_view import formation_table
 from airsenal.squad.player import SquadPlayer, bench_position
 from airsenal.squad.squad import Squad
+from airsenal.squad.state import active_chip
 
 logger = get_logger(__name__)
 
