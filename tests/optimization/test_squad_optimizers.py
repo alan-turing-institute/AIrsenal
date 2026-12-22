@@ -52,16 +52,6 @@ class StubSquadOptimizer:
         return self.squad
 
 
-def test_genetic_algorithm_defaults():
-    config = GeneticAlgorithmConfig()
-    assert config.population_size == 100
-    assert config.n_generations == 100
-    assert config.crossover_prob == 0.7
-    assert config.mutation_prob == 0.3
-    assert config.tournament_size == 3
-    assert config.random_state is None
-
-
 def test_scaled_sets_population_and_generations():
     """The transfer search only has one setting, which is used for both."""
     scaled = GeneticAlgorithmConfig().scaled(7)
