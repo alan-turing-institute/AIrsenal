@@ -9,6 +9,7 @@ import pytest
 from airsenal.apply import lineup as lineup_module
 from airsenal.apply import transfers as transfers_module
 from airsenal.core.console import confirm
+from airsenal.game.enums import Chip
 
 
 @pytest.mark.parametrize("answer", ["y", "yes", "Y", "YES", " yes "])
@@ -85,7 +86,7 @@ def test_playing_chip_confirmed_twice(monkeypatch, n_transfers):
         return "yes" if len(asked) == 1 else "no"
 
     monkeypatch.setattr("builtins.input", record)
-    assert transfers_module.check_proceed(n_transfers, "free_hit") is False
+    assert transfers_module.check_proceed(n_transfers, Chip.FREE_HIT) is False
     assert "play your free hit" in asked[1]
 
 

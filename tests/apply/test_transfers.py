@@ -19,6 +19,7 @@ from airsenal.apply.transfers import (
 )
 from airsenal.core.lookup import ConfigError
 from airsenal.db.models import Base
+from airsenal.game.enums import Chip
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization.moves import GameweekMove
 from airsenal.optimization.persist import (
@@ -26,6 +27,7 @@ from airsenal.optimization.persist import (
     fill_suggestion_table,
 )
 from airsenal.optimization.plan import GameweekOutcome, Plan
+from airsenal.remote.errors import RemoteError
 
 
 class FakeFetcher:
@@ -33,6 +35,9 @@ class FakeFetcher:
 
     def __init__(self, team_id=123):
         self.FPL_TEAM_ID = team_id
+
+    def get_chips(self, fpl_team_id=None):  # noqa: ARG002
+        return []
 
 
 def priced(element_out, selling_price, element_in, purchase_price):
@@ -123,51 +128,35 @@ def test_split_transfers_keep_order():
 # ----------------------------------------------------------------- payload ---
 
 
-def test_payload_is_not_confirmed():
-    """`confirmed: False` means the API treats this as a proposal."""
-    payload = build_transfer_payload([], None, 7, FakeFetcher())
-    assert payload["confirmed"] is False
-
-
 def test_payload_has_entry_and_gameweek():
     payload = build_transfer_payload([], None, 7, FakeFetcher(team_id=456))
     assert payload["entry"] == 456
     assert payload["event"] == 7
 
 
-def test_payload_without_chip():
-    payload = build_transfer_payload([], None, 7, FakeFetcher())
-    assert payload["wildcard"] is False
-    assert payload["freehit"] is False
-
-
 @pytest.mark.parametrize(
-    ("chip", "field"), [("wildcard", "wildcard"), ("free_hit", "freehit")]
+    ("chip", "name"),
+    [(None, None), (Chip.WILDCARD, "wildcard"), (Chip.FREE_HIT, "freehit")],
 )
-def test_payload_with_wildcard_or_free_hit(chip, field):
-    """The API uses "freehit" rather than "free_hit"."""
-    payload = build_transfer_payload([], chip, 7, FakeFetcher())
-    assert payload[field] is True
-
-
-@pytest.mark.parametrize("chip", ["bench_boost", "triple_captain"])
-def test_payload_ignores_lineup_chips(chip):
+def test_payload_matches_website(chip, name):
     """
-    Only the wildcard and free hit are played with transfers.
+    These are the only fields the FPL website sends.
 
-    The transfers endpoint has no key for the lineup chips.
+    It doesn't have separate "wildcard" and "freehit" fields, and uses the name
+    "freehit" rather than "free_hit".
     """
-    payload = build_transfer_payload([], chip, 7, FakeFetcher())
-    assert payload["wildcard"] is False
-    assert payload["freehit"] is False
-    assert set(payload) == {
-        "confirmed",
-        "entry",
-        "event",
-        "transfers",
-        "wildcard",
-        "freehit",
+    assert build_transfer_payload([], chip, 7, FakeFetcher()) == {
+        "chip": name,
+        "entry": 123,
+        "event": 7,
+        "transfers": [],
     }
+
+
+@pytest.mark.parametrize("chip", [Chip.BENCH_BOOST, Chip.TRIPLE_CAPTAIN])
+def test_payload_rejects_lineup_chips(chip):
+    with pytest.raises(ValueError, match="can't be played with transfers"):
+        build_transfer_payload([], chip, 7, FakeFetcher())
 
 
 def test_payload_transfers_unchanged():
@@ -362,7 +351,11 @@ def suggestions_db(monkeypatch):
 def save_plan(dbsession, players_out=(), players_in=(), chip=None):
     outcome = GameweekOutcome(
         gameweek=GAMEWEEK,
-        move=GameweekMove(n_transfers=len(players_in), chip=chip),
+        move=(
+            GameweekMove(chip=chip)
+            if chip in (Chip.WILDCARD, Chip.FREE_HIT)
+            else GameweekMove(n_transfers=len(players_in), chip=chip)
+        ),
         points=50.0,
         discount_factor=1.0,
         points_hit=0,
@@ -433,3 +426,82 @@ def test_new_squad_applied_to_new_entry(suggestions_db, monkeypatch, priced_worl
 
     assert transfers_module.make_transfers(TEAM_ID, dry_run=True) is True
     assert len(printed[0]) == 15
+
+
+# ------------------------------------------------- playing a chip ---
+
+
+class ChipFetcher(PricingFetcher):
+    """Records the transfers posted for an entry with one chip."""
+
+    def __init__(self, name, status):
+        super().__init__({103: 70})
+        self.chip = {"name": name, "status_for_entry": status}
+        self.posted = []
+
+    def get_chips(self, fpl_team_id=None):  # noqa: ARG002
+        return [self.chip]
+
+    def post_transfers(self, payload):
+        self.posted.append(payload)
+
+
+@pytest.fixture
+def make_with(suggestions_db, priced_world, monkeypatch):
+    """Apply one transfer with a suggested chip, without using the network."""
+    monkeypatch.setattr(transfers_module, "sorted_by_position", lambda t: t)
+    monkeypatch.setattr(transfers_module, "get_bank", lambda **_k: 100)
+    monkeypatch.setattr(transfers_module, "print_output", lambda *a: None)
+
+    def apply(chip, fetcher, **kwargs):
+        save_plan(suggestions_db, players_out=[1], players_in=[3], chip=chip)
+        monkeypatch.setattr(transfers_module, "get_fetcher", lambda *a: fetcher)
+        return transfers_module.make_transfers(TEAM_ID, **kwargs)
+
+    return apply
+
+
+@pytest.mark.parametrize(
+    ("chip", "name"), [(Chip.WILDCARD, "wildcard"), (Chip.FREE_HIT, "freehit")]
+)
+def test_suggested_chip_posted_with_transfers(make_with, chip, name):
+    fetcher = ChipFetcher(name, "available")
+    assert make_with(chip, fetcher, skip_check=True) is True
+    (payload,) = fetcher.posted
+    assert payload["chip"] == name
+    assert len(payload["transfers"]) == 1
+
+
+def test_transfers_not_posted_if_chip_unavailable(make_with):
+    """The transfers would cost a points hit without the chip."""
+    fetcher = ChipFetcher("wildcard", "played")
+    with pytest.raises(ConfigError, match="wildcard is not available"):
+        make_with(Chip.WILDCARD, fetcher, skip_check=True)
+    assert fetcher.posted == []
+
+
+def test_active_wildcard_kept_when_making_transfers(make_with):
+    fetcher = ChipFetcher("wildcard", "active")
+    make_with(None, fetcher, skip_check=True)
+    assert fetcher.posted[0]["chip"] == "wildcard"
+
+
+def test_lineup_chip_not_posted_with_transfers(make_with):
+    fetcher = ChipFetcher("bboost", "available")
+    make_with(Chip.BENCH_BOOST, fetcher, skip_check=True)
+    assert fetcher.posted[0]["chip"] is None
+
+
+def test_chips_only_optional_in_dry_run(make_with, monkeypatch):
+    """A dry run works without logging in, but posting needs to check the chips."""
+
+    def logged_out(self, fpl_team_id=None):
+        msg = "log in"
+        raise RemoteError(msg)
+
+    monkeypatch.setattr(ChipFetcher, "get_chips", logged_out)
+    fetcher = ChipFetcher("wildcard", "available")
+    assert make_with(Chip.WILDCARD, fetcher, dry_run=True) is True
+    with pytest.raises(RemoteError):
+        make_with(Chip.WILDCARD, fetcher, skip_check=True)
+    assert fetcher.posted == []

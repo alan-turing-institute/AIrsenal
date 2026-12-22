@@ -229,9 +229,9 @@ airsenal optimize squad --n-gameweeks 3
 Note that you must have set `FPL_LOGIN` and `FPL_PASSWORD` for these to work (as described in the "Configuration" section above).
 
 To apply the transfers recommended by AIrsenal to your team on the FPL website run `airsenal apply transfers`.
-- **This can't be undone and may incur points hits.** If `airsenal optimize transfers` suggested a wildcard or free hit, it is played with the transfers. Bench boost and triple captain can't be applied — play those on the FPL website before the gameweek deadline.
+- **This can't be undone and may incur points hits.** If `airsenal optimize transfers` suggested a wildcard or free hit, it is played with the transfers. A bench boost or triple captain is played when setting the lineup, which happens after the transfers. You are asked to confirm any chip, unless you use `--yes`.
 
-You can also use `airsenal apply lineup` to set your starting lineup, captaincy choices, and substitute order to AIrsenal's recommendation (without making any transfers).
+You can also use `airsenal apply lineup` to set your starting lineup, captaincy choices, and substitute order to AIrsenal's recommendation (without making any transfers). This also plays a bench boost or triple captain if `airsenal optimize transfers` suggested one for the next gameweek.
 
 ### Command Migration
 

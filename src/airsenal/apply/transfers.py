@@ -9,6 +9,7 @@ https://fpl.readthedocs.io/en/latest/_modules/fpl/models/user.html#User.transfer
 
 from typing import Any, NamedTuple
 
+from airsenal.apply.chips import TRANSFER_CHIPS, chip_label, chip_to_send
 from airsenal.core.console import confirm, console, table
 from airsenal.core.logging import get_logger
 from airsenal.core.lookup import ConfigError
@@ -25,7 +26,9 @@ from airsenal.db.queries.predictions import (
 )
 from airsenal.db.session import get_session
 from airsenal.game.enums import Chip
+from airsenal.game.mappings import api_names_by_chip
 from airsenal.game.season import CURRENT_SEASON
+from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
 from airsenal.squad.history import get_starting_squad
 from airsenal.squad.squad import Squad
@@ -35,7 +38,7 @@ logger = get_logger(__name__)
 
 
 def check_proceed(
-    num_transfers: int = 0, chip_played: str | None = None, is_new_squad: bool = False
+    num_transfers: int = 0, chip: Chip | None = None, is_new_squad: bool = False
 ) -> bool:
     """
     Ask before posting transfers to the real FPL entry.
@@ -44,10 +47,10 @@ def check_proceed(
     """
     if not confirm("Apply transfers? There is no turning back!", default=False):
         return False
-    if chip_played in TRANSFER_CHIP_FIELDS:
-        chip = str(chip_played).replace("_", " ")
+    if chip is not None:
         if not confirm(
-            f"This will also play your {chip} chip. Proceed?", default=False
+            f"This will also play your {chip_label(chip)} chip. Proceed?",
+            default=False,
         ):
             return False
     elif (
@@ -154,7 +157,7 @@ class SuggestedTransfers(NamedTuple):
     players_in: list[int]
     fpl_team_id: int
     gameweek: int
-    chip_played: str | None
+    chip_played: Chip | None
     is_new_squad: bool
 
 
@@ -193,14 +196,9 @@ def get_suggested_transfers(
             gameweek,
             fpl_team_id,
         )
-        if run.chip_played and run.gameweek == gameweek:
-            logger.warning(
-                "It suggests playing your %s, which you need to do on the website.",
-                run.chip_played.replace("_", " "),
-            )
         return None
 
-    chip = rows[0].chip_played
+    chip = Chip(rows[0].chip_played) if rows[0].chip_played else None
     players_out, players_in = [], []
 
     for row in rows:
@@ -382,40 +380,52 @@ def build_init_priced_transfers(
     return pair_by_position(transfers_out, transfers_in)
 
 
-# Only wildcards and free hits are played when making transfers. Bench boost and triple
-# captain are played when setting the lineup.
-TRANSFER_CHIP_FIELDS: dict[str, str] = {
-    Chip.WILDCARD: "wildcard",
-    Chip.FREE_HIT: "freehit",
-}
+def transfer_chip(
+    suggested: Chip | None,
+    fpl_team_id: int,
+    fetcher: FPLDataFetcher,
+    *,
+    dry_run: bool = False,
+) -> Chip | None:
+    """
+    The wildcard or free hit to send with the transfers, if any.
+
+    Raises:
+        ChipUnavailableError: The suggested chip can't be played, so the transfers
+            would cost a points hit.
+    """
+    try:
+        entry_chips = fetcher.get_chips(fpl_team_id)
+    except RemoteError:
+        if not dry_run:
+            raise
+        logger.warning("Not logged in, so can't check which chips are available.")
+        return suggested if suggested in TRANSFER_CHIPS else None
+    return chip_to_send(suggested, TRANSFER_CHIPS, entry_chips)
 
 
 def build_transfer_payload(
     priced_transfers: list[dict[str, int]],
-    chip_played: str | None,
+    chip: Chip | None,
     gameweek: int,
     fetcher: FPLDataFetcher,
 ) -> dict[str, Any]:
-    """The body of a transfers request, with the chip flags the endpoint accepts."""
+    """
+    The body of a transfers request, in the same format as the FPL website uses.
+
+    Args:
+        chip: A wildcard or free hit. With no chip, cancels one that is active but
+            hasn't been used for any transfers yet.
+    """
+    if chip is not None and chip not in TRANSFER_CHIPS:
+        msg = f"A {chip_label(chip)} can't be played with transfers"
+        raise ValueError(msg)
     transfer_payload = {
-        "confirmed": False,
+        "chip": api_names_by_chip[chip] if chip else None,
         "entry": fetcher.FPL_TEAM_ID,
         "event": gameweek,
         "transfers": priced_transfers,
-        "wildcard": False,
-        "freehit": False,
     }
-    if chip_played:
-        field = TRANSFER_CHIP_FIELDS.get(chip_played)
-        if field is None:
-            logger.info(
-                "%s is not activated through the transfers endpoint - play it on "
-                "the website.",
-                chip_played,
-            )
-        else:
-            transfer_payload[field] = True
-
     logger.debug("%s", transfer_payload)
     return transfer_payload
 
@@ -436,7 +446,8 @@ def make_transfers(
         dry_run: Show the payload without posting it.
 
     Raises:
-        ConfigError: The suggestions are for a new squad, but the entry already has one.
+        ConfigError: The suggestions are for a new squad but the entry already has one,
+            or need a chip that is not available.
     """
     suggested = get_suggested_transfers(fpl_team_id)
     if suggested is None:
@@ -444,6 +455,7 @@ def make_transfers(
     team_id = suggested.fpl_team_id
 
     fetcher = get_fetcher(team_id)
+    chip = transfer_chip(suggested.chip_played, team_id, fetcher, dry_run=dry_run)
     if suggested.is_new_squad:
         require_unstarted_entry(suggested.gameweek, team_id, fetcher)
         logger.info("Making transfer list for starting team")
@@ -468,15 +480,13 @@ def make_transfers(
     )
 
     transfer_req = build_transfer_payload(
-        priced_transfers, suggested.chip_played, suggested.gameweek, fetcher
+        priced_transfers, chip, suggested.gameweek, fetcher
     )
     if dry_run:
         console.print("[bold]Dry run: this is what would be posted[/bold]")
         console.print(transfer_req)
         return True
-    if skip_check or check_proceed(
-        len(priced_transfers), suggested.chip_played, suggested.is_new_squad
-    ):
+    if skip_check or check_proceed(len(priced_transfers), chip, suggested.is_new_squad):
         fetcher.post_transfers(transfer_req)
     else:
         logger.info(

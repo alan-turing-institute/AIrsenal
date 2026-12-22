@@ -119,8 +119,17 @@ class FPLDataFetcher:
         return {pick["element"]: pick for pick in squad_data["picks"]}
 
     def get_num_free_transfers(self, fpl_team_id: int | None = None) -> int:
-        """Free transfers available for the upcoming gameweek. Requires login."""
+        """
+        Free transfers available for the upcoming gameweek. Requires login.
+
+        Raises:
+            RemoteError: Transfers are unlimited, e.g. because a wildcard is active, so
+                the API doesn't give the number of free transfers.
+        """
         squad_data = self.get_current_squad_data(fpl_team_id)
+        if squad_data["transfers"]["limit"] is None:
+            msg = "The FPL API gives no limit on transfers for the upcoming gameweek"
+            raise RemoteError(msg)
         return max(
             0,
             int(squad_data["transfers"]["limit"])
@@ -135,12 +144,21 @@ class FPLDataFetcher:
         squad_data = self.get_current_squad_data(fpl_team_id)
         return int(squad_data["transfers"]["bank"])
 
+    def get_chips(self, fpl_team_id: int | None = None) -> list[dict[str, Any]]:
+        """
+        Every chip and its status for the upcoming gameweek. Requires login.
+
+        Each has a "name" and a "status_for_entry", such as "available", "active" or
+        "played".
+        """
+        chips: list[dict[str, Any]] = self.get_current_squad_data(fpl_team_id)["chips"]
+        return chips
+
     def get_available_chips(self, fpl_team_id: int | None = None) -> list[str]:
         """Chips still available to play in the upcoming gameweek. Requires login."""
-        squad_data = self.get_current_squad_data(fpl_team_id)
         return [
             chip["name"]
-            for chip in squad_data["chips"]
+            for chip in self.get_chips(fpl_team_id)
             if chip["status_for_entry"] == "available"
         ]
 
@@ -326,14 +344,18 @@ class FPLDataFetcher:
         lineup: dict[str, Any] = self._get(team_url)
         return lineup
 
-    def post_lineup(self, payload: list[dict[str, Any]]) -> None:
-        """Post a new lineup for an entry. Requires login."""
+    def post_lineup(self, payload: dict[str, Any]) -> None:
+        """
+        Post a new lineup for an entry. Requires login.
+
+        The payload can also play a bench boost or triple captain, or cancel one if its
+        "chip" is None.
+        """
         self.login()
-        body = {"chip": None, "picks": payload}
         team_url = FPL_MYTEAM_URL.format(self.FPL_TEAM_ID)
         self._post(
             team_url,
-            body,
+            payload,
             err_msg=(
                 "Failed to set lineup. Make the changes manually on the web-site if "
                 "needed"
@@ -345,8 +367,8 @@ class FPLDataFetcher:
         """Make transfers via the API.
 
         WARNING: This can't be undone and may incur points hits. The payload can be used
-        to play a wildcard or free hit, but bench boost and triple captain must be
-        played on the website.
+        to play a wildcard or free hit. Bench boost and triple captain are played with
+        `post_lineup`.
         """
         self.login()
         err_msg = (

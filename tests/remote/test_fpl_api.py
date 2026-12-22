@@ -3,7 +3,7 @@
 import pytest
 from curl_cffi import requests
 
-from airsenal.remote.errors import RemoteConnectionError
+from airsenal.remote.errors import RemoteConnectionError, RemoteError
 from airsenal.remote.fpl_api import FPLDataFetcher
 from airsenal.remote.fpl_auth import FPLAuth
 
@@ -128,3 +128,21 @@ def test_fetcher_uses_auth_to_log_in():
     assert fetcher.logged_in is False
     with pytest.raises(RemoteConnectionError):
         fetcher.login()
+
+
+def test_unlimited_transfers_has_no_number_of_free_transfers():
+    """So `get_free_transfers` works it out from the entry's history instead."""
+    fetcher = FPLDataFetcher(123)
+    fetcher.current_squad_data[123] = {"transfers": {"limit": None, "made": 4}}
+    with pytest.raises(RemoteError, match="no limit"):
+        fetcher.get_num_free_transfers()
+
+
+def test_post_lineup_sends_payload_unchanged(monkeypatch):
+    fetcher = FPLDataFetcher(123)
+    posted = []
+    monkeypatch.setattr(fetcher, "login", lambda: None)
+    monkeypatch.setattr(fetcher, "_post", lambda _url, data, **_k: posted.append(data))
+    payload = {"chip": "bboost", "picks": []}
+    fetcher.post_lineup(payload)
+    assert posted == [payload]

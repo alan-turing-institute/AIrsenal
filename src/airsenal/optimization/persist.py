@@ -206,13 +206,19 @@ def fill_transaction_table(
 def fill_initial_suggestion_table(
     squad: Squad,
     *,
+    chip: Chip | None = None,
     tag: str,
     gameweek: int,
     season: str = CURRENT_SEASON,
     fpl_team_id: int,
     dbsession: Session | None = None,
 ) -> None:
-    """Record a from-scratch squad as fifteen "in" suggestions for `gameweek`."""
+    """
+    Record a from-scratch squad as fifteen "in" suggestions for `gameweek`.
+
+    Args:
+        chip: The bench boost or triple captain to play in `gameweek`, if any.
+    """
     dbsession = get_session(dbsession)
     timestamp = str(datetime.now())
     dbsession.add(
@@ -221,7 +227,7 @@ def fill_initial_suggestion_table(
             season=season,
             fpl_team_id=fpl_team_id,
             gameweek=gameweek,
-            chip_played=None,
+            chip_played=str(chip) if chip else None,
             is_new_squad=True,
         )
     )
@@ -230,7 +236,7 @@ def fill_initial_suggestion_table(
         in_or_out=1,
         gameweek=gameweek,
         points_gain=squad.get_expected_points(tag, gameweek),
-        chip=None,
+        chip=chip,
         season=season,
         fpl_team_id=fpl_team_id,
         timestamp=timestamp,

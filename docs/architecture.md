@@ -162,7 +162,8 @@ a row names a module that doesn't exist.
 | `optimization/strategies/` | one module per way of choosing a gameweek's transfers |
 | `optimization/squad_optimizers/` | one module per whole-squad builder |
 | `apply/transfers.py` | posting the suggested transfers, and `build_transfer_payload` for checking them without posting |
-| `apply/lineup.py` | posting the starting eleven, captain and bench order |
+| `apply/lineup.py` | posting the starting eleven, captain and bench order, and any bench boost or triple captain |
+| `apply/chips.py` | which chip to send with the transfers or lineup, keeping one that is already active |
 | `pipeline/run.py` | `AIrsenalPipeline`: the swappable models and optimizers, and the stages that use them |
 | `pipeline/settings.py` | `PipelineSettings`: a run's options (season, gameweeks, chips, whether to apply transfers, …), as opposed to the models and optimizers it uses |
 | `pipeline/replay.py` | replaying a past season, and the `ReplayResult` it scores |

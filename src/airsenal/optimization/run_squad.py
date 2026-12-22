@@ -131,6 +131,13 @@ def build_new_squad(
 
     fill_initial_suggestion_table(
         best_squad,
+        chip=(
+            Chip.BENCH_BOOST
+            if chips.bench_boost == gameweek_start
+            else Chip.TRIPLE_CAPTAIN
+            if chips.triple_captain == gameweek_start
+            else None
+        ),
         gameweek=gameweek_start,
         tag=tag,
         season=season,

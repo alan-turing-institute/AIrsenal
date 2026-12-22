@@ -182,10 +182,15 @@ def test_run_saved_for_new_squad():
     with session_scope() as ts:
         fill_initial_suggestion_table(
             FakeSquad(),
+            chip=Chip.BENCH_BOOST,
             fpl_team_id=fpl_team_id,
             tag="test_new_squad_run",
             season="2324",
             gameweek=FUTURE_GAMEWEEK,
             dbsession=ts,
         )
-        assert tuple(run_for(ts, fpl_team_id)) == (FUTURE_GAMEWEEK, None, True)
+        assert tuple(run_for(ts, fpl_team_id)) == (
+            FUTURE_GAMEWEEK,
+            "bench_boost",
+            True,
+        )
