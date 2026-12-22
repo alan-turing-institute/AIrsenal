@@ -7,7 +7,6 @@ so the repo accumulates a per-day price and availability history.
 """
 
 import csv
-from collections import defaultdict
 from contextlib import suppress
 from datetime import date, datetime
 
@@ -23,39 +22,31 @@ from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
 logger = get_logger(__name__)
 
 
-def _return_gameweek_from_deadlines(
+def _return_gameweek(
     return_date: datetime | None,
     team: str,
-    ordered_deadlines: list[tuple[int, date]],
-    fixtures: dict[int, list[tuple[date, tuple[str, str]]]],
+    fixtures: list[tuple[date, int, tuple[str, str]]],
 ) -> int | None:
     """
-    The gameweek of a team's next match on or after a date, from loaded deadlines.
+    The gameweek of a team's next match on or after a date, from loaded fixtures.
 
     `db.queries.gameweeks.get_return_gameweek_by_date` does the same with the database,
-    but a query for every player would be slow here. Returns None if the date is after
-    the last deadline.
+    but a query for every player would be slow here. Returns None if the team has no
+    matches left.
+
+    Args:
+        fixtures: (kickoff, gameweek, teams) for every match, in order of kickoff.
     """
     if return_date is None:
         return None
-
-    gameweek = None
-    for deadline_gameweek, deadline in ordered_deadlines:
-        if deadline >= return_date.date():
-            gameweek = deadline_gameweek - 1
-            break
-    if gameweek is None:
-        return None
-    if gameweek == 0:
-        return 1
-
-    for kickoff, teams in fixtures[gameweek]:
-        if team in teams:
-            if return_date.date() <= kickoff:
-                return gameweek
-            return gameweek + 1
-
-    return None
+    return next(
+        (
+            gameweek
+            for kickoff, gameweek, teams in fixtures
+            if team in teams and kickoff >= return_date.date()
+        ),
+        None,
+    )
 
 
 def season_is_active(
@@ -126,26 +117,17 @@ def save_attributes_from_api(now: datetime, fetcher: FPLDataFetcher) -> None:
                 ]
             )
 
-    deadlines = sorted(
-        [
-            (int(event["id"]), parse_date(event["deadline_time"]))
-            for event in summary_data["events"]
-        ]
-    )
     n_players = summary_data["total_players"]
     teams = {team["id"]: team["short_name"] for team in summary_data["teams"]}
-    fixtures: dict[int, list[tuple[date, tuple[str, str]]]] = defaultdict(list)
-    for fixture in fetcher.get_fixture_data():
-        if (
-            (gameweek := fixture["event"])
-            and (kickoff_str := fixture["kickoff_time"])
-            and (kickoff := parse_date(kickoff_str)) is not None
-        ):
-            fixtures[gameweek].append(
-                (kickoff, (teams[fixture["team_h"]], teams[fixture["team_a"]]))
-            )
-    for gameweek, kickoffs in fixtures.items():
-        fixtures[gameweek] = sorted(kickoffs)
+    fixtures = sorted(
+        (
+            parse_date(fixture["kickoff_time"]),
+            fixture["event"],
+            (teams[fixture["team_h"]], teams[fixture["team_a"]]),
+        )
+        for fixture in fetcher.get_fixture_data()
+        if fixture["event"] and fixture["kickoff_time"]
+    )
 
     input_data = fetcher.get_player_summary_data()
 
@@ -172,9 +154,7 @@ def save_attributes_from_api(now: datetime, fetcher: FPLDataFetcher) -> None:
                 return_date = None
                 with suppress(ValueError):
                     return_date = parse_return_date(news)
-                return_gameweek = _return_gameweek_from_deadlines(
-                    return_date, team, deadlines, fixtures
-                )
+                return_gameweek = _return_gameweek(return_date, team, fixtures)
 
             writer.writerow(
                 [
