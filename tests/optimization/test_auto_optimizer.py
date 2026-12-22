@@ -1,4 +1,4 @@
-"""The automatic transfer optimizer: the tree search on a small tree, MCTS on a big."""
+"""The automatic optimizer uses the tree search for small trees, and MCTS for large."""
 
 import pytest
 
@@ -17,7 +17,7 @@ BUDGET = 50
 
 
 class _Recording:
-    """Stands in for one of the two searches, noting that it was asked."""
+    """A fake search that records when it is used."""
 
     def __init__(self, name: str, searched: list[str]) -> None:
         self.name = name
@@ -66,7 +66,7 @@ def test_the_tree_size_against_the_budget_chooses_the_search(
 
 
 def test_the_tree_is_counted_as_the_tree_search_would_walk_it(monkeypatch, searched):
-    """With coarse transfer counts if that is how the tree search is set up."""
+    """The tree's size depends on which numbers of transfers it considers."""
     counted_with = []
 
     def count(request, *, every_transfer_count):

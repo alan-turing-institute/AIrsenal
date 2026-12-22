@@ -47,7 +47,7 @@ class StaleDatabaseError(RuntimeError):
 
 @dataclass(frozen=True, kw_only=True)
 class AIrsenalPipeline:
-    """A configured run: what to predict and optimise with, and what to do with it."""
+    """A configured run: the models and optimizers to use, and the run's settings."""
 
     points_model: PointsModel = field(default_factory=build_points_model)
     transfer_optimizer: TransferOptimizer = field(default_factory=AutoOptimizer)
@@ -173,10 +173,10 @@ class AIrsenalPipeline:
 
     def _require_predictions(self, gameweeks: list[int], tag: str) -> None:
         """
-        Refuse to optimise against predictions that do not cover the window.
+        Check there are predictions for every gameweek in the window.
 
-        Raises `ConfigError` rather than a plain error so `main_cli` reports it
-        as a bad option rather than as a crash.
+        Raises a `ConfigError` if not, so that `main_cli` reports it as a bad option
+        rather than as a crash.
         """
         if check_tag_valid(tag, gameweeks, season=self.settings.season):
             return

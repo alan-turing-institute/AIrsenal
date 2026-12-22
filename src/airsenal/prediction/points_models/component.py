@@ -36,13 +36,11 @@ logger = get_logger(__name__)
 
 def describe_component(component: object) -> str:
     """
-    What to call one collaborator in a run's record of the parts that produced it.
+    The name of one part of the points model, for a run's record of its settings.
 
-    A collaborator that wraps another says so through its own
-    `describe_component` - `PoissonScorelines` around an expected-goals model -
-    so the record names the model a prediction came from and not only the
-    wrapper around it. Read by name, the way `describe_pipeline` reads
-    `describe`: a component without one is named by its class and left at that.
+    A part that wraps another model can define its own `describe_component`
+    method, so that the wrapped model is named too (as `PoissonScorelines` does).
+    Parts without that method are described by their class name.
     """
     describe = getattr(component, "describe_component", None)
     return describe() if callable(describe) else type(component).__name__
@@ -52,13 +50,12 @@ class ComponentPointsModel:
     """
     Predicted points as a sum of components, the default points model.
 
-    Four collaborators, each a pluggable kind of its own: a team model for how
-    many goals a fixture produces, a player model for the share of them this
-    player takes, a minutes model for how long they are on the pitch, and the
-    components that turn all of that into points.
+    It has four pluggable parts: a team model for how many goals each side
+    scores, a player model for each player's share of those goals, a minutes model
+    for how long they play, and the components that turn all of that into points.
 
-    The team model is not one of the components: it answers in goals, not
-    points, and fills in the `ComponentRequest` that two components read.
+    The team model predicts goals rather than points, so it is not a component
+    itself. The components receive its predictions in a `ComponentRequest`.
     """
 
     def __init__(
@@ -97,10 +94,9 @@ class ComponentPointsModel:
 
     def fit(self, request: PointsFitRequest) -> "ComponentPointsModel":
         """
-        Fit every part, as at the first gameweek of the window.
+        Fit every part, using only data from before the first gameweek of the window.
 
-        Nothing here may see a match played in that gameweek or later, which is
-        also what decides which players there are to predict for.
+        The players to predict are those in the game at that gameweek.
         """
         root_gameweek = min(request.gameweeks)
         team_model = get_fitted_team_model(
@@ -146,7 +142,7 @@ class ComponentPointsModel:
 
 
 class _FittedComponents:
-    """What `ComponentPointsModel.fit` produced, and how a prediction uses it."""
+    """The fitted parts of a `ComponentPointsModel`, and how to predict from them."""
 
     def __init__(
         self,
@@ -159,10 +155,9 @@ class _FittedComponents:
         self.involvement = involvement
         self.components = components
         self.n_gameweeks = n_gameweeks
-        # Minutes are read as at the root gameweek but predicted for a
-        # particular one - a player can be back from injury later in the window
-        # - so they are remembered per player per gameweek rather than per
-        # player per fixture.
+        # Minutes predictions, cached by (player_id, gameweek). They can differ
+        # between gameweeks in the window, e.g. if a player returns from injury,
+        # but not between fixtures in the same gameweek.
         self._minutes: dict[tuple[int, int], MinutesDistribution] = {}
 
     def minutes_for(
@@ -212,9 +207,8 @@ class _FittedComponents:
 
         minutes = self.minutes_for(request, minutes_model, gameweek)
         if minutes.expected_minutes == 0.0:
-            # A player who will not be on the pitch scores zero from every
-            # component. Whether an injured player plays is the minutes model's
-            # business.
+            # A player who is not expected to play scores zero from every
+            # component. The minutes model accounts for injuries.
             return PointsPrediction(
                 expected_points=0.0,
                 expected_minutes=0.0,
@@ -240,9 +234,8 @@ class _FittedComponents:
                 )
             )
 
-        # Each component's own expectation over the possible minutes. They sum
-        # to the total, because an expectation of a sum is a sum of
-        # expectations - so the breakdown always adds up to what was predicted.
+        # Each component's expected points, averaged over the possible minutes.
+        # Expectations are additive, so these always sum to the predicted total.
         components = {
             component.name: minutes.expectation(partial(points_from, component))
             for component in self.components

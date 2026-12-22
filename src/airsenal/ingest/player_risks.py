@@ -17,9 +17,9 @@ def fill_player_risks_from_api(season: str, dbsession: Session | None = None) ->
     """
     Record the gameweeks the FPL API says players will miss, for the current season.
 
-    The API drops a risk once its gameweek has passed, and can withdraw one that has
-    not, so the rows from the next gameweek on are replaced with what it says now
-    and the earlier ones are kept.
+    The API removes risks after the gameweek has passed, and can also change future
+    ones. So this replaces any rows from the next gameweek onwards, and keeps the
+    earlier ones.
     """
     dbsession = get_session(dbsession)
     gameweek = next_gameweek()

@@ -1,4 +1,4 @@
-"""The player-level frame the models are fitted on."""
+"""Tests for the dataframe used to fit the player models."""
 
 from sqlalchemy import select
 
@@ -12,7 +12,7 @@ from tests.conftest import past_data_session_scope
 
 
 def test_get_player_history_df():
-    """Only gameweeks up to the one asked for are considered."""
+    """Only gameweeks up to the given one are included."""
     with past_data_session_scope() as ts:
         df = get_player_history_df(season="1819", gameweek=12, dbsession=ts)
         assert len(df) > 0
@@ -38,10 +38,9 @@ def test_get_player_history_df():
 
 def test_a_padding_row_covers_every_column():
     """
-    The frame is built from dicts, so a row that misses a column becomes `nan`.
+    Any columns missing from a padding row would be `nan` in the dataframe.
 
-    `blank_player_row` derives its zeros from `PLAYER_HISTORY_COLUMNS`, so a new
-    column is added in one place.
+    `blank_player_row` uses `PLAYER_HISTORY_COLUMNS`, so includes any new columns.
     """
     row = blank_player_row(player_id=7, player_name="A Player")
     assert set(row) == set(PLAYER_HISTORY_COLUMNS)
@@ -49,11 +48,10 @@ def test_a_padding_row_covers_every_column():
 
 def test_a_padding_row_cannot_be_mistaken_for_a_performance():
     """
-    Zero everywhere but the player's identity, which is how it is recognised.
+    Padding rows are zero for everything except the player's details.
 
-    `get_empirical_bayes_estimates` drops rows by `match_id == 0` and a model
-    fitted to expected goals excludes them by `team_expected_goals` of zero, so
-    both tests have to keep finding one.
+    `get_empirical_bayes_estimates` removes rows where `match_id` is zero, and models
+    fitted to expected goals remove those where `team_expected_goals` is zero.
     """
     row = blank_player_row(player_id=7, player_name="A Player")
     assert (row["player_id"], row["player_name"]) == (7, "A Player")
@@ -63,7 +61,7 @@ def test_a_padding_row_cannot_be_mistaken_for_a_performance():
 
 
 def test_the_frame_has_the_columns_it_says_it_has():
-    """The order is fixed, so a caller reading positionally is not surprised."""
+    """The columns should always be in the same order."""
     with past_data_session_scope() as ts:
         df = get_player_history_df(season="1819", gameweek=12, dbsession=ts)
         assert list(df.columns) == list(PLAYER_HISTORY_COLUMNS)

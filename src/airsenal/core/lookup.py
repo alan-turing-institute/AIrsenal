@@ -1,10 +1,10 @@
 """
-Looking an implementation up by name.
+Looking up models and algorithms by name.
 
-Model and algorithm choices reach the code as strings from the command line. Each
-kind of component keeps a plain dict of name to zero-argument factory, typed
-against the protocol it satisfies, and looks entries up with `lookup` so that an
-unknown name is an error listing the valid ones.
+Models and algorithms are chosen by name on the command line. Each kind of component
+has a dict of names to factories, typed with the protocol they implement. `lookup`
+gets an entry from one of these, with an error listing the valid names if it is not
+found.
 """
 
 from collections.abc import Mapping
@@ -12,10 +12,10 @@ from collections.abc import Mapping
 
 class ConfigError(ValueError):
     """
-    An unusable name or option came from the command line.
+    An invalid name or option was given on the command line.
 
-    `main_cli` in `cli/main.py` reports it as a bad option and exits 2, rather
-    than treating it as a crash.
+    `main_cli` in `cli/main.py` reports this as a bad option, with exit code 2, rather
+    than as a crash.
     """
 
 

@@ -1,14 +1,12 @@
 """
 Print a team model's fitted attack and defence ratings.
 
-For `--model xg`, which rates every team relative to a league average of one.
-Sorted by what a team does to a match: creating more and conceding less is
-better.
+This is for `--model xg`, where the league average rating is one. The best teams are
+first, based on both their attack and defence.
 
-The ratings are fitted to every result before `--gameweek`, which defaults to
-the next one without a result. That window reaches back through earlier
-seasons, so relegated teams are rated too, and are listed unranked unless
-`--in-league-only` leaves them out.
+The ratings are fitted to every result before `--gameweek`, which by default is the next
+one without a result. This includes earlier seasons, so relegated teams are also listed
+(without a rank) unless you use `--in-league-only`.
 """
 
 import argparse
@@ -58,7 +56,7 @@ def main() -> None:
             model=build_team_model(args.model or DEFAULT_TEAM_MODEL, args.epsilon),
         )
 
-    # The ratings live on the model the table entry wrapped, if it wrapped one.
+    # If the model has a wrapper, the ratings are in the model inside it.
     model = getattr(fitted, "model", fitted)
     attack: dict[str, float] | None = getattr(model, "attack", None)
     defence: dict[str, float] | None = getattr(model, "defence", None)
@@ -83,7 +81,7 @@ def main() -> None:
     )
     position = 0
     for team in teams:
-        # only teams in this season's league take a place in the ranking
+        # only teams in this season's league have a rank
         in_it = team in in_league
         position += in_it
         rank = f"{position:2}." if in_it else "  -"

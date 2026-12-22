@@ -1,1 +1,1 @@
-"""The facts about FPL: positions, chips, scoring rules and seasons."""
+"""The rules of FPL: positions, chips, scoring and seasons."""

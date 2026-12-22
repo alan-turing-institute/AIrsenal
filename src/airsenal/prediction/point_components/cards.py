@@ -36,7 +36,7 @@ def fit_card_points(
 
 
 class CardComponent:
-    """How often this player is booked, shrunk towards the league average."""
+    """A player's average points lost to cards, shrunk towards the league average."""
 
     name = "cards"
 

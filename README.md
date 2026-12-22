@@ -78,7 +78,7 @@ Build the docker-image:
 $ docker build -t airsenal .
 ```
 
-Create a volume for data persistance:
+Create a volume for data persistence:
 
 ```console
 $ docker volume create airsenal_data
@@ -164,7 +164,7 @@ See `airsenal env --help` for other options.
 
 ## Getting Started
 
-**Note:** Most the commands below can be run with the `--help` flag to see additional options and information.
+**Note:** Most of the commands below can be run with the `--help` flag to see additional options and information.
 
 ### Run the Full AIrsenal Pipeline
 

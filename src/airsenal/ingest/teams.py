@@ -1,8 +1,8 @@
 """
 Fill the "team" table with the teams in each season.
 
-Also the per-season team_id the raw JSON files key on, which is what lets the
-other tables be filled from them.
+This includes each team's team_id for the season, which is needed to fill the other
+tables from the raw JSON files.
 """
 
 from sqlalchemy.orm.session import Session

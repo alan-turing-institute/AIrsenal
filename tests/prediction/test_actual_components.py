@@ -1,10 +1,9 @@
 """
-Breaking a realised score into the components that predict it.
+Splitting a player's actual points into components.
 
-The ground truth a component's expected points are scored against. Every case
-here checks the components sum to the points FPL actually awarded, which is the
-guardrail: if AIrsenal's scoring rules ever drift from FPL's, this is where it
-shows.
+These are compared to the predicted points for each component. Every test checks that
+the components add up to the player's FPL points, so will fail if AIrsenal's scoring
+rules don't match FPL's.
 """
 
 import pytest
@@ -15,7 +14,7 @@ from airsenal.prediction.point_components import RESIDUAL, actual_component_poin
 
 
 def performance(**kwargs) -> PlayerScore:
-    """A performance with everything at zero except what a test sets."""
+    """A performance with zero for everything except the given values."""
     fields = {
         "player_id": 1,
         "minutes": 90,
@@ -72,7 +71,7 @@ def test_a_defender_conceding_three_loses_a_point_per_two():
 
 
 def test_a_clean_sheet_needs_the_hour():
-    """Under 60 minutes there is no clean sheet, whatever the result."""
+    """Players must play at least 60 minutes to get clean sheet points."""
     components = check_reconciles(
         performance(minutes=45, points=1, clean_sheets=1), Position.DEF
     )
@@ -108,12 +107,11 @@ def test_a_sending_off_costs_three():
 )
 def test_the_events_no_component_predicts_go_to_the_residual(field, total, expected):
     """
-    Own goals and penalties are real points that nothing here models.
+    We don't predict points for own goals, or for penalties saved or missed.
 
-    About 0.5% of all points awarded, so they are reported rather than blamed on
-    a component that did not earn them.
+    They are about 0.5% of all points, and are reported separately from the components.
     """
-    # two appearance points, nothing for conceding one, plus the event itself
+    # two appearance points, none lost for conceding one goal, plus the event
     components = check_reconciles(
         performance(points=total, conceded=1, **{field: 1}), Position.GKP
     )
@@ -121,7 +119,7 @@ def test_the_events_no_component_predicts_go_to_the_residual(field, total, expec
 
 
 def test_a_defensive_contribution_counts_only_when_it_was_recorded():
-    """Before 25/26 there is no such component, rather than one worth zero."""
+    """Seasons before 25/26 don't have this component (rather than it being zero)."""
     before = actual_component_points(performance(points=2, conceded=1), Position.DEF)
     assert "def_con" not in before
 

@@ -39,7 +39,7 @@ DUMP_FILES: dict[str, type[Base]] = {
 
 
 def dump_db(dbsession: Session | None = None) -> None:
-    """Write each table in `DUMP_FILES` out to its CSV, with one column per column."""
+    """Write each table in `DUMP_FILES` to its CSV file."""
     for filename, dbclass in DUMP_FILES.items():
         save_table(filename, dbclass, dbsession=dbsession)
 
@@ -55,7 +55,7 @@ def save_table(
 def write_rows_to_csv(
     csvfile: TextIO, dbclass: type[Base], dbsession: Session | None = None
 ) -> None:
-    """Write every row of a table, a null as an empty field."""
+    """Write every row of a table, with nulls as empty fields."""
     fieldnames = [column.key for column in inspect(dbclass).column_attrs]
     writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
     writer.writeheader()

@@ -1,7 +1,7 @@
 """
-The seam between choosing transfers for a window and walking the strategy tree.
+Tests for the transfer optimizers' settings and results.
 
-Also the StrategySet that decides which strategy handles each move.
+This includes the StrategySet, which decides which strategy to use for each move.
 """
 
 import pickle
@@ -47,21 +47,21 @@ def _strategy(*moves, points):
 
 
 def test_a_set_can_route_a_move_to_a_different_strategy():
-    """The seam: swapping which algorithm handles a move edits no call site."""
+    """The strategy used for a move can be changed."""
     strategies = StrategySet(rebuild="none")
     strategy = strategies.create(GameweekMove(chip=Chip.WILDCARD))
 
     assert isinstance(strategy, NoTransfersStrategy)
-    # and the default set is unaffected
+    # the default set hasn't changed
     assert DEFAULT_STRATEGIES.name_for(GameweekMove(chip=Chip.WILDCARD)) == "full_squad"
 
 
 def test_a_strategy_set_survives_a_pickle():
     """
-    It is handed to forked workers, and Process pickles its arguments off posix.
+    It is passed to worker processes, which can involve pickling it.
 
-    Holding names rather than built strategies is what makes that safe - a
-    strategy holds an optimizer, which need not be picklable.
+    It only has the names of the strategies, as a strategy may have an optimizer that
+    can't be pickled.
     """
     strategies = StrategySet(rebuild="none")
     restored = pickle.loads(pickle.dumps(strategies))
@@ -80,8 +80,7 @@ def test_the_constraint_defaults():
     assert constraints.max_total_hit == 8
     assert constraints.allow_unused_transfers is False
     assert constraints.max_opt_transfers == 2
-    # Reaches the workers inside this frozen object, so a worker cannot fall
-    # back to its own default without the caller noticing.
+    # The workers get the maximum from here, rather than having their own default
     assert constraints.max_free_transfers == MAX_FREE_TRANSFERS
 
 
@@ -111,7 +110,7 @@ def test_the_baseline_is_the_strategy_that_does_nothing():
 
 
 def test_a_missing_baseline_scores_zero_rather_than_failing():
-    """It can legitimately be absent when unused transfers are excluded."""
+    """There may be no baseline if unused transfers are not allowed."""
     result = TransferSearchResult.from_plans(
         [_strategy(GameweekMove(n_transfers=1), points=20.0)]
     )
@@ -129,11 +128,10 @@ def test_every_strategy_considered_is_kept_for_the_dump():
 
 def test_the_baseline_on_its_own_is_a_valid_result():
     """
-    Doing nothing is an answer, not a failed search.
+    Making no transfers is a valid result.
 
-    Constraints that admit no move - --max-transfers 0 with a full bank of free
-    transfers and unused transfers disallowed - leave the tree empty, and the
-    baseline the search computes separately is then the only plan there is.
+    It can be the only plan if the constraints don't allow any moves, for example with
+    --max-transfers 0, the most free transfers, and unused transfers not allowed.
     """
     baseline = _strategy(GameweekMove(), points=5.0)
 

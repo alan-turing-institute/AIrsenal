@@ -1,8 +1,7 @@
 """
-Fast player-model checks against the small seeded database.
+Quick tests for every player model, using the small test database.
 
-Parametrized over `PLAYER_MODELS`, so adding a model to the table is all it takes
-to have it fitted here.
+These run for every model in `PLAYER_MODELS`, so new models are tested automatically.
 """
 
 import numpy as np
@@ -51,7 +50,7 @@ def test_every_player_gets_all_three_probabilities(fitted):
 
 
 def test_the_three_outcomes_partition_a_goal(fitted):
-    """Score, assist and neither are exhaustive, so they sum to one per player."""
+    """Each player's score, assist and neither probabilities sum to one."""
     _name, df = fitted
     assert np.allclose(df[PROBABILITY_COLUMNS].sum(axis=1), 1.0, atol=1e-5)
     assert (df[PROBABILITY_COLUMNS] >= 0).all().all()
@@ -59,7 +58,7 @@ def test_the_three_outcomes_partition_a_goal(fitted):
 
 @pytest.mark.parametrize("name", sorted(PLAYER_MODELS))
 def test_every_position_is_fitted(pipeline_db, name):
-    """`get_all_fitted_player_data` is what the pipeline calls, once per position."""
+    """The pipeline uses `get_all_fitted_player_data` to fit all the positions."""
     data = get_all_fitted_player_data(
         FIT_GAMEWEEK,
         FIT_SEASON,
@@ -73,9 +72,9 @@ def test_every_position_is_fitted(pipeline_db, name):
 
 def test_fitting_without_naming_a_model_uses_the_default_one(pipeline_db):
     """
-    So a fit that names no model agrees with what a run would do.
+    The default is the same model as in a normal run.
 
-    The conjugate model is fitted alongside to show the default is not it.
+    The conjugate model is also fitted, to check that it gives different results.
     """
     default = fit_player_data(
         Position.FWD, FIT_GAMEWEEK, FIT_SEASON, dbsession=pipeline_db

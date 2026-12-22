@@ -1,7 +1,7 @@
 """
-Scoring a squad against what actually happened.
+Tests for the points a squad actually scored.
 
-`Squad.get_actual_points` is what `airsenal replay` totals.
+`airsenal replay` uses `Squad.get_actual_points` to calculate the total points.
 """
 
 from dataclasses import dataclass
@@ -15,7 +15,7 @@ from tests.conftest import session_scope
 
 GAMEWEEK = 1
 
-# conftest gives player i position by `i % 15`: 0-1 GKP, 2-6 DEF, 7-11 MID, 12-14 FWD
+# positions in conftest are set by `i % 15`: 0-1 GKP, 2-6 DEF, 7-11 MID, 12-14 FWD
 GKS = [0, 1]
 DEFS = [2, 3, 4, 5, 6]
 MIDS = [7, 8, 9, 10, 11]
@@ -29,7 +29,7 @@ class FakeScore:
 
 
 def build_squad(dbsession, starting, bench_order):
-    """A squad with a chosen starting eleven and a chosen bench order."""
+    """A squad with the given starting eleven and bench order."""
     squad = Squad(season=CURRENT_SEASON)
     for player_id in GKS + DEFS + MIDS + FWDS:
         squad.add_player(
@@ -49,7 +49,7 @@ def build_squad(dbsession, starting, bench_order):
 
 @pytest.fixture
 def scores(monkeypatch):
-    """Stub the only database read `get_actual_points` makes."""
+    """Replace the database query in `get_actual_points`."""
     table: dict[int, list[FakeScore]] = {}
 
     def fake(player_id, gameweek, season):
@@ -61,20 +61,18 @@ def scores(monkeypatch):
 
 def test_a_substitution_cannot_leave_an_illegal_formation(fill_players, scores):
     """
-    Each substitution is judged against the formation the last one left.
+    Each substitution must give a valid formation, after any previous substitutions.
 
-    So a third substitution cannot take a 5-4-1 down to two defenders, a lineup
-    FPL would never field.
+    So a 5-4-1 can't go down to two defenders with a third substitution.
     """
     starting = [GKS[0], *DEFS, *MIDS[:4], FWDS[0]]  # 5-4-1
-    # the reserve keeper sits on the bench too, and can never make a legal
-    # outfield substitution, so he goes last
+    # the substitute keeper is last, as they can't replace an outfield player
     bench = [MIDS[4], FWDS[1], FWDS[2], GKS[1]]
 
     with session_scope() as ts:
         squad = build_squad(ts, starting, bench)
 
-    # three defenders blank; every substitute plays and scores 5
+    # three defenders don't play, and every substitute scores 5
     for player_id in DEFS[:3]:
         scores[player_id] = [FakeScore(minutes=0, points=0)]
     for player_id in bench:
@@ -82,15 +80,14 @@ def test_a_substitution_cannot_leave_an_illegal_formation(fill_players, scores):
 
     points = squad.get_actual_points(GAMEWEEK, CURRENT_SEASON)
 
-    # 8 players who played, at 2 each, plus at most two legal substitutions at 5
+    # 8 starters with 2 points each, and two valid substitutions with 5 each
     assert points == 8 * 2 + 2 * 5
 
 
 def test_the_vice_captain_is_doubled_across_a_double_gameweek(fill_players, scores):
-    """FPL doubles the vice-captain's whole gameweek, not their last fixture."""
+    """The vice-captain's points are doubled for both matches, not just the last."""
     starting = [GKS[0], *DEFS, *MIDS[:4], FWDS[0]]
-    # the reserve keeper sits on the bench too, and can never make a legal
-    # outfield substitution, so he goes last
+    # the substitute keeper is last, as they can't replace an outfield player
     bench = [MIDS[4], FWDS[1], FWDS[2], GKS[1]]
 
     with session_scope() as ts:
@@ -101,14 +98,14 @@ def test_the_vice_captain_is_doubled_across_a_double_gameweek(fill_players, scor
     captain.is_captain = True
     vice.is_vice_captain = True
 
-    # the captain blanks, so the vice-captain is doubled instead
+    # the captain doesn't play, so the vice-captain gets double points instead
     scores[MIDS[0]] = [FakeScore(minutes=0, points=0)]
     scores[MIDS[1]] = [FakeScore(minutes=90, points=9), FakeScore(minutes=90, points=2)]
-    # nobody comes off the bench for the captain: the sub also blanks
+    # none of the substitutes play either, so the captain isn't replaced
     for player_id in bench:
         scores[player_id] = [FakeScore(minutes=0, points=0)]
 
     points = squad.get_actual_points(GAMEWEEK, CURRENT_SEASON)
 
-    # 9 who played at 2, the vice-captain's 11, and his 11 again for the armband
+    # 9 players with 2 points each, and double the vice-captain's 11 points
     assert points == 9 * 2 + 11 + 11

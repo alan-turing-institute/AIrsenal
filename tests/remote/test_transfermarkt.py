@@ -1,9 +1,8 @@
 """
-Fetching a Transfermarkt page.
+Tests for getting pages from Transfermarkt.
 
-Only `_get` is covered here - the timeout, the error translation, and which
-failures are worth retrying. What the parsers make of what comes back is in
-`test_transfermarkt_parsing.py`, against recorded copies of the pages.
+These only test `_get`, including timeouts, errors and retries.
+`test_transfermarkt_parsing.py` tests getting data from the pages, using saved copies.
 """
 
 import pytest
@@ -16,7 +15,7 @@ from airsenal.remote.transfermarkt import TIMEOUT_SECONDS, _get
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
-    """Run the requests and retries at once, rather than at scraping pace."""
+    """Don't wait between requests or retries."""
     monkeypatch.setattr(transfermarkt, "RETRY_BACKOFF_SECONDS", 0)
     monkeypatch.setattr(transfermarkt, "REQUEST_DELAY_SECONDS", 0)
 
@@ -34,10 +33,10 @@ class FakeResponse:
 
 def test_a_request_is_given_a_timeout(monkeypatch):
     """
-    `requests` waits for ever by default, so the timeout has to be passed.
+    `requests` has no timeout by default, so we need to set one.
 
-    A scrape is three pages per player across a whole division; one stalled
-    connection with no timeout stops the run with nothing to show for it.
+    We scrape three pages for every player in the league. Without a timeout, one slow
+    request could stop the whole run.
     """
     calls = {}
 
@@ -71,10 +70,10 @@ def test_an_error_page_is_a_remote_http_error_carrying_the_status(monkeypatch):
 
 def test_a_timeout_is_retried(monkeypatch):
     """
-    Transfermarkt times requests out part way through a scrape of a division.
+    Requests to Transfermarkt sometimes time out when scraping the whole league.
 
-    Giving up on the first one loses that player's absences from the season, and
-    `get_season_absences` carries on without them.
+    Without retrying, that player's absences would be missing from
+    `get_season_absences`.
     """
     attempts = []
 
@@ -105,7 +104,7 @@ def test_being_asked_to_slow_down_is_retried(monkeypatch):
 
 
 def test_a_missing_page_is_not_retried(monkeypatch):
-    """A 404 is the site's answer, not a request to try again."""
+    """Trying again won't help if the page doesn't exist."""
     attempts = []
 
     def missing(url, **kwargs):
@@ -121,10 +120,10 @@ def test_a_missing_page_is_not_retried(monkeypatch):
 
 def test_requests_are_paced(monkeypatch):
     """
-    Unpaced, Transfermarkt starts timing us out inside the first thirty requests.
+    There must be a delay between requests, or Transfermarkt starts to block them.
 
-    A season is roughly 1800 of them, so the delay is what makes the difference
-    between a complete scrape and one missing a tenth of its players.
+    Without one, requests time out within the first thirty. We need about 1800 for a
+    season, and would be missing around 10% of players.
     """
     waits = []
     monkeypatch.setattr(transfermarkt.time, "sleep", waits.append)

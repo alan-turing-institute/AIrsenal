@@ -1,9 +1,8 @@
 """
-The seam between "pick a whole squad" and "pick it with a genetic algorithm".
+Tests for the squad optimizers, and choosing which one to use.
 
-The point of the protocol is that both callers - the standalone squad build and
-the wildcard/free-hit strategy - go through it, so a different optimizer can be
-substituted without editing either.
+They are used for building a new squad and for wildcards and free hits. It should be
+possible to use a different optimizer without changing the code for either.
 """
 
 from dataclasses import replace
@@ -23,7 +22,7 @@ from airsenal.squad.squad import SubWeights
 
 
 class StubSquad:
-    """Just enough of a Squad for the rebuild strategy to describe it."""
+    """The parts of a Squad needed for wildcards and free hits."""
 
     def __init__(self, player_ids=()):
         self.players = [SimpleNamespace(player_id=i) for i in player_ids]
@@ -38,7 +37,7 @@ class StubSquad:
 
 
 class StubSquadOptimizer:
-    """Records the requests it is given and returns a squad it was handed."""
+    """A fake optimizer that records its requests and returns a fixed squad."""
 
     def __init__(self, squad=None, increments=7):
         self.squad = squad if squad is not None else StubSquad()
@@ -64,7 +63,7 @@ def test_genetic_algorithm_defaults():
 
 
 def test_scaled_sets_population_and_generations_together():
-    """The one knob the transfer search has drives both, explicitly, here."""
+    """The transfer search only has one setting, which is used for both."""
     scaled = GeneticAlgorithmConfig().scaled(7)
     assert scaled.population_size == 7
     assert scaled.generations == 7
@@ -82,16 +81,16 @@ def test_increments_are_the_generations_the_search_will_run():
 
 def test_an_effort_budget_resizes_the_search_without_mutating_the_optimizer():
     """
-    How hard to search comes from the request, not from a second optimizer.
+    The size of the search can be set with the request's `effort`.
 
-    The wildcard and free-hit path has one --num-iterations knob and passes it as
-    `effort`; a standalone squad build passes none and keeps its full config.
+    Wildcards and free hits use --num-iterations for this. It isn't set when building a
+    new squad, so the optimizer's own config is used.
     """
     optimizer = GeneticSquadOptimizer()
 
     assert optimizer.num_increments(20) == 20
     assert optimizer.num_increments() == 100
-    # the optimizer is reusable: sizing one request did not change it
+    # the optimizer's own config hasn't changed
     assert optimizer.config.generations == 100
     assert optimizer.config.population_size == 100
 
@@ -109,7 +108,7 @@ def test_an_effort_budget_keeps_the_settings_it_does_not_size():
 
 
 def test_a_request_defaults_to_the_standard_scoring():
-    """A request that names no scoring gets the usual budget and bench weights."""
+    """The usual budget and bench weights are used if no scoring is given."""
     request = SquadRequest(gameweeks=[1], tag="t", season="2526")
 
     assert request.scoring.budget == 1000
@@ -120,8 +119,7 @@ def test_a_request_defaults_to_the_standard_scoring():
 
 
 def test_progress_is_only_reported_when_something_is_watching():
-    # SquadOpt.optimize branches on whether it was given a reporter, so a request
-    # with no progress must not manufacture one.
+    # SquadOpt.optimize only reports progress if it is given a function to do it
     SquadRequest(gameweeks=[1], tag="t", season="2526").advance_progress(1.0)
 
     seen = []
@@ -144,23 +142,23 @@ def _rebuild_request(squad_optimizer=None, num_iterations=100):
 
 
 def test_the_registered_full_squad_strategy_defaults_to_genetic():
-    """A request that names no optimizer still gets one, and it is the shipped one."""
+    """The genetic algorithm is used if the request has no optimizer."""
     strategy = TRANSFER_STRATEGIES["full_squad"]()
     assert isinstance(strategy._optimizer(_rebuild_request()), GeneticSquadOptimizer)
 
 
 def test_full_squad_sizes_the_default_optimizer_from_the_iteration_count():
     """
-    The wildcard and free-hit rebuild is sized by the search's iteration count.
+    Wildcards and free hits use the transfer search's number of iterations.
 
-    So it is tunable from the transfer search, as `optimize squad` is directly.
+    This sets the size of the search for the new squad.
     """
     strategy = TRANSFER_STRATEGIES["full_squad"]()
     assert strategy.num_increments(_rebuild_request(num_iterations=9)) == 9
 
 
 def test_full_squad_sizes_its_cost_from_the_optimizer_on_the_request():
-    """The number is the optimizer's, and it is told the effort budget to size to."""
+    """The number of steps is from the optimizer, for the effort in the request."""
     strategy = FullSquadStrategy()
     stub = StubSquadOptimizer(increments=42)
 
@@ -169,10 +167,10 @@ def test_full_squad_sizes_its_cost_from_the_optimizer_on_the_request():
 
 def test_the_optimizer_on_the_request_is_the_one_that_rebuilds_the_squad():
     """
-    Configuration reaches a strategy through its request, not its constructor.
+    Strategies get their settings from the request.
 
-    `TRANSFER_STRATEGIES` builds strategies by name with no arguments, so a
-    constructor argument could never reach here.
+    `TRANSFER_STRATEGIES` creates strategies without any arguments, so they can't be
+    given any other way.
     """
     stub = StubSquadOptimizer(squad=StubSquad([1, 4, 5]))
     request = _rebuild_request(stub)
@@ -180,7 +178,7 @@ def test_the_optimizer_on_the_request_is_the_one_that_rebuilds_the_squad():
     proposal = FullSquadStrategy().propose(request)
 
     assert proposal.squad is stub.squad
-    # 1 was kept, so it is neither in nor out
+    # player 1 is in both squads, so is not transferred in or out
     assert proposal.players_in == [4, 5]
     assert proposal.players_out == [2, 3]
     assert len(stub.requests) == 1
@@ -195,12 +193,10 @@ def test_scoring_config_carries_the_budget_the_optimizer_must_respect():
 
 def test_a_rebuild_buys_at_the_prices_of_the_search_root():
     """
-    A wildcard two gameweeks into a plan still buys at the root gameweek's prices.
+    A wildcard later in a plan uses prices from the plan's root gameweek.
 
-    The budget it gets is `Squad.sale_value` as at the root, so the squad it
-    spends that budget on has to be priced there too - otherwise the money and
-    the prices it buys at come from different gameweeks, and in a replay the
-    later of the two is the future.
+    Its budget is the `Squad.sale_value` in the root gameweek, so the new players'
+    prices must be from the same gameweek. Later prices are not known yet.
     """
     stub = StubSquadOptimizer(squad=StubSquad([1, 2, 3]))
     request = replace(_rebuild_request(stub), gameweeks=[3, 4], root_gameweek=1)
@@ -209,5 +205,5 @@ def test_a_rebuild_buys_at_the_prices_of_the_search_root():
 
     assert request.squad.valued_at == [1]
     assert stub.requests[0].root_gameweek == 1
-    # the window it scores over is still the rest of the plan
+    # it is still scored on the remaining gameweeks in the plan
     assert stub.requests[0].gameweeks == [3, 4]

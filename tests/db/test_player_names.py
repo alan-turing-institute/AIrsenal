@@ -1,9 +1,9 @@
 """
-Looking a player up under a name spelled differently from the one on file.
+Finding a player whose name is spelled differently in the database.
 
-Transfermarkt, the FPL API and the packaged season files disagree about how to
-write the same person, so the absence ingest falls back to matching folded name
-words when the exact lookup finds nothing.
+Names can be different in Transfermarkt, the FPL API and the packaged season files. If
+there is no exact match for an absence, the words in the name are compared instead,
+ignoring accents and case.
 """
 
 import itertools
@@ -36,10 +36,9 @@ def _session(tmp_path):
 
 @pytest.fixture
 def named(tmp_path):
-    """A database whose players are named however the test asks for."""
-    # The index of names is cached on nothing but the database it was built
-    # from - see core/caching.py - so whichever database ran before this one
-    # would otherwise answer for it.
+    """A database with players that have the names given by the test."""
+    # The names are cached (see core/caching.py), so may be from another test's
+    # database.
     clear_query_caches()
     with _session(tmp_path) as dbsession:
         next_id = itertools.count(1)
@@ -77,7 +76,7 @@ def test_fold_name_removes_accents_and_case(written, folded):
 
 
 def test_name_tokens_splits_on_punctuation():
-    """A hyphen or an apostrophe is a word break, not part of the word."""
+    """Names are split into words at hyphens and apostrophes."""
     assert name_tokens("Mark O\u2019Mahony") == {"mark", "o", "mahony"}
     assert name_tokens("Jamie Bynoe-Gittens") == {"jamie", "bynoe", "gittens"}
 
@@ -110,7 +109,7 @@ def test_a_player_is_found_under_another_spelling(named, on_file, asked_for, why
 
 
 def test_the_closest_match_wins(named):
-    """Both fit "Rodrigo Gomes", but one of them has a word to spare."""
+    """Both match "Rodrigo Gomes", but one of them has an extra word."""
     dbsession, add = named
     add("Rodrigo Martins Gomes")
     add("Rodrigo Gomes Ferreira da Silva")
@@ -121,7 +120,7 @@ def test_the_closest_match_wins(named):
 
 
 def test_a_name_that_fits_two_players_equally_well_matches_neither(named):
-    """Guessing would file one player's absence against another."""
+    """Guessing could give a player someone else's absence."""
     dbsession, add = named
     add("Danny Ward")
     add("Daniel Ward")
@@ -130,7 +129,7 @@ def test_a_name_that_fits_two_players_equally_well_matches_neither(named):
 
 
 def test_a_short_given_name_does_not_stand_in_for_a_longer_one(named):
-    """Two letters would make one player of everyone called Jo-something."""
+    """Otherwise "Jo" would match every name starting with Jo."""
     dbsession, add = named
     add("Joseph Willock")
 
@@ -138,7 +137,7 @@ def test_a_short_given_name_does_not_stand_in_for_a_longer_one(named):
 
 
 def test_a_surname_on_its_own_is_not_enough(named):
-    """The words asked for all have to be there; a shared surname is not a match."""
+    """All the words must match, not just the surname."""
     dbsession, add = named
     add("Kieffer Moore")
 

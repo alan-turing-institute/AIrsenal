@@ -1,7 +1,7 @@
 """
-The consistency checks `airsenal db check` runs over the ingested database.
+Tests for the database checks run by `airsenal db check`.
 
-The database is deliberately half-filled, because that is what the checks are for.
+These use a database with some data missing, for the checks to find.
 """
 
 import pytest
@@ -24,7 +24,7 @@ def dbsession():
 
 
 def add_fixture(dbsession, home_score, away_score):
-    """One played fixture, with a result and no player scores yet."""
+    """Add a fixture with a result but no player scores."""
     fixture = Fixture(
         date="2025-08-16T14:00:00Z",
         gameweek=1,
@@ -71,17 +71,16 @@ def add_score(dbsession, fixture, team, minutes, conceded, goals=0):
 
 def test_a_result_without_player_scores_is_reported_not_raised(dbsession):
     """
-    A fixture whose result landed before its player scores does not end the run.
+    A fixture with a result but no player scores is logged, and the checks continue.
 
-    That is exactly the state an interrupted update leaves behind, and the state
-    this check exists to find, so it is counted and logged rather than raised.
+    This can happen if a database update is interrupted.
     """
     add_fixture(dbsession, home_score=1, away_score=0)
     dbsession.commit()
 
-    # one per team: neither has a 90-minute player to read a conceded figure off
+    # one per team, as neither has a player with 90 minutes to get goals conceded from
     assert fixture_num_conceded([SEASON], dbsession) == 2
-    # the sibling check over the same fixture logs and carries on too
+    # the goals check also continues
     assert fixture_num_goals([SEASON], dbsession) == 1
 
 
@@ -104,13 +103,13 @@ def test_conceded_disagreeing_with_the_result_is_one_error_per_team(dbsession):
 
 
 def test_a_team_with_no_full_ninety_is_reported_on_its_own(dbsession):
-    """One team short of a 90-minute player does not stop the other being checked."""
+    """If one team has no player with 90 minutes, the other is still checked."""
     fixture = add_fixture(dbsession, home_score=1, away_score=2)
     add_score(dbsession, fixture, "ARS", minutes=90, conceded=2, goals=1)
     add_score(dbsession, fixture, "CHE", minutes=64, conceded=1, goals=2)
     dbsession.commit()
 
-    # the home team checks out; only the away team cannot be checked
+    # the home team is correct, but the away team can't be checked
     assert fixture_num_conceded([SEASON], dbsession) == 1
 
 

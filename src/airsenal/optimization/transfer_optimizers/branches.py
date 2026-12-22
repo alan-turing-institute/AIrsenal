@@ -1,10 +1,10 @@
 """
-The branches of a transfer plan tree, and what taking one of them scores.
+Finding and scoring the branches of the tree of possible transfer plans.
 
-Shared by every transfer optimizer that walks the tree one gameweek at a time:
-`next_gameweek_transfers` says which moves are legal next, `make_best_transfers`
-makes one and scores it, and `count_expected_outputs` and `count_tree_nodes` size
-the whole tree.
+Used by all transfer optimizers that search the tree one gameweek at a time:
+`next_gameweek_transfers` returns the legal moves for the next gameweek,
+`make_best_transfers` makes and scores a move, and `count_expected_outputs` and
+`count_tree_nodes` calculate the size of the tree.
 """
 
 from collections.abc import Iterable, Iterator
@@ -43,11 +43,10 @@ def transfer_counts(
     """
     How many transfers to consider making in a gameweek, from `fewest` to `most`.
 
-    Every count between them, or with `every_transfer_count` False only 0, 1, 2
-    and `free_transfers`. The two small counts are searched exhaustively and
-    cheaply; the counts between 2 and every free transfer each cost a genetic
-    search and multiply the tree, and are rarely the best use of a bank of
-    transfers.
+    If `every_transfer_count` is False this only includes 0, 1, 2 and
+    `free_transfers`. One and two transfers are quick to search exhaustively. Other
+    values each need a slower genetic search and make the tree much larger, and it is
+    rarely best to use more than two, but not all, of the free transfers.
     """
     if every_transfer_count:
         counts = set(range(fewest, most + 1))
@@ -75,18 +74,17 @@ def next_gameweek_transfers(
         free_transfers: Available going into the gameweek.
         hit_so_far: Points hit this strategy has taken up to but not including
             this gameweek.
-        chips_played: Chips this strategy has none of left to play this
-            gameweek, so they are not offered; see `game.chips.chips_used_up`.
-        allow_unused_transfers: If False and a free transfer would otherwise be
-            lost, making none is not offered - which can exclude the baseline
-            strategy, so a caller that needs it re-adds it.
-        every_transfer_count: If False, only 0, 1 and 2 transfers and one that
-            uses every free transfer are offered, of those up to
-            `max_opt_transfers`. See `transfer_counts`.
+        chips_played: Chips that are not available this gameweek because they have
+            already been used; see `game.chips.chips_used_up`.
+        allow_unused_transfers: If False, making no transfers is not allowed when a
+            free transfer would be lost. This can exclude the baseline strategy, so
+            callers may need to add it separately.
+        every_transfer_count: If False, only consider making 0, 1, 2 or all of the
+            free transfers (up to `max_opt_transfers`). See `transfer_counts`.
 
     Returns:
-        Per move: the move, the free transfers it leaves for the gameweek after,
-        the total hit including this gameweek, and the hit this gameweek alone.
+        For each move: the move, the free transfers available the gameweek after, the
+        total hit including this gameweek, and the hit in this gameweek only.
     """
     chips = chips if chips is not None else NO_CHIPS
     chips_played = list(chips_played)
@@ -152,10 +150,10 @@ def _tree_levels(
     every_transfer_count: bool,
 ) -> Iterator[list[tuple[int, int, tuple[GameweekMove, ...]]]]:
     """
-    Each gameweek's nodes of the plan tree, one list per gameweek of the window.
+    The nodes of the plan tree, as one list per gameweek of the window.
 
-    A node is (free transfers, points hit so far, moves made) - the moves are all
-    that is needed to count branches and to spot the do-nothing baseline among them.
+    Each node is (free transfers, points hit so far, moves made), which is all that is
+    needed to count branches and check whether the baseline is one of them.
     """
     branches: list[tuple[int, int, tuple[GameweekMove, ...]]] = [
         (free_transfers, 0, ())
@@ -218,10 +216,9 @@ def count_expected_outputs(
         chips_played: (gameweek, chip) for each chip played before the window.
 
     Returns:
-        How many strategies will be computed, and whether the baseline strategy
-        falls outside the main tree and so has to be computed separately, which
-        `allow_unused_transfers=False` can cause. The count includes the
-        baseline either way.
+        How many strategies will be computed, and whether the baseline strategy has to
+        be computed separately because it is not in the main tree, which can happen if
+        `allow_unused_transfers=False`. The count always includes the baseline.
     """
     levels = list(
         _tree_levels(
@@ -243,9 +240,9 @@ def count_expected_outputs(
     )
 
     # allow_unused_transfers=False can remove the baseline above, so add it back if
-    # the first strategy is not it. `branches` is empty when the constraints admit
-    # no move at all: --max-transfers 0, unused transfers disallowed and a full bank
-    # of free transfers forces at least one transfer and then allows none.
+    # the first strategy is not it. `branches` can be empty if no moves are allowed,
+    # e.g. --max-transfers 0, but unused transfers are not allowed and we have the
+    # maximum number of free transfers.
     baseline_moves = (GameweekMove(),) * n_gameweeks
     baseline_excluded = not branches or branches[0][2] != baseline_moves
     if baseline_excluded:
@@ -258,10 +255,10 @@ def count_tree_nodes(
     request: TransferSearchRequest, *, every_transfer_count: bool
 ) -> int:
     """
-    How many nodes an exhaustive search of `request` makes: every partial plan.
+    How many nodes an exhaustive search of `request` evaluates.
 
-    Not only the finished plans `count_expected_outputs` counts: each gameweek's
-    move is a node of its own, and costs about as much to make.
+    This includes partial plans, unlike `count_expected_outputs` which only counts
+    finished ones. Every node takes a similar time to evaluate.
     """
     constraints = request.constraints
     return sum(
@@ -286,9 +283,9 @@ def make_best_transfers(
     request: TransferRequest, strategy: TransferStrategy
 ) -> tuple[Squad, Proposal, float]:
     """
-    Make this gameweek's move and score the squad it leaves. One node of the tree.
+    Make this gameweek's move (one node of the tree), and score the resulting squad.
 
-    Returns the squad that carries on to the next gameweek, the strategy's
+    Returns the squad to use for the next gameweek, the strategy's
     proposal, and the points the proposed squad is expected to score next gameweek.
     """
     proposal = strategy.propose(request)

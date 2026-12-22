@@ -1,14 +1,13 @@
 """
-The query caches, kept together so they can all be dropped at once.
+Caching for database queries, with a way to clear all the caches at once.
 
-The rule these exist to support: **no `lru_cache` on a function that takes a
-`Session`**. A Session hashes by identity, so the cache key would silently
-include which session object asked, and none of the resulting stale or missed
-answers fail loudly.
+**Don't use `lru_cache` on a function that takes a `Session`**. A Session is hashed
+by identity, so the cache would be specific to one session object, and could return
+stale results without any error.
 
-Cached queries therefore key on the values that determine the answer - a player
-id, a date, a season - and register themselves here so that anything which
-invalidates them can say so.
+Use `cache_ignoring_session` instead, which caches on the other arguments (e.g. a
+player id, date or season), and registers the cache here so it can be cleared when
+the database changes.
 """
 
 from collections.abc import Callable, Iterator
@@ -24,9 +23,8 @@ R = TypeVar("R")
 
 _caches: list[Callable[[], None]] = []
 
-# The session for the call currently in flight. A ContextVar rather than a
-# plain global so that threads - the progress consumer in the transfer search,
-# for one - cannot see each other's.
+# The session for the current call. A ContextVar rather than a global so that threads
+# (e.g. the progress consumer in the transfer search) don't share a session.
 _current_session: ContextVar["Session | None"] = ContextVar(
     "airsenal_query_session", default=None
 )
@@ -38,10 +36,9 @@ def cache_ignoring_session(
     """
     Cache a query function on its arguments, but never on its `dbsession`.
 
-    The session still reaches the function on a cache miss - it is passed out of
-    band rather than as part of the key - so a caller can still choose which
-    database is read. Every other argument must be hashable, which in practice
-    means passing a player id rather than a Player.
+    The session is still passed to the function if the result is not in the cache, but
+    is not part of the cache key. All other arguments must be hashable, so use a player
+    id rather than a Player, for example.
     """
 
     def decorate(func: Callable[..., R]) -> Callable[..., R]:
@@ -76,10 +73,10 @@ def register_cache(cached: object) -> None:
 
 def clear_query_caches() -> None:
     """
-    Drop every cached query answer.
+    Clear all cached query results.
 
-    Call this after writing anything the cached queries read - filling the
-    fixture table, or pointing the package at a different database.
+    Call this after changing anything the cached queries read, such as filling the
+    fixture table or switching to a different database.
     """
     for clear in _caches:
         clear()

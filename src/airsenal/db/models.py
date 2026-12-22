@@ -143,10 +143,10 @@ class Player(Base):
         gameweek: int,
     ) -> int:
         """
-        The price for one gameweek, straight from `attr` or interpolated.
+        The price for one gameweek, directly from `attr` or interpolated.
 
-        A pair of attributes means no exact match: the price is interpolated
-        linearly between the gameweek before and the gameweek after.
+        If `attr` is a pair there was no exact match, so the price is linearly
+        interpolated between the gameweeks before and after.
         """
         if not isinstance(attr, tuple):
             return attr.price
@@ -175,10 +175,8 @@ class Player(Base):
         """
         Whether a player is injured or suspended (<=50% chance of playing).
 
-        The two gameweeks are different points in time: `current_gameweek` is when we
-        are asking, and `fixture_gameweek` is the future fixture we are asking about.
-        So this answers "as of `current_gameweek`, did we expect this player to still
-        be out by `fixture_gameweek`?".
+        This uses what was known in `current_gameweek` to say whether the player is
+        expected to still be out for a later fixture, in `fixture_gameweek`.
         """
         attr = self._nearest_attributes(current_gameweek, season)
         if attr is not None:
@@ -195,16 +193,16 @@ class Player(Base):
     ) -> "PlayerAttributes | None":
         """As `get_gameweek_attributes`, for the one gameweek nearest `gameweek`."""
         attr = self.get_gameweek_attributes(gameweek, season)
-        # a pair only comes back with before_and_after, so this never sees one
+        # only returns a tuple with before_and_after=True, so this is for type checking
         return None if isinstance(attr, tuple) else attr
 
     def _season_attributes(self, season: str) -> "_SeasonAttributes | None":
         """
         This player's attributes for `season`, indexed by gameweek.
 
-        Built from `attributes` on first use and kept on the instance, and built
-        again if a row has been added or removed since. A row changed in place
-        needs nothing: the index holds the rows themselves.
+        Created from `attributes` on first use, and again if any rows have been added or
+        removed since. Changes to existing rows don't need this, as the index holds the
+        rows themselves.
         """
         attributes = self.attributes
         cached = self.__dict__.get("_attributes_by_season")
@@ -213,7 +211,7 @@ class Player(Base):
             for attr in attributes:
                 if attr.season not in by_season:
                     by_season[attr.season] = _SeasonAttributes(first=attr)
-                # the first row for a gameweek wins, as the scan it replaced did
+                # if there are duplicate rows for a gameweek use the first one
                 by_season[attr.season].by_gameweek.setdefault(attr.gameweek, attr)
             for season_attributes in by_season.values():
                 season_attributes.gameweeks = sorted(season_attributes.by_gameweek)
@@ -260,11 +258,11 @@ class _SeasonAttributes:
         self, gameweek: int, before_and_after: bool
     ) -> "PlayerAttributes | tuple[PlayerAttributes, PlayerAttributes] | None":
         """
-        The row nearest a gameweek with no row of its own.
+        The nearest row to a gameweek that doesn't have one.
 
-        Only gameweeks from 1 to 99 count: one at 0 or from 100 on is found by an
-        exact match alone. A tie goes to the gameweek before, and with
-        `before_and_after` both neighbours come back when there are two.
+        This only considers rows for gameweeks 1 to 99. If there is a tie it returns the
+        earlier gameweek, or if `before_and_after` is True it returns the nearest row on
+        each side, if there is one.
         """
         i = bisect_left(self.gameweeks, gameweek)
         gameweek_before, attr_before = 0, None
@@ -328,8 +326,8 @@ class PlayerAttributes(Base):
     transfers_in: Mapped[int | None]
     transfers_out: Mapped[int | None]
 
-    # Only the live API gives these, so only rows it filled have them: the next
-    # gameweek's, as of the last update before its deadline.
+    # These are only available from the live API for the next gameweek, so are only set
+    # for gameweeks where the database was updated before the deadline.
     # a, d, i, s or u: available, doubtful, injured, suspended, unavailable
     status: Mapped[str | None]
     penalties_order: Mapped[int | None]
@@ -467,10 +465,9 @@ class Transaction(Base):
     tag: Mapped[str100]
     price: Mapped[int]
     free_hit: Mapped[int]  # 1 if transfer on Free Hit, 0 otherwise
-    # 1 if this came out of the entry's free-transfer quota, 0 otherwise. A
-    # wildcard or free hit makes transfers unlimited, and the fifteen players an
-    # entry starts with were never transfers at all, so neither is charged for.
-    # Separate from free_hit, which says the change lasts a single gameweek.
+    # 1 if this used up a free transfer (or cost a hit), 0 otherwise, i.e. for a
+    # wildcard, a free hit or the initial squad. This is separate to free_hit, which
+    # is needed to know that the transfer only lasts for one gameweek.
     counts_as_transfer: Mapped[int] = mapped_column(default=1, server_default=text("1"))
     fpl_team_id: Mapped[int]
 

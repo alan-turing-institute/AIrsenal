@@ -25,11 +25,10 @@ def get_last_complete_gameweek_of_player_scores_in_db(
     season: str = CURRENT_SEASON, dbsession: Session | None = None
 ) -> int | None:
     """
-    The last gameweek every finished fixture has player scores for.
+    The last gameweek where every finished fixture has player scores.
 
-    The counterpart to `get_last_complete_gameweek_in_db` for the result table. The
-    two tables are filled by separate calls that commit separately, so a failure
-    between them leaves the player scores behind the results.
+    `get_last_complete_gameweek_in_db` does the same for results. These can differ as
+    the two tables are filled separately, so one could succeed and the other fail.
     """
     dbsession = get_session(dbsession)
     scored = (
@@ -50,7 +49,7 @@ def get_last_complete_gameweek_of_player_scores_in_db(
     ).first()
     if first_missing is not None and first_missing.gameweek is not None:
         return first_missing.gameweek - 1
-    # Nothing is missing, so the scores are as far along as the results are.
+    # No scores are missing, so they are as up to date as the results.
     return get_last_complete_gameweek_in_db(season=season, dbsession=dbsession)
 
 
@@ -80,10 +79,9 @@ def get_player_scores(
     """
     Player scores for a fixture, for a player, or for one player in one fixture.
 
-    At least one of `fixture` and `player` is required. The return shape follows
-    from which: both given returns a single `PlayerScore` (and raises if the
-    database holds more than one), either alone returns a list, and no matching
-    rows returns None rather than an empty list.
+    At least one of `fixture` and `player` is required. If both are given this returns a
+    single `PlayerScore` (with an error if there is more than one), otherwise it returns
+    a list. If there are no matching rows it returns None, not an empty list.
     """
     dbsession = get_session(dbsession)
     if fixture is None and player is None:
@@ -128,9 +126,8 @@ def get_expected_goals_by_fixture(
     """
     Each team's expected goals in each fixture, keyed by (fixture id, team).
 
-    Summed over the team's players, because FPL records expected goals per
-    player and a team model wants them per side. A fixture with no recorded
-    expected goals is absent rather than zero.
+    This is the sum of the expected goals of the team's players, as FPL doesn't give a
+    value for the team. Fixtures without any expected goals data are not included.
     """
     dbsession = get_session(dbsession)
     rows = dbsession.execute(
@@ -153,8 +150,8 @@ def was_available() -> ColumnElement[bool]:
     """
     Whether a score is from a match the player was available for.
 
-    Played at least 60 minutes, or was not flagged: a 100% chance of playing, or
-    no availability recorded for the match.
+    This means they played at least 60 minutes or were not flagged, i.e. had a 100%
+    chance of playing or no recorded availability.
     """
     return or_(
         PlayerScore.minutes >= 60,
@@ -213,7 +210,7 @@ def get_playerscores_for_player_gameweek(
     season: str = CURRENT_SEASON,
     dbsession: Session | None = None,
 ) -> list[PlayerScore]:
-    """This player's scores in a gameweek - more than one if it is a double."""
+    """This player's scores in a gameweek (more than one for a double gameweek)."""
     dbsession = get_session(dbsession)
     return list(
         dbsession.scalars(

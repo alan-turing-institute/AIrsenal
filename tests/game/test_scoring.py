@@ -1,4 +1,4 @@
-"""What FPL awards, for the events that do not need a model to predict."""
+"""Tests for the FPL scoring rules."""
 
 from airsenal.game.scoring import get_appearance_points
 

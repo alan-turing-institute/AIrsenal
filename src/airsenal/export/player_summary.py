@@ -32,11 +32,11 @@ keys_to_extract = {
 
 def opta_code(player: dict[str, Any]) -> str:
     """
-    The player's opta code, the key that identifies them across seasons.
+    The player's opta code, which identifies them across seasons.
 
-    The FPL API has sent `opta_code` only since 24/25. For a player it is always
-    "p" followed by their `code`, which every season has, so an older season's
-    code is built from that.
+    The FPL API has only included `opta_code` since 24/25. It is always "p" followed by
+    the player's `code`, which is available in all seasons, so that is used to create it
+    for older seasons.
     """
     return player.get("opta_code") or f"p{player['code']}"
 

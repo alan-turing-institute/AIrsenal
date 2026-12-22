@@ -59,10 +59,10 @@ def fit_def_con(
 
 class DefConComponent:
     """
-    How often this player clears the defensive-contribution threshold.
+    A player's average points for reaching the defensive contribution threshold.
 
-    Goalkeepers cannot: `def_cons_required` puts their threshold out of reach,
-    because FPL does not award them these points.
+    Goalkeepers always get zero, as FPL does not award them these points:
+    `def_cons_required` sets their threshold out of reach.
     """
 
     name = "def_con"

@@ -1,8 +1,8 @@
 """
-The typed involvement a player model returns, and the error form of scoring it.
+Tests for the goal involvements predicted by player models, and scoring their error.
 
-The type enforces its own invariants, and the shares can be scored by error as
-well as by log probability, which is what a model that is not probabilistic needs.
+The error can be used to score models that don't predict probabilities, which can't be
+scored by log probability.
 """
 
 import numpy as np
@@ -28,7 +28,7 @@ def involvement(prob_score=0.2, prob_assist=0.3, player_ids=(1,)):
 
 
 def test_the_shares_have_to_sum_to_one():
-    """Score, assist and neither are the whole of a player's involvement."""
+    """For each goal a player either scores, assists or does neither."""
     with pytest.raises(ValueError, match="sum to"):
         PlayerInvolvement(
             player_ids=np.array([7]),
@@ -49,7 +49,7 @@ def test_mismatched_lengths_are_refused():
 
 
 def test_an_empty_involvement_is_allowed():
-    """A position with no players is not an error, just nothing to say."""
+    """A position with no players is not an error."""
     empty = PlayerInvolvement(
         player_ids=np.array([]),
         prob_score=np.array([]),
@@ -89,7 +89,7 @@ def frame(prob_score, prob_assist, player_id=1):
 
 
 class Performance:
-    """The parts of a PlayerScore the involvement scorers read."""
+    """The parts of a PlayerScore used to score involvements."""
 
     def __init__(self, goals, assists, minutes, team_goals, player_id=1):
         self.player_id = player_id
@@ -102,7 +102,7 @@ class Performance:
 
 
 def test_a_perfect_share_has_no_error():
-    """A player who took a third of a hat-trick, predicted as a third."""
+    """A player predicted to score a third of the goals scores one out of three."""
     score = score_involvement_error(
         frame(prob_score=1 / 3, prob_assist=0.0),
         [Performance(goals=1, assists=0, minutes=90, team_goals=3)],
@@ -113,10 +113,10 @@ def test_a_perfect_share_has_no_error():
 
 def test_the_error_is_conditioned_on_the_minutes_actually_played():
     """
-    Half a match means half the share, so the minutes model is not on trial.
+    The error doesn't depend on the predicted minutes.
 
-    A player predicted to take every goal who played 45 minutes of a two-goal
-    win is expected to have scored one, not two.
+    If a player is predicted to score all their team's goals, but plays 45 minutes of a
+    match where they score two, the player is expected to score one.
     """
     score = score_involvement_error(
         frame(prob_score=1.0, prob_assist=0.0),
@@ -141,7 +141,7 @@ def test_assists_are_scored_separately_from_goals():
 def test_a_performance_the_model_says_nothing_about_is_skipped(
     goals, assists, minutes, team_goals
 ):
-    """No goals to share out, or no minutes to share them over."""
+    """Either the team didn't score, or the player didn't play."""
     score = score_involvement_error(
         frame(prob_score=0.5, prob_assist=0.0),
         [Performance(goals, assists, minutes, team_goals)],

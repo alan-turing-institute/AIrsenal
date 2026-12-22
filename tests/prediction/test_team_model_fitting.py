@@ -1,8 +1,7 @@
 """
-Fitting a team model, and the frames it is fitted from.
+Tests for fitting team models, and creating the data to fit them.
 
-As test_player_model_fitting.py: the table is in test_models.py and every entry
-is fitted against the small seeded database in tests/e2e/test_team_models.py.
+tests/e2e/test_team_models.py fits every model using a small database.
 """
 
 import pytest
@@ -41,16 +40,13 @@ def test_get_fitted_team_model():
     """
     Fit the goals-based team models against two full seasons.
 
-    The "does it still work on real data" check, marked `slow` so it runs in its
-    own CI step. tests/e2e/test_team_models.py asserts the shape and coverage
-    against the small e2e database on every run.
+    This checks that they work with real data, and is `slow` so has its own CI step.
+    tests/e2e/test_team_models.py has more checks, with a small database.
 
-    Every model is named, the default one included: this database is 1718 and
-    1819, and the default model is fitted to expected goals, which the FPL API
-    has only recorded since 2223. That is
-    `test_the_default_model_needs_a_season_with_expected_goals` below.
+    The default model can't be used here, as the database has seasons 1718 and 1819 and
+    the FPL API has only had expected goals since 2223.
     """
-    # extended model, with the epsilon it defaults to
+    # extended model with the default epsilon
     with past_data_session_scope() as ts:
         model_team = get_fitted_team_model(10, "1819", ts, model=DixonColesTeamModel())
         assert isinstance(model_team.model, ExtendedDixonColesMatchPredictor)
@@ -80,11 +76,10 @@ def test_get_fitted_team_model():
 
 def test_the_default_model_needs_a_season_with_expected_goals():
     """
-    The default model refuses a season with no expected goals.
+    The default model can't be fitted to seasons without expected goals.
 
-    `XGTeamModel` refuses training data with no expected goals in it, which is
-    every season before 2223, so a backtest or a replay of one has to name a
-    model fitted to goals. Cheap because the refusal comes before any fitting.
+    There are none before 2223, so backtests and replays of earlier seasons need to use
+    a model fitted to goals. This is fast as the error is before any fitting.
     """
     with past_data_session_scope() as ts, pytest.raises(ValueError, match="No match"):
         get_fitted_team_model(10, "1819", ts)

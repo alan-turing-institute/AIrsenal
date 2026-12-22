@@ -1,12 +1,12 @@
 """
-Command-line options that mean the same thing wherever they appear.
+Command-line options that are used by more than one command.
 
-A command signature should reach for a name from this module before writing a
-fresh `typer.Option`. An option only one command could take stays in that
+Use an option from this module, if there is one, rather than defining a new
+`typer.Option`. Options that only apply to one command should be defined with that
 command.
 
-Types only: an option's default belongs to whatever the option configures, so a
-command imports it from there rather than from here.
+This only defines types. Commands should import an option's default value from the
+module it configures.
 """
 
 from typing import Annotated, Any

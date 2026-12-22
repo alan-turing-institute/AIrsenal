@@ -1,7 +1,6 @@
 """Logging setup.
 
-Kept apart from console.py so that code which only needs a logger does not pull
-in Rich.
+Separate from console.py so that code that only needs a logger does not import Rich.
 """
 
 import logging
@@ -25,7 +24,7 @@ _LOGGER_NAME = "airsenal"
 
 
 class _RelayHandler(logging.handlers.QueueHandler):
-    """Send records to the parent, dropping and counting them when it falls behind."""
+    """Send records to the parent process, dropping them if the queue is full."""
 
     def __init__(
         self, queue: "Queue[logging.LogRecord | None]", dropped: "Synchronized[int]"
@@ -41,9 +40,9 @@ class _RelayHandler(logging.handlers.QueueHandler):
                 self.dropped.value += 1
 
 
-# Where a forked child should send its log records, and the count of those it
-# had to drop, while this process owns a live display. Empty means "write them
-# yourself", which is the normal case.
+# Where forked child processes should send their log records while this process has a
+# live display, and the number of records dropped. Normally empty, in which case child
+# processes write their own logs.
 _relays: "list[tuple[Queue[logging.LogRecord | None], Synchronized[int]]]" = []
 
 
@@ -92,16 +91,15 @@ if hasattr(os, "register_at_fork"):  # pragma: no branch - posix only
 
 @contextmanager
 def relay_child_logs() -> Generator[None]:
-    """Have children forked in this block log through the parent, not directly.
+    """Make child processes forked in this block log through the parent process.
 
-    A child writing to the terminal itself leaves frozen copies of the parent's
-    live display (the transfer search's progress bars) on screen. Relayed
-    records are emitted by the parent above the display instead, and identical
-    messages only once.
+    If a child writes to the terminal directly, it leaves frozen copies of the parent's
+    live display (e.g. the transfer search's progress bars) on screen. Instead, the
+    parent writes the child's logs above the display, showing repeated messages once.
 
-    Only children forked inside the block are redirected. The queue is bounded
-    (32767 records on macOS), so a child logging faster than the terminal can
-    show drops records rather than blocking, and the parent says how many.
+    This only affects children forked inside the block. The queue has a maximum size
+    (32767 records on macOS). If it is full records are dropped, rather than blocking
+    the child, and the parent logs how many were lost.
     """
     queue: Queue[logging.LogRecord | None] = Queue()
     dropped: Synchronized[int] = Value("i", 0)

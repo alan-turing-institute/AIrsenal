@@ -30,11 +30,11 @@ def _return_gameweek_from_deadlines(
     fixtures: dict[int, list[tuple[date, tuple[str, str]]]],
 ) -> int | None:
     """
-    Which gameweek a date falls in, from deadlines already loaded.
+    The gameweek of a team's next match on or after a date, from loaded deadlines.
 
-    The database-backed answer is `db.queries.gameweeks.get_return_gameweek_by_date`.
-    This one is for the export loop, which walks every player and cannot afford a
-    query each time; None when the date is past the last deadline this run knows about.
+    `db.queries.gameweeks.get_return_gameweek_by_date` does the same with the database,
+    but a query for every player would be slow here. Returns None if the date is after
+    the last deadline.
     """
     if return_date is None:
         return None
@@ -62,7 +62,7 @@ def season_is_active(
     now: datetime, fetcher: FPLDataFetcher, max_days_until_deadline: int = 14
 ) -> bool:
     """
-    Whether it is worth recording today's attributes.
+    Whether today's attributes should be saved.
 
     True while a gameweek is in progress, or while the next deadline is within
     `max_days_until_deadline`. False in June and July, once there are no future

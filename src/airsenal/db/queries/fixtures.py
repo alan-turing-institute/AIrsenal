@@ -24,7 +24,7 @@ def get_fixtures_for_player(
     season: str = CURRENT_SEASON,
     dbsession: Session | None = None,
 ) -> list[Fixture]:
-    """A player's fixtures in these gameweeks, for their team in the first of them."""
+    """A player's fixtures in these gameweeks, using their team in the first one."""
     dbsession = get_session(dbsession)
     team = player.team(gameweeks[0], season)  # same team for whole gameweeks
     tag = get_latest_fixture_tag(season, dbsession)
@@ -91,7 +91,7 @@ def get_gameweek_start_dates(
     start_dates: dict[int, date] = {}
     for gameweek, fixture_date in rows:
         if gameweek is None or fixture_date is None:
-            # filtered out by the query above, but invisible to the type checker
+            # already filtered out by the query, but needed for the type checker
             continue
         parsed = parse_date(fixture_date)
         if gameweek not in start_dates or parsed < start_dates[gameweek]:
@@ -122,7 +122,7 @@ def _filter_teams[SelectT: Select[Any]](
     was_home: bool | None,
     other_team_name: str | None,
 ) -> SelectT:
-    """Narrow `query` to fixtures with these teams, on either side unless `was_home`."""
+    """Filter `query` to fixtures with these teams, home or away unless `was_home`."""
     if was_home is True:
         query = query.where(Fixture.home_team == team_name)
     elif was_home is False:
@@ -177,13 +177,12 @@ def find_fixture(
     The one fixture matching a team and any of the other filters given.
 
     Returns:
-        None if the filters match no fixture, or match several and `kickoff_time`
-        does not pick one of them out. Both are warned about rather than raised:
-        every caller is filling a table from data the FPL API gave it and carries
-        on to the next row.
+        None if no fixtures match, or if several match and `kickoff_time` does not
+        identify one of them. These log a warning rather than raising an error, so that
+        a function filling a table can continue to the next row.
 
     Raises:
-        ValueError: `team` or `other_team` is an id no team in the season has.
+        ValueError: `team` or `other_team` is not a valid team id for the season.
     """
     dbsession = get_session(dbsession)
     if not isinstance(team, str):
@@ -242,9 +241,9 @@ def get_player_team_from_fixture(
     dbsession: Session | None = None,
 ) -> str:
     """
-    The team a player turned out for, identified by opponent or by venue.
+    The team a player played for, from their opponent or whether they were at home.
 
-    One of `opponent` or `player_at_home` must be specified. If both are given, they
+    At least one of `opponent` and `player_at_home` is needed. If both are given, they
     must be consistent with the fixture.
     """
     dbsession = get_session(dbsession)

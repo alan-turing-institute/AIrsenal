@@ -1,8 +1,7 @@
 """
-Tests for the transfer strategy table and the move-to-strategy mapping.
+Tests for the transfer strategy table, and which strategy is used for each move.
 
-These check the wiring, not the searches themselves - the searches are covered
-by tests/optimization/test_strategy_searches.py.
+The searches themselves are tested in tests/optimization/test_strategy_searches.py.
 """
 
 import pytest
@@ -36,10 +35,9 @@ def test_all_six_strategies_are_registered():
 @pytest.mark.parametrize("name", sorted(TRANSFER_STRATEGIES))
 def test_every_strategy_can_size_its_own_progress_bar(name):
     """
-    `num_increments` is beyond what the protocol requires, so it is checked here.
+    Every strategy must have `num_increments`, although it isn't in the protocol.
 
-    `propose` is not: tests/test_component_tables.py asserts the protocol methods
-    of every entry of every table, this one included.
+    tests/test_component_tables.py checks for the methods in the protocol.
     """
     assert callable(TRANSFER_STRATEGIES[name]().num_increments)
 
@@ -101,7 +99,7 @@ def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
     )
     plan = DEFAULT_STRATEGIES.create(request.move).propose(request)
     assert plan == Proposal(squad, [], [])
-    # one step per candidate squad considered, and this strategy considers one
+    # there is one step per squad considered, and this strategy only considers one
     assert steps == DEFAULT_STRATEGIES.create(request.move).num_increments(request)
 
 
@@ -122,7 +120,7 @@ def test_request_resolves_the_chip_gameweeks(chip, bench_boost, triple_captain):
         root_gameweek=3,
         season="2526",
     )
-    # chips apply to the gameweek being transferred for, not the whole window
+    # the chip is only for the gameweek of the transfers, not the later ones
     assert request.transfer_gameweek == 3
     assert request.bench_boost_gameweek == bench_boost
     assert request.triple_captain_gameweek == triple_captain
@@ -143,10 +141,9 @@ def test_request_resolves_the_chip_gameweeks(chip, bench_boost, triple_captain):
 )
 def test_a_strategy_sizes_its_own_progress_bar(move, expected):
     """
-    Every shipped strategy can say how many candidate squads it will consider.
+    Strategies can calculate how many squads they will consider for a request.
 
-    The number comes from the request, so it cannot drift away from what
-    `propose` given the same request actually does.
+    This should match what `propose` does with the same request.
     """
     request = TransferRequest(
         move=move,

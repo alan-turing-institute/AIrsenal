@@ -1,9 +1,7 @@
 """
-Nothing reaches the FPL API without an explicit yes, or a flag saying so.
+Changes are only sent to the FPL API if the user confirms them, or uses a flag.
 
-`apply/` is irreversible, so the confirmation is a safety feature and is tested
-like one. It goes through `core.console.confirm` rather than a bare `input()` so
-that it can be tested.
+Changes made by `apply/` can't be undone, so it's important that this works.
 """
 
 import pytest
@@ -21,13 +19,13 @@ def test_an_explicit_yes_proceeds(monkeypatch, answer):
 
 @pytest.mark.parametrize("answer", ["", "n", "no", "maybe", "Ye", "1"])
 def test_anything_else_does_not(monkeypatch, answer):
-    """Irreversible means an unrecognised answer is a no, not a yes."""
+    """Any answer that isn't recognised is treated as a no."""
     monkeypatch.setattr("builtins.input", lambda _: answer)
     assert confirm("go?", default=False) is False
 
 
 def test_the_yes_biased_default_is_still_available(monkeypatch):
-    """`airsenal run` asks whether to continue with a stale database; empty is yes."""
+    """An empty answer is a yes if set as the default, as in `airsenal run`."""
     monkeypatch.setattr("builtins.input", lambda _: "")
     assert confirm("continue?") is True
     assert confirm("continue?", default=True) is True
@@ -68,7 +66,7 @@ def test_the_lineup_is_not_applied_without_a_yes(monkeypatch):
 
 
 def test_a_library_function_does_not_read_stdin_for_a_team_id():
-    """Without a team ID it raises, rather than prompting for one on stdin."""
+    """A missing team ID raises an error, rather than asking the user for one."""
 
     class NoTeamId:
         FPL_TEAM_ID = None

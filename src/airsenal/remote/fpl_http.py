@@ -1,4 +1,4 @@
-"""Talking to the FPL API: where it lives, and how a request to it is made."""
+"""The FPL API's URL, and functions for making requests to it."""
 
 import json
 import time
@@ -14,8 +14,8 @@ from airsenal.remote.errors import (
 
 API_HOME = "https://fantasy.premierleague.com/api"
 
-# The type of a curl_cffi Session. Any, because curl_cffi ships py.typed but
-# leaves the methods this module calls unannotated.
+# The type of a curl_cffi Session. This is Any because curl_cffi has no type annotations
+# for the methods used here, despite including py.typed.
 type Session = Any
 
 
@@ -30,10 +30,9 @@ def get_json(
     """
     GET a URL and return the decoded JSON body.
 
-    Retries a failed connection `attempts` times, a second apart. Everything
-    that can go wrong arrives as a `RemoteError`: `RemoteConnectionError` if the
-    API could not be reached, `RemoteHTTPError` (carrying the status code) for a
-    non-200 response.
+    Tries to connect up to `attempts` times, a second apart. All errors are types of
+    `RemoteError`: `RemoteConnectionError` if the API could not be reached, or
+    `RemoteHTTPError` (which has the status code) for a non-200 response.
     """
     msg = f"{err_msg}: Failed to connect to FPL API when requesting {url}"
     for attempt in range(1, attempts + 1):

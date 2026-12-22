@@ -1,12 +1,12 @@
 """
 Score every team and player model, to compare before and after a prediction change.
 
-Every team and player model in the tables is scored by held-out log probability,
-and with `--points` the whole points calculation is scored by the error in the
-points it predicts. Written as JSON so two runs can be diffed.
+Every team and player model is scored by held-out log probability. With `--points` the
+error in the predicted points is also calculated. The scores are saved as JSON, so that
+two runs can be compared.
 
-`--points` writes predictions to the database, one tag per gameweek, so point it
-at a copy rather than the database you run with.
+`--points` saves predictions to the database, with one tag per gameweek, so use a copy
+of your database.
 """
 
 import argparse
@@ -46,12 +46,11 @@ def score_models(
     gameweeks: list[int],
 ) -> dict[str, dict[str, Any]]:
     """
-    Every team and player model in the tables, by held-out log probability.
+    Score every team and player model by held-out log probability.
 
-    Player models are scored one position at a time, because not every model can
-    be fitted for every position: goalkeepers who scored no goals in the window
-    leave the Dirichlet prior improper, so `numpyro` cannot be fitted there. A
-    model that raises is recorded with its error rather than left out.
+    Player models are scored separately for each position, as some can't be fitted for
+    every position. For example, `numpyro` can't be fitted if no goalkeepers have
+    scored, as its Dirichlet prior is not valid. Any errors are included in the results.
     """
     scores: dict[str, dict[str, Any]] = {}
     for name in track(sorted(TEAM_MODELS), description="Team models:"):
@@ -96,7 +95,7 @@ def score_points(
     season: str,
     gameweeks: list[int],
 ) -> dict[str, float | int]:
-    """The whole points calculation, with the default models."""
+    """Score the predicted points from the default models."""
     with session_scope() as dbsession:
         score = backtest_points(
             season=season, dbsession=dbsession, gameweeks=gameweeks, horizon=horizon

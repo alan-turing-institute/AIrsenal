@@ -1,8 +1,8 @@
 """
-Reading the per-day attributes history back.
+Reading the daily attributes history.
 
-The file has one row per player per day; what the ingest wants is one row per
-player per gameweek, taken from the day that gameweek's first match was played.
+The file has one row per player per day. For each gameweek, we use the row from the day
+of its first match.
 """
 
 import datetime
@@ -34,7 +34,7 @@ def _player(player_id=1, name="Bob", opta_code="p1"):
 
 
 def _history(rows):
-    """A history frame in the columns the reader uses."""
+    """A history dataframe with the columns that are used."""
     frame = pd.DataFrame(
         rows,
         columns=[
@@ -46,8 +46,7 @@ def _history(rows):
             "return_gameweek",
         ],
     )
-    # pandas reads a column with any blank as float64, which is how the real file
-    # arrives and the reason the values need narrowing on the way out.
+    # pandas uses float64 for integer columns with blanks, as in the real file
     frame["chance_of_playing_next_round"] = frame[
         "chance_of_playing_next_round"
     ].astype("float64")
@@ -56,7 +55,7 @@ def _history(rows):
 
 
 def test_the_row_on_a_gameweeks_first_matchday_is_the_one_used():
-    """The snapshot is taken before that day's kickoffs, so before the deadline."""
+    """The data for each day is from before that day's matches."""
     frame = _history(
         [
             (datetime.date(2025, 9, 12), "p1", "Bob", "Knee injury", 0, 3),
@@ -73,7 +72,7 @@ def test_the_row_on_a_gameweeks_first_matchday_is_the_one_used():
 
 
 def test_a_gameweek_the_history_does_not_cover_has_no_answer():
-    """The daily dump only started partway through 25/26, and skipped a few days."""
+    """The daily data starts partway through 25/26, and has a few days missing."""
     frame = _history([(GAMEWEEK_DATES[1], "p1", "Bob", None, 0, 3)])
 
     index = get_availability_by_gameweek(frame, GAMEWEEK_DATES)
@@ -91,9 +90,9 @@ def test_a_player_the_history_does_not_cover_has_no_answer():
 
 def test_an_empty_news_and_chance_come_back_as_none():
     """
-    A blank cell is a float nan, and an integer column with any blank is float64.
+    Blanks are NaN in the dataframe, but should be None in the database.
 
-    Both are narrowed before they reach a VARCHAR and an INTEGER column.
+    Integer columns with blanks are also converted back from floats.
     """
     frame = _history([(GAMEWEEK_DATES[1], "p1", "Bob", None, None, None)])
 
@@ -114,13 +113,13 @@ def test_a_chance_of_playing_is_an_int_not_a_float():
 
 
 def test_a_player_with_no_opta_code_is_matched_by_name():
-    """The fallback `filter_attributes_for_player` uses, in the bulk lookup too."""
+    """As in `filter_attributes_for_player`."""
     frame = _history([(GAMEWEEK_DATES[1], "p9", "Bob", "Knock", 0, None)])
 
     index = get_availability_by_gameweek(frame, GAMEWEEK_DATES)
 
     assert index.get(_player(opta_code=None), 1) is not None
-    # the opta code is what wins when there is one, and this one does not match
+    # the opta code is used if there is one, and this one doesn't match
     assert index.get(_player(), 1) is None
 
 

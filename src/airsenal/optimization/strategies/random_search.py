@@ -1,8 +1,8 @@
 """
 Replace three or more players by sampling.
 
-There are too many combinations to enumerate once more than two players change,
-so this samples random swaps and keeps the best squad it finds.
+There are too many combinations to try all of them for more than two transfers, so
+this samples random transfers and keeps the best squad it finds.
 """
 
 import random
@@ -29,10 +29,10 @@ def make_random_transfers(
     """
     Sample `request.num_iterations` sets of transfers at random and keep the best.
 
-    Each iteration drops `request.move.n_transfers` players and fills their places
-    from the candidates for those positions. Both draws use a triangular
-    distribution with its mode at index 0, so the front of each list comes up most
-    often. Candidates are priced as at `request.root_gameweek`.
+    Each iteration drops `request.move.n_transfers` players and replaces them with
+    candidates in the same positions. Both are sampled from a triangular
+    distribution, so that players near the start of each list are picked most often.
+    Candidates have their prices at `request.root_gameweek`.
     """
     squad = request.squad
     tag = request.tag

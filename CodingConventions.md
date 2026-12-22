@@ -1,7 +1,7 @@
 # Code conventions for AIrsenal
 
-Guidelines, not hard-and-fast rules — but following them keeps the code consistent, and
-additions and corrections are welcome.
+These are guidelines rather than strict rules, but following them keeps the code
+consistent. Additions and corrections are welcome.
 
 ## Git branches
 
@@ -11,8 +11,8 @@ merging a new feature could break it briefly.
 
 Branch off `develop` and open pull requests against `develop`. Name branches
 `feature/<github_issue_number>-<brief-description>` or
-`bugfix/<github_issue_number>-<brief-description>` — which implies there should be a
-corresponding issue.
+`bugfix/<github_issue_number>-<brief-description>`, so there should be an issue for each
+one.
 
 ## Developer dependencies
 
@@ -28,17 +28,16 @@ We follow [PEP-8][link_pep8] for class, function and variable names, and
 [Google style][link_google_docstrings] for docstrings.
 
 Most docstrings should be one line. Add an `Args:` or `Returns:` section only for
-what a reader cannot get from the name, the type hint and the default - a unit
-(`budget` is in tenths of a million), a value the name does not imply (`None` means
-bench boost), a side effect, or which exception escapes. Leave the rest out: a
-parameter list that restates the signature is what rots first, and every entry in it
-is one more thing to keep true.
+what isn't clear from the name, type hint and default, such as units (`budget` is in
+tenths of a million), values with a special meaning (`None` means bench boost), side
+effects, or the exceptions raised. Leave out anything that only repeats the signature,
+as it is easily forgotten when the code changes.
 
 We use type hints, and [ty](https://docs.astral.sh/ty/) checks `src/airsenal` and `tools`
-(`uv run ty check`). Where an untyped third-party library (deap, bpl, numpyro) or dynamic
-code defeats it, suppress the one line with `# ty: ignore[rule-name]`, naming the rule;
-`unused-ignore-comment` is an error, so stale ignores are caught. Do not widen the
-configuration to make a new error go away.
+(`uv run ty check`). If it can't handle an untyped third-party library (deap, bpl,
+numpyro) or dynamic code, ignore the error on that line with `# ty: ignore[rule-name]`,
+rather than changing the configuration. Ignores that are no longer needed are errors
+(`unused-ignore-comment`).
 
 For formatting and linting we use [ruff](https://docs.astral.sh/ruff/), which covers
 formatting, import sorting and linting in one tool:
@@ -47,9 +46,8 @@ ruff check --fix .  # Linting with automatic fixes
 ruff format .       # Code formatting
 ```
 
-A [pre-commit](https://pre-commit.com/) config runs all of the above on every commit —
-formatting, linting, type checking, and the layering contracts — and the same hooks run
-over every file in CI:
+[pre-commit](https://pre-commit.com/) runs formatting, linting, type checking and the
+package layering checks on every commit, and on every file in CI:
 ```
 pre-commit install
 pre-commit run --all-files
@@ -57,11 +55,11 @@ pre-commit run --all-files
 
 ## Where to put the code
 
-The package lives in `src/airsenal`. Its subdirectories form a one-way dependency chain,
-most general at the bottom:
+The package is in `src/airsenal`. Its subdirectories form a one-way dependency chain,
+with the most general at the bottom:
 
 ```
-cli            command definitions and argument parsing, nothing else
+cli            command definitions and argument parsing
 pipeline       orchestration: `run` and `replay`
 apply          the only code that writes to the real FPL entry
 optimization   the transfer search and the whole-squad builder
@@ -69,59 +67,56 @@ export         writing data back out
 ingest         filling the database from packaged data and the FPL API
 reporting      rendering results: tables, plots, Discord posts
 squad          the Squad class and the state of the user's own entry
-prediction     the models, and the points they imply
+prediction     the models, and predicting points with them
 db             the tables, the queries and the session
-remote         everything that talks to the internet, and nothing else
-core           generic plumbing: logging, caching, the console, date parsing
-game           the facts about FPL - it imports nothing at all
+remote         everything that uses the internet
+core           general utilities: logging, caching, the console, date parsing
+game           the rules of FPL
 ```
 
-A module may import from the rows below it, never from the rows above. That is what the
-first import-linter contract in `pyproject.toml` enforces, and it is `exhaustive`, so a new
-package has to be given a place in the chain rather than silently escaping it. The
-pre-commit hook checks it, but run `uv run lint-imports` yourself after moving code
-between packages: a wrong-direction import does not fail at runtime, so nothing else
-catches it.
+A module can import from the packages below it, but never from those above. This is
+checked by the first import-linter contract in `pyproject.toml`, and new packages must be
+added to it. The pre-commit hook runs the check, but also run `uv run lint-imports`
+yourself after moving code between packages, as an import in the wrong direction still
+works at runtime.
 
-Three questions decide where new code goes:
+To decide where new code goes, ask:
 
-1. **Is it a fact about Fantasy Premier League?** What a goal is worth, what a position
-   is, how season strings work, what other data sources call a club — that goes in
-   `game/`, which imports nothing at all: no airsenal package, no third-party library,
-   not even a logger. Needing a logger or a dataframe is the signal that it is not a fact
-   about the game.
-2. **Is it generic Python machinery with no airsenal imports?** That goes in `core/`.
-3. **Otherwise it belongs to the stage that owns it** — the list above. If it seems to
-   belong to two stages, it goes in the lower one, or it is two functions.
+1. **Is it part of the rules of Fantasy Premier League?** For example, what a goal is
+   worth, what the positions are, how season strings work, or what other data sources
+   call a club. That goes in `game/`, which can't import other airsenal packages or
+   third-party libraries. If it needs a logger or a dataframe, it doesn't belong there.
+2. **Is it generic Python code with no airsenal imports?** That goes in `core/`.
+3. **Otherwise**, put it in the package from the list above whose job it is. If it seems
+   to belong to two packages, put it in the lower one, or split it into two functions.
 
-Prefer a module in an existing package to a new subdirectory holding one file: a
-directory tells the reader a category exists without telling them what is in it.
+Prefer adding a module to an existing package over creating a new subdirectory with one
+file in it.
 
-`src/airsenal/data` holds the packaged historical CSV and JSON that seeds the database.
-Resolve paths into it with `airsenal.core.data_files.data_file()`, never by joining onto
-`__file__` — that only works while the calling module sits at one particular depth.
+`src/airsenal/data` has the historical CSV and JSON files used to fill the database. Get
+their paths with `airsenal.core.data_files.data_file()` rather than from `__file__`, which
+breaks if the module is moved.
 
-`tests/` sits at the repository root, outside the package, and mirrors the package where
-there is enough to mirror. When adding functionality, add a test, and run the whole suite
-to check nothing else broke: `uv run pytest tests`.
+`tests/` is outside the package, and mostly has the same layout. When adding
+functionality, add a test, and run all the tests to check nothing else broke:
+`uv run pytest tests`.
 
-`notebooks/` holds Jupyter notebooks used to develop, test or demonstrate bits of
-AIrsenal, and can be a good place to start experimenting. Their imports are checked
-against the package by `tests/test_notebooks.py`, so a notebook cannot be left behind by
-a rename. `tools/` holds dev one-offs that are not packaged; install them with the
-`tools` extra. They are type-checked along with the package.
+`notebooks/` has Jupyter notebooks used to develop, test or demonstrate bits of
+AIrsenal, and can be a good place to start experimenting. `tests/test_notebooks.py`
+checks that their imports still work. `tools/` has one-off development scripts that are
+not part of the package; install their dependencies with the `tools` extra. They are
+type-checked along with the package.
 
-For the chain itself, the contracts that enforce it and a file-by-file map, see
-[docs/architecture.md](docs/architecture.md). For how the pieces fit together at runtime —
-the database schema and how points predictions are built — see
-[docs/how-it-works.md](docs/how-it-works.md). For plugging in your own model or
-algorithm, see [docs/adding-a-model.md](docs/adding-a-model.md).
+For more on the dependency chain and what each file is for, see
+[docs/architecture.md](docs/architecture.md). For the database schema and how points
+predictions are calculated, see [docs/how-it-works.md](docs/how-it-works.md). For adding
+your own model or algorithm, see [docs/adding-a-model.md](docs/adding-a-model.md).
 
 ## Order of function arguments
 
 Many AIrsenal functions take a lot of arguments. Order them in these four groups:
-what the argument is about, which run of the model it refers to, when, and what it
-talks to. Anything not listed goes first.
+what the function is about, which run of the model it refers to, when, and what it
+connects to. Anything not listed goes first.
 
 **What it is about**
 
@@ -135,11 +130,11 @@ talks to. Anything not listed goes first.
 
 **When**
 
-* *gameweek* (int - one gameweek), or *gameweeks* (list of ints). A count is *n_gameweeks*. `tests/test_naming_conventions.py` enforces those three names, and that a parameter called `gameweek` is not secretly a list.
-* The word is always written out. Never `gw`, and never `week`: a name that needs to say *which* gameweek qualifies it - `gameweek_start`, `gameweek_end`, `root_gameweek`, `bench_boost_gameweek` - rather than shortening it. The same test enforces this over every name a module introduces, parameters included, because an abbreviated name is invisible to the checks that match `gameweek` exactly, including the argument-order check below. There are no exceptions, database columns included: the PlayerAttributes column for when a flagged player is due back is `return_gameweek`.
+* *gameweek* (int - one gameweek), or *gameweeks* (list of ints). A count is *n_gameweeks*. `tests/test_naming_conventions.py` enforces those three names, and that a parameter called `gameweek` is not a list.
+* Always write out "gameweek" in full, not `gw` or `week`, including in longer names such as `gameweek_start`, `gameweek_end`, `root_gameweek` and `bench_boost_gameweek`. The same test checks this for every name defined in the package, including database columns, as the other checks (such as the argument order below) only look for `gameweek`.
 * *season* (str, e.g. "2122" for the 2021/2022 season, often has a default value "CURRENT_SEASON")
 
-**What it talks to**
+**What it connects to**
 
 * *fpl_team_id* (str, the ID of the squad in the FPL API - can be seen on the FPL website by looking at the URL after clicking on "View gameweek history").
 * *fetcher* (instance of FPLDataFetcher - usually defaulting to None and resolved with `get_fetcher()` from `remote/fpl_api.py`)
@@ -150,16 +145,14 @@ and *verbose* (boolean, if True, print out extra information) last of all.
 `tests/test_argument_order.py` enforces this for every function in the package,
 with no exemptions.
 
-The groups are the point: keep the two time arguments together, and keep the order
-short enough to recite. `tag` sits above `gameweek` and `season` because it is
-usually required, while `season` usually defaults to `CURRENT_SEASON`, and a required
-argument cannot follow a defaulted one in a positional list.
+`tag` is before `gameweek` and `season` because it is usually required, whereas `season`
+usually defaults to `CURRENT_SEASON`, and required arguments can't come after optional
+ones.
 
-Where an optional argument (`position`, `tag`, `gameweek`) ranks above a required
-one, make the tail keyword-only from that point rather than reordering or inventing
-a default - `def get_predicted_points(gameweeks, *, position="all", team="all", tag,
-season=CURRENT_SEASON, dbsession=None)`. That bare `*` is load-bearing: removing it
-is a `SyntaxError`.
+If this order puts an optional argument (`position`, `tag`, `gameweek`) before a
+required one, make the arguments from that point on keyword-only with `*`, rather than
+reordering them or adding a default. For example, `def get_predicted_points(gameweeks,
+*, position="all", team="all", tag, season=CURRENT_SEASON, dbsession=None)`.
 
 [link_google_docstrings]: https://google.github.io/styleguide/pyguide.html#38-comments-and-docstrings
 [link_pep8]: https://www.python.org/dev/peps/pep-0008/

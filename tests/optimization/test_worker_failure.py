@@ -1,10 +1,9 @@
 """
-A worker that dies must not leave the parent waiting forever.
+The parent must not wait forever if a worker crashes.
 
-JoinableQueue.join() only watches its unfinished-task counter, so a worker that
-raises before calling task_done() blocks the parent indefinitely. That is what turns
-any crash in the strategy search into a silent hang, with the progress bar stopped
-part-way and nothing to say why.
+JoinableQueue.join() waits for every task to be marked as done, so never returns if a
+worker crashes before calling task_done(). The progress bar would just stop, without any
+error.
 """
 
 import multiprocessing
@@ -71,7 +70,7 @@ def test_a_bare_join_would_hang(mp_context):
     """
     A bare `queue.join()` never returns when a worker dies.
 
-    Which is why the helper watches the workers as well as the queue.
+    So we need to check the workers as well as the queue.
     """
     queue = CustomQueue()
     proc = mp_context.Process(target=_die_without_finishing, args=(queue,), daemon=True)

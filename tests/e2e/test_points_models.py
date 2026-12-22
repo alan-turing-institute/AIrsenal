@@ -1,10 +1,8 @@
 """
-Every points model, against a real database.
+Tests for every points model, using the small test database.
 
-Parametrized over `POINTS_MODELS`, so a new entry gets a real fit, a real
-prediction and a real score without a test being written for it. Whatever a
-model reports about how it got to its number is scored, and whatever it does not
-report is not held against it.
+These run for every model in `POINTS_MODELS`, so new models are tested automatically.
+Models can also predict goals, minutes and so on, which are scored if they do.
 """
 
 import math
@@ -66,11 +64,10 @@ def test_every_points_model_predicts_a_finite_number(fitted, pipeline_db):
 
 def test_a_breakdown_adds_up_to_the_number_it_came_from(fitted, pipeline_db):
     """
-    Whatever a model reports has to be consistent with what it predicted.
+    A model's points breakdown must add up to its predicted points.
 
-    Each component is its own expectation over the possible minutes, and an
-    expectation of a sum is a sum of expectations, so this holds exactly rather
-    than approximately.
+    Each component is averaged over the possible minutes separately, which gives the
+    same total as averaging their sum.
     """
     prediction = fitted.predict(a_request(pipeline_db))
     if prediction.components is None:
@@ -87,7 +84,7 @@ def test_an_unfitted_model_says_so(pipeline_db):
 
 
 def test_the_breakdown_is_scored_part_by_part(fitted, pipeline_db):
-    """The four evaluations in one call, for a model that reports all of them."""
+    """All four evaluations are done for a model that has predictions for them."""
     score = score_prediction_breakdown(
         fitted,
         get_player_scores_for_gameweeks(GAMEWEEKS, SEASON, dbsession=pipeline_db),
@@ -106,8 +103,7 @@ def test_the_breakdown_is_scored_part_by_part(fitted, pipeline_db):
     assert math.isfinite(score.involvement.mean_absolute_error_goals)
 
     assert score.components
-    # the components a run predicts, minus the one this database has no
-    # defensive contributions for
+    # there are no defensive contributions in the test database
     assert set(score.components) >= {"appearance", "attacking", "defending"}
     for name, component in score.components.items():
         assert math.isfinite(component.mean_absolute_error), name
@@ -115,13 +111,13 @@ def test_the_breakdown_is_scored_part_by_part(fitted, pipeline_db):
 
 def test_a_model_that_reports_nothing_is_still_scored_on_its_total(pipeline_db):
     """
-    The seam's promise, end to end against a real database.
+    A model that only predicts total points can still be scored.
 
-    Nothing about this model decomposes, and it is scored all the same.
+    It doesn't need to have a breakdown of the points.
     """
 
     class FlatPointsModel:
-        """Everyone scores two points, always."""
+        """Everyone always scores two points."""
 
         def fit(self, request):  # noqa: ARG002
             return self
@@ -143,7 +139,7 @@ def test_a_model_that_reports_nothing_is_still_scored_on_its_total(pipeline_db):
 
 
 def test_the_backtest_walks_the_season_forward(pipeline_db):
-    """And writes nothing, unlike `backtest_points`: it scores as it predicts."""
+    """Unlike `backtest_points`, this doesn't save anything to the database."""
     score = backtest_breakdown(
         season=SEASON, dbsession=pipeline_db, gameweeks=GAMEWEEKS
     )

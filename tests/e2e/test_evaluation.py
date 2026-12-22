@@ -1,10 +1,9 @@
 """
-Scoring a model against what actually happened.
+Scoring models against actual results.
 
-The check that "is my new model better?" is answerable at all: every model in
-the tables is scored the same way, on the same observations, and the scores
-order the way the models do. The constant models are the floor - they know
-nothing about who is playing - so a real model has to beat them.
+All the models should be scored in the same way, using the same matches, and better
+models should get better scores. The constant models predict the same for every team or
+player, so a real model should beat them.
 """
 
 import math
@@ -55,7 +54,7 @@ def test_scores_add():
 
 @pytest.mark.parametrize("name", sorted(TEAM_MODELS))
 def test_every_team_model_can_be_scored(pipeline_db, name):
-    """The point of the module: one call per model, whatever the model is."""
+    """Every team model is scored with the same function."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, SEASON, pipeline_db, model=build_team_model(name)
     )
@@ -71,9 +70,9 @@ def test_every_team_model_can_be_scored(pipeline_db, name):
 
 def test_a_fitted_model_beats_the_constant_one(pipeline_db):
     """
-    A fitted model should beat one that knows nothing about who is playing.
+    A fitted model should beat one that predicts the same for every team.
 
-    If this stops holding, the score is not measuring anything.
+    If it doesn't, there is something wrong with the score.
     """
     fixtures = get_fixtures_for_gameweeks(
         SCORE_GAMEWEEKS, season=SEASON, dbsession=pipeline_db
@@ -88,7 +87,7 @@ def test_a_fitted_model_beats_the_constant_one(pipeline_db):
 
 
 def test_fixtures_without_a_result_are_skipped_not_scored(pipeline_db):
-    """A future gameweek has no result, so there is nothing to score against."""
+    """Future gameweeks have no results to compare with."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, SEASON, pipeline_db, model=build_team_model("constant")
     )
@@ -101,7 +100,7 @@ def test_fixtures_without_a_result_are_skipped_not_scored(pipeline_db):
 
 
 def test_backtest_walks_the_season_forward(pipeline_db):
-    """`TEAM_MODELS` entries are factories, so a table entry can be backtested."""
+    """A `TEAM_MODELS` entry can be used to create a new model for each gameweek."""
     score = backtest_team_model(
         TEAM_MODELS["constant"],
         season=SEASON,
@@ -147,7 +146,7 @@ def test_a_goalless_match_says_nothing_about_the_model():
 
 
 def test_scoring_a_goal_is_likelier_for_a_better_scorer():
-    """The whole point of a player model, so the scorer has to reflect it."""
+    """The score is better if the player more likely to score is the one who did."""
     likely = player_outcome_probability(
         goals=1, assists=0, team_goals=1, minutes=90, probabilities=[0.5, 0.1, 0.4]
     )
@@ -158,7 +157,7 @@ def test_scoring_a_goal_is_likelier_for_a_better_scorer():
 
 
 def test_more_goals_than_the_team_scored_is_not_scored():
-    """An own goal makes 'neither' negative; it is not an outcome the model claims."""
+    """'neither' would be negative, which the model can't predict."""
     assert (
         player_outcome_probability(
             goals=2, assists=1, team_goals=1, minutes=90, probabilities=[0.3, 0.3, 0.4]
@@ -168,7 +167,7 @@ def test_more_goals_than_the_team_scored_is_not_scored():
 
 
 def _constant_points_model():
-    """The quick stack, built fresh: `backtest_points` fits once per gameweek."""
+    """A new points model that is quick to fit, using the constant models."""
     return ComponentPointsModel(
         team_model=build_team_model("constant"),
         player_model=build_player_model("constant"),
@@ -177,11 +176,9 @@ def _constant_points_model():
 
 def test_backtest_points_scores_the_whole_calculation(pipeline_db):
     """
-    The number that judges the points calculation rather than one model.
+    `backtest_points` scores the predicted points, rather than a single model.
 
-    Fits at GW7 and scores GW7, so nothing it is scored on was fitted to. The
-    constant models keep it quick; what is under test is the measurement, not
-    the models.
+    The models are fitted to matches before gameweek 7, and scored on gameweek 7.
     """
     score = backtest_points(
         _constant_points_model,
@@ -193,15 +190,15 @@ def test_backtest_points_scores_the_whole_calculation(pipeline_db):
     assert math.isfinite(score.mean_absolute_error)
     assert math.isfinite(score.root_mean_squared_error)
     assert score.mean_absolute_error >= 0
-    # every player in the seeded database played, so a whole gameweek is ranked
-    # and the two errors are over the same observations
+    # every player in the test database played, so the whole gameweek is ranked and
+    # both errors use the same players
     assert score.n_ranked == 1
     assert score.n_played == score.n_observations
     assert score.mean_absolute_error_played == pytest.approx(score.mean_absolute_error)
 
 
 def test_a_backtest_leaves_its_predictions_behind_under_a_named_tag(pipeline_db):
-    """Unlike the other two backtests this one writes, so the rows are findable."""
+    """Unlike the other backtests, this one saves its predictions to the database."""
     backtest_points(
         _constant_points_model,
         season=SEASON,

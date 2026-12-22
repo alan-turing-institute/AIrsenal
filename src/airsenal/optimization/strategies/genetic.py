@@ -1,9 +1,9 @@
 """
 Replace three or more players with a genetic algorithm.
 
-There are too many combinations to enumerate once more than two players change.
-Rather than sampling them at random, this breeds squads within the transfer
-limit of the current one, as a wildcard breeds whole squads.
+There are too many combinations to try all of them for more than two transfers. This
+uses the same genetic algorithm as a wildcard, but only allows squads within the
+transfer limit of the current one.
 """
 
 from airsenal.game.enums import Position
@@ -21,8 +21,9 @@ class GeneticTransferStrategy:
     """
     Search for the best squad at most `move.n_transfers` changes away.
 
-    It may make fewer changes than the move allows. The hit is still charged for
-    all of them, so the smaller move, which the tree also tries, scores better.
+    It may make fewer changes than the move allows, but is still charged a hit for all
+    of them. The search also tries moves with fewer transfers, which would then score
+    better.
     """
 
     def __init__(self, config: GeneticAlgorithmConfig | None = None) -> None:

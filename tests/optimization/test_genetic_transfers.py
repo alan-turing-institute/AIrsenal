@@ -1,9 +1,8 @@
 """
-The genetic algorithm making transfers from a squad, rather than building one.
+Tests for making transfers with the genetic algorithm.
 
-Real players from the past-season test database, so prices, clubs and the squad
-rules are the real ones. The score is each squad's total price, so the search
-has something to climb that needs no predictions.
+These use real players and prices from the test database of past seasons. There are no
+predictions, so each squad's score is its total price.
 """
 
 import random
@@ -44,7 +43,7 @@ def dbsession():
 
 @pytest.fixture
 def cheap_squad(dbsession):
-    """The cheapest legal squad the season starts with, and money to spare."""
+    """The cheapest legal squad at the start of the season, with money in the bank."""
     squad = Squad(budget=1000, season=SEASON)
     for position in Position.back_to_front():
         candidates = list_players(
@@ -96,11 +95,9 @@ def test_no_transfers_allowed_keeps_the_squad(cheap_squad, dbsession):
 
 def test_a_kept_player_keeps_what_was_paid_for_them(cheap_squad, dbsession):
     """
-    Not a price of zero, which would make every later sale look like a profit.
+    Players who aren't transferred keep their purchase price.
 
-    The money for new players comes from the bank and what the sold players
-    fetch; a kept player's purchase price is what their own sale is worked out
-    from later in the plan.
+    This is needed to calculate their selling price if they are sold later in the plan.
     """
     paid = {p.player_id: p.purchase_price for p in cheap_squad.players}
     opt = _transfer_opt(cheap_squad, 3, dbsession)
@@ -139,7 +136,7 @@ def test_the_base_squad_itself_is_untouched(cheap_squad, dbsession):
 
 @pytest.fixture
 def departed(cheap_squad):
-    """A forward of the squad's who is no longer listed at the root gameweek."""
+    """A forward in the squad who has left the league by the root gameweek."""
     forward = next(p for p in cheap_squad.players if p.position == Position.FWD)
     listed = list_players
 
@@ -165,7 +162,7 @@ def test_a_player_no_longer_listed_is_replaced_in_the_same_position(
 def test_no_legal_squad_within_the_transfer_limit_is_an_error(
     cheap_squad, dbsession, departed
 ):
-    """Keeping the squad is not possible when one of its players has gone."""
+    """The squad can't be kept if one of its players has left the league."""
     opt = _transfer_opt(cheap_squad, 0, dbsession)
 
     with pytest.raises(RuntimeError, match="no legal squad within 0 transfers"):
@@ -185,7 +182,7 @@ def test_a_transfer_limit_needs_a_squad_to_make_transfers_from():
 def test_the_strategy_pairs_each_sale_with_a_replacement_in_its_position(
     cheap_squad, dbsession
 ):
-    """`transfer_rows` reads players_out and players_in as pairs, in order."""
+    """`transfer_rows` needs players_out and players_in to be in the same order."""
     request = TransferRequest(
         move=GameweekMove(4),
         squad=cheap_squad,
@@ -206,18 +203,18 @@ def test_the_strategy_pairs_each_sale_with_a_replacement_in_its_position(
 
 
 def _with_dbsession(dbsession):
-    """SquadOpt's constructor, pointed at the test database."""
+    """SquadOpt's constructor, but using the test database."""
     original = SquadOpt.__init__
 
     def init(self, *args, **kwargs):
-        # the test database has no predictions for the zero-point filter to use
+        # the test database has no predictions, so don't remove players with no points
         original(self, *args, remove_zero=False, dbsession=dbsession, **kwargs)
 
     return init
 
 
 def test_the_progress_steps_counted_match_the_number_promised(cheap_squad, dbsession):
-    """One step per generation, which is what `num_increments` sizes the bar to."""
+    """There is one step per generation, matching `num_increments`."""
     steps = []
     request = TransferRequest(
         move=GameweekMove(3),

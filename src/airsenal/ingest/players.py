@@ -28,9 +28,9 @@ def find_player_in_table(
     """
     Find a player already in the table by opta code, name, or a known alias.
 
-    A name or alias match is refused when both players have an opta code and the
-    codes differ: that is two people with the same name, such as the two Ben
-    Davies who played in 20/21.
+    A name or alias does not match if both players have an opta code and they are
+    different, as they are two players with the same name (e.g. the two Ben Davies in
+    20/21).
     """
     # look for an opta code match
     if opta_code and (
@@ -84,8 +84,8 @@ def fill_player_table_from_file(
     """
     Add a season's players from its packaged JSON file.
 
-    A player already in the table under another name gets this season's name as
-    an alternative, because the season's other files name them that way.
+    If a player is already in the table with a different name, this season's name is
+    added as an alternative, because it is also used in the season's other files.
     """
     with open(filename) as f:
         jplayers = json.load(f)
@@ -135,8 +135,8 @@ def make_init_player_table(season: str, dbsession: Session | None = None) -> Non
     """
     Add the most recent season's players.
 
-    Done on its own, before the older seasons, so that a player's canonical row
-    is the one with their current name and the rest map onto it.
+    This is done before adding older seasons so that the player table has each player's
+    most recent name, with any others saved as alternatives.
     """
     dbsession = get_session(dbsession)
     if season == CURRENT_SEASON:

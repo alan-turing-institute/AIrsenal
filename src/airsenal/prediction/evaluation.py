@@ -1,17 +1,14 @@
 """
 Scoring a fitted model against what actually happened.
 
-Two metrics, because not every model is probabilistic. `ModelScore` is a log
-probability - how much probability the model put on the thing that actually
-happened; higher is better, it is always negative, and only models scored the
-same way over the same matches can be compared. `PointsScore` is the error in
-the predicted points themselves, which asks nothing of a model except a number
-per player per fixture.
+There are two main metrics. `ModelScore` is the log probability a single team or
+player model gave to what actually happened. It is always negative, higher is
+better, and scores can only be compared if they are for the same matches.
+`PointsScore` is the error in the predicted points, so it evaluates the whole points
+calculation, and works for models that are not probabilistic.
 
-`ModelScore` judges one model, and `PointsScore` judges the whole points
-calculation the models feed. A replay's `mean_absolute_error` is a third thing
-again: the error for the squad the optimizer chose, rather than over every
-player predicted.
+The `mean_absolute_error` in a replay is different again: it is the error for the
+squad the optimizer chose, rather than for every player.
 """
 
 from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -44,18 +41,17 @@ from airsenal.prediction.protocols import (
 
 logger = get_logger(__name__)
 
-# A model that gives an observed outcome no probability at all would otherwise
-# score minus infinity, which makes every such model equally bad. Flooring keeps
-# the comparison ordered while still punishing it heavily.
+# The minimum probability used in log scores. Without it, any model that gives zero
+# probability to something that happened would score minus infinity, and such models
+# could not be compared.
 MIN_PROBABILITY = 1e-12
 
-# Two players can only be ranked right or wrong by luck, so a correlation over
-# fewer than this many observations says nothing about the model.
+# The minimum number of observations needed to calculate a rank correlation. With only
+# two, the ranking is either completely right or completely wrong.
 MIN_RANKED = 3
 
-# What FPL pays for is not the minute count but which side of these a player
-# lands on: nothing for not appearing, one point for appearing, two and a
-# clean-sheet chance from `MIN_MINUTES_FULL`.
+# The ranges of minutes that matter for FPL points: zero for not playing, one point for
+# playing, and two (plus any clean sheet points) from `MIN_MINUTES_FULL`.
 MINUTES_BANDS = (
     (0.0, 1.0),
     (1.0, float(MIN_MINUTES_FULL)),
@@ -69,7 +65,7 @@ def _log(probability: float) -> float:
 
 @dataclass(frozen=True)
 class _Summable:
-    """A score that adds field by field, so two scores sum to the score over both."""
+    """A score that can be added to another, to give the score over both datasets."""
 
     def __add__(self, other: Self) -> Self:
         return replace(
@@ -84,16 +80,16 @@ class _Summable:
 @dataclass(frozen=True)
 class ModelScore(_Summable):
     """
-    How much probability a model put on what actually happened.
+    The log probability a model gave to what actually happened.
 
-    Higher (less negative) is better. Only comparable against another score over
-    the same observations.
+    Higher (less negative) is better. Only comparable with other scores over the
+    same observations.
     """
 
     total_log_probability: float = 0.0
     n_observations: int = 0
-    # Observations the model could not be asked about - a fixture with no result,
-    # a player the fitted frame does not cover.
+    # Observations that could not be scored, e.g. a fixture with no result, or a player
+    # the model was not fitted for.
     n_skipped: int = 0
 
     @property
@@ -109,32 +105,29 @@ class PointsScore(_Summable):
     """
     How close predicted points came to what players actually scored.
 
-    The companion to `ModelScore` for a model that predicts points rather than
-    probabilities: nothing here asks a model to be probabilistic, or to predict
-    any particular quantity on the way to a score.
+    Unlike `ModelScore` this only needs predicted points, so it can be used for any
+    points model, whether or not it is probabilistic.
 
-    Lower is better for the two errors and higher is better for the rank
-    correlation, so unlike `ModelScore` there is no single number to order
-    models by. Only comparable against another score over the same observations.
+    Lower is better for the errors, and higher is better for the rank correlation,
+    so there is no single number to rank models by. Only comparable with other scores
+    over the same observations.
     """
 
     total_absolute_error: float = 0.0
     total_squared_error: float = 0.0
     n_observations: int = 0
-    # The same error over the performances where the player actually appeared.
-    # Most non-appearances are predicted at exactly zero and so contribute no
-    # error at all, which pulls `mean_absolute_error` well below the error on
-    # the players a squad is actually picked from - see `mean_absolute_error_played`.
+    # The same error, but only over performances where the player appeared. Most
+    # non-appearances are correctly predicted to score zero, which makes
+    # `mean_absolute_error` much lower than the error for players likely to be picked
+    # in a squad - see `mean_absolute_error_played`.
     total_absolute_error_played: float = 0.0
     n_played: int = 0
-    # Observations that could not be scored, in either direction: a prediction
-    # whose fixture nobody has a performance for, and a performance the run
-    # predicted nothing for. A large count means the two sets barely overlap,
-    # which makes the errors below a statement about very few players.
+    # Observations that could not be scored: predictions with no matching performance,
+    # and performances with no matching prediction. If this is large, the errors may
+    # be based on very few players.
     n_skipped: int = 0
-    # Summed over the calls that produced a correlation rather than over
-    # observations: a ranking is a property of a set of players, so the mean is
-    # per scored group - one gameweek, when `backtest_points` drives it.
+    # Summed over groups of players rather than observations, as each correlation is for
+    # a group: all the players in one evaluation window, for `backtest_points`.
     total_rank_correlation: float = 0.0
     n_ranked: int = 0
 
@@ -150,10 +143,10 @@ class PointsScore(_Summable):
         """
         The per-observation error over players who appeared, in points.
 
-        The more sensitive of the two: a change that only affects players who
-        start moves this by around two and a half times what it moves
-        `mean_absolute_error`, because six observations in ten are a
-        non-appearance predicted at zero.
+        This is more sensitive than `mean_absolute_error`, where around 60% of
+        observations are players who did not appear and were predicted to score
+        zero. A change that only affects players who appear changes this by around
+        2.5 times as much.
         """
         if not self.n_played:
             return 0.0
@@ -161,7 +154,7 @@ class PointsScore(_Summable):
 
     @property
     def root_mean_squared_error(self) -> float:
-        """Like `mean_absolute_error`, but a big miss counts for more."""
+        """Like `mean_absolute_error`, but large errors count for more."""
         if not self.n_observations:
             return 0.0
         return float(np.sqrt(self.total_squared_error / self.n_observations))
@@ -171,9 +164,9 @@ class PointsScore(_Summable):
         """
         Average Spearman correlation between predicted and actual points.
 
-        Zero when nothing could be ranked. This is the number a transfer search
-        depends on most: it picks players in order, so the order matters more
-        than the level.
+        Zero when nothing could be ranked. This is the most relevant metric for
+        optimizing transfers, where the order of the players matters more than their
+        exact points.
         """
         if not self.n_ranked:
             return 0.0
@@ -185,24 +178,22 @@ class MinutesScore(_Summable):
     """
     How well a minutes model predicted how long players were on the pitch.
 
-    Three views of the same predictions, because a minutes error matters in a
-    particular way: `mean_absolute_error` is in minutes, `band_accuracy` and
-    `mean_log_probability` are over `MINUTES_BANDS`, which is what the scoring
-    rules actually turn minutes into.
+    `mean_absolute_error` is the error in minutes. `band_accuracy` and
+    `mean_log_probability` are for predicting which of `MINUTES_BANDS` a player will
+    be in, as that is what matters for FPL points.
     """
 
     total_absolute_error: float = 0.0
     n_observations: int = 0
     n_correct_band: int = 0
     total_log_probability: float = 0.0
-    # Performances the model gave no probability at all, which `MIN_PROBABILITY`
-    # floors rather than scoring as minus infinity. A model built from a sample
-    # of past appearances does this whenever the band that happened is one it
-    # did not sample, and each one costs the log score about 27 - so read
-    # `mean_log_probability` next to this, not on its own.
+    # Performances the model gave zero probability, which are scored using
+    # `MIN_PROBABILITY` instead. This can be common for models that sample past
+    # appearances. Each one reduces the total log score by about 27, so consider this
+    # when interpreting `mean_log_probability`.
     n_impossible: int = 0
-    # Performances the model could not be asked about - a player it knows
-    # nothing about, or a fixture with no gameweek.
+    # Performances that could not be scored, e.g. an unknown player, or a fixture with
+    # no gameweek.
     n_skipped: int = 0
 
     @property
@@ -214,14 +205,14 @@ class MinutesScore(_Summable):
 
     @property
     def impossible_fraction(self) -> float:
-        """The share of performances the model said could not happen."""
+        """The fraction of performances the model gave zero probability."""
         if not self.n_observations:
             return 0.0
         return self.n_impossible / self.n_observations
 
     @property
     def band_accuracy(self) -> float:
-        """The fraction of performances put in the right band. Higher is better."""
+        """The fraction of performances where the predicted band was correct."""
         if not self.n_observations:
             return 0.0
         return self.n_correct_band / self.n_observations
@@ -229,10 +220,10 @@ class MinutesScore(_Summable):
     @property
     def mean_log_probability(self) -> float:
         """
-        The per-performance log probability of the band that happened.
+        The mean log probability given to the band each player was actually in.
 
-        Comparable with `ModelScore`: higher is better, and it rewards a model
-        for being uncertain about a rotation risk rather than confidently wrong.
+        Like `ModelScore`, higher is better. Being uncertain about a rotation risk
+        scores better than being confidently wrong.
         """
         if not self.n_observations:
             return 0.0
@@ -258,8 +249,8 @@ def score_team_model(
     from `predict_score_n_proba`.
 
     Args:
-        max_goals: Goal counts above this are scored against the last bin, so a
-            freak result cannot be given zero probability by a truncated support.
+        max_goals: Goal counts above this are scored as this many goals, as the
+            model may not predict probabilities for unusually high scores.
     """
     goals = np.arange(max_goals + 1)
     total = 0.0
@@ -298,12 +289,11 @@ def player_outcome_probability(
     probabilities: Sequence[float],
 ) -> float:
     """
-    The model's probability of one player's involvement in one match's goals.
+    The model's probability of a player's actual goals and assists in one match.
 
     The three fitted probabilities are per goal and for a full match, so they are
-    scaled by the fraction played before the multinomial is evaluated. Returns
-    1.0 - a certainty, contributing nothing to a log score - when the team did
-    not score or the player did not appear.
+    scaled by the fraction of the match played. Returns 1.0, which has no effect on
+    a log score, when the team did not score or the player did not appear.
     """
     if team_goals <= 0 or minutes <= 0:
         return 1.0
@@ -346,24 +336,22 @@ def team_goals_in(score: PlayerScore) -> int:
 @dataclass(frozen=True)
 class InvolvementScore(_Summable):
     """
-    How close a player model's goal shares came to what the players actually did.
+    The error in a player model's predictions of goals and assists.
 
-    The error form of `score_player_model`, over the same predictions: that one
-    is a log probability and needs a model to be probabilistic, this one asks
-    only for a share, so a model that arrives at one without a posterior can be
-    judged too. Lower is better.
+    Uses the same predictions as `score_player_model`, but calculates an error rather
+    than a log probability, so it can also be used for models that are not
+    probabilistic. Lower is better.
 
-    Conditioned on what actually happened around the player - the minutes played
-    and the goals the team scored - so it measures the share alone, with no
-    minutes prediction mixed in. That is what makes it comparable across models
-    that predict minutes differently.
+    The predictions are calculated using the actual minutes played and goals the team
+    scored, so this only measures the error in each player's share of the goals. This
+    means models that predict minutes differently can still be compared.
     """
 
     total_absolute_error_goals: float = 0.0
     total_absolute_error_assists: float = 0.0
     n_observations: int = 0
-    # Performances the model says nothing about: a player it was not fitted for,
-    # a match the team did not score in, or one the player did not appear in.
+    # Performances that could not be scored: the model was not fitted for the player,
+    # the team did not score, or the player did not appear.
     n_skipped: int = 0
 
     @property
@@ -399,7 +387,7 @@ def score_involvement_error(
     probabilities: pd.DataFrame, player_scores: Iterable[PlayerScore]
 ) -> InvolvementScore:
     """
-    The error in a fitted player model's goal shares, given what actually happened.
+    The error in a player model's shares, given the actual minutes and team goals.
 
     Args:
         probabilities: What `fit_player_data` returns - one row per player id,
@@ -420,10 +408,10 @@ def involvement_error(
     prob_score: float, prob_assist: float, score: PlayerScore
 ) -> InvolvementScore:
     """
-    The error in one player's shares, given the minutes and goals that happened.
+    The error in one player's shares, given the actual minutes and team goals.
 
-    Skipped - and so weightless - when the team did not score or the player did
-    not appear, because a share of nothing says nothing about the model.
+    Performances where the team did not score or the player did not appear are
+    skipped, as they can't be used to evaluate the player's share of goals.
     """
     team_goals = team_goals_in(score)
     if team_goals <= 0 or not score.minutes:
@@ -449,10 +437,9 @@ def score_player_model(
     Args:
         probabilities: What `fit_player_data` returns - one row per player id,
             with prob_score, prob_assist and prob_neither.
-        player_scores: The performances to score against. Rows for a player the
-            frame does not cover are skipped rather than guessed at, as are
-            matches in which the player's team did not score or the player did
-            not appear.
+        player_scores: The performances to score against. Players who are not in
+            `probabilities` are skipped, as are matches where the player's team did
+            not score or the player did not appear.
     """
     by_player = _probabilities_by_player(
         probabilities, ["prob_score", "prob_assist", "prob_neither"]
@@ -488,9 +475,8 @@ def _rank_correlation(predicted: np.ndarray, actual: np.ndarray) -> float | None
     """
     Spearman correlation between predicted and actual points, or None if undefined.
 
-    Undefined below `MIN_RANKED` observations, and where either side is constant
-    - a run that predicted the same points for everyone has no ranking to be
-    right or wrong about.
+    Undefined for fewer than `MIN_RANKED` observations, or if every player has the
+    same predicted points or the same actual points.
     """
     if len(predicted) < MIN_RANKED:
         return None
@@ -508,22 +494,20 @@ def score_points_predictions(
     """
     How close a run's predictions came to the points the players actually scored.
 
-    Matched on player and fixture, so a double gameweek is two observations
-    rather than one, and no prediction is compared against a performance in a
-    different match.
+    Matched on player and fixture, so a double gameweek counts as two observations
+    rather than one.
 
     Args:
         predictions: Rows a prediction run wrote, from
             `get_predictions_for_gameweeks`.
-        player_scores: The performances to score against. An unmatched row on
-            either side is skipped rather than treated as zero: the fixture may
-            not have been played, or the player may not have been in any squad,
-            and neither is the model being wrong.
+        player_scores: The performances to score against. Predictions and
+            performances without a match are skipped rather than treated as zero,
+            e.g. because the fixture has not been played, or the player was not in
+            the matchday squad.
 
     Returns:
-        The errors summed over every matched observation, again over just the
-        appearances among them, and one rank correlation over all of them - so
-        the caller decides what a ranking is over by choosing what it passes in.
+        The errors over all matched observations, and over only those where the
+        player appeared, and one rank correlation over everything passed in.
     """
     actual = {
         (score.player_id, score.fixture_id): (float(score.points), int(score.minutes))
@@ -567,9 +551,9 @@ def _windows_with_performances(
     horizon: int, gameweeks: Sequence[int], season: str, dbsession: Session
 ) -> Iterator[tuple[int, list[int], list[PlayerScore]]]:
     """
-    Each gameweek, the `horizon` gameweeks from it, and their performances.
+    Yield each gameweek, the `horizon` gameweeks starting from it, and performances.
 
-    A gameweek whose window has no performances is logged and skipped.
+    Gameweeks with no performances in the window are logged and skipped.
     """
     for gameweek in gameweeks:
         evaluation_gameweeks = list(range(gameweek, gameweek + horizon))
@@ -590,7 +574,7 @@ def backtest_team_model(
     horizon: int = 1,
 ) -> ModelScore:
     """
-    Score a team model on gameweeks it was not fitted to, walking the season forward.
+    Score a team model on gameweeks it was not fitted to, one gameweek at a time.
 
     For each gameweek in `gameweeks`, fit a fresh model on everything before it
     and score the next `horizon` gameweeks. `build` is called once per gameweek
@@ -630,9 +614,9 @@ def backtest_player_model(
     horizon: int = 1,
 ) -> ModelScore:
     """
-    Score a player model on gameweeks it was not fitted to, walking forward.
+    Score a player model on gameweeks it was not fitted to, one gameweek at a time.
 
-    The player-side twin of `backtest_team_model`.
+    The equivalent of `backtest_team_model` for player models.
 
     Args:
         positions: Which positions to fit and score. Every position by default.
@@ -678,13 +662,13 @@ def backtest_points(
 
     For each gameweek in `gameweeks`, fit fresh models on everything before it,
     predict the next `horizon` gameweeks, and score those predictions against
-    what the players actually scored. The whole points calculation is exercised
-    rather than one model in isolation, so this is the number that says whether
-    a change to any part of it helped.
+    what the players actually scored. This tests the whole points calculation rather
+    than one model in isolation, so use it to check whether a change to any part of
+    it is an improvement.
 
-    Unlike `backtest_team_model` and `backtest_player_model` this writes to the
-    database: each gameweek's predictions are stored under their own tag,
-    prefixed `Backtest_<season>_GW<gameweek>_`, as a replay's are.
+    Unlike `backtest_team_model` and `backtest_player_model`, this writes to the
+    database: each gameweek's predictions are stored under their own tag, prefixed
+    with `Backtest_<season>_GW<gameweek>_`.
 
     Args:
         build: Called once per gameweek, because a model is fitted in place. The
@@ -732,8 +716,8 @@ def score_minutes_model(
     sees the match it is being scored on.
 
     Args:
-        n_gameweeks: The window a run would have covered, which is what a model
-            reading recent appearances uses to decide how far back to look.
+        n_gameweeks: How many gameweeks to say are being predicted, which models may
+            use to decide how many recent appearances to look at.
     """
     total = MinutesScore()
     for score in player_scores:
@@ -773,10 +757,10 @@ def backtest_minutes_model(
     horizon: int = 1,
 ) -> MinutesScore:
     """
-    Score a minutes model over `gameweeks`, walking the season forward.
+    Score a minutes model over `gameweeks`, one gameweek at a time.
 
-    The minutes twin of `backtest_team_model`. A minutes model is not fitted, so
-    `build` is called once per gameweek only to keep the three backtests alike.
+    The equivalent of `backtest_team_model` for minutes models. They are not fitted,
+    so `build` is only called once per gameweek for consistency.
     """
     score = MinutesScore()
     for gameweek, _, player_scores in _windows_with_performances(
@@ -818,11 +802,10 @@ class ErrorScore(_Summable):
 @dataclass(frozen=True)
 class BreakdownScore:
     """
-    What could be scored about a set of predictions, part by part.
+    Scores for each part of a set of predictions.
 
-    `points` is always there; the rest is whatever the model reported. A model
-    that only predicts a total is scored on the total alone rather than being
-    penalised for the parts it does not claim to have.
+    `points` is always present. The others depend on what the model reports, so a
+    model that only predicts total points is only scored on the total.
     """
 
     points: PointsScore = field(default_factory=PointsScore)
@@ -847,7 +830,7 @@ class BreakdownScore:
 def _add_optional[ScoreT: (ErrorScore, InvolvementScore)](
     left: ScoreT | None, right: ScoreT | None
 ) -> ScoreT | None:
-    """Add two scores where either may be absent, and absent plus absent is absent."""
+    """Add two scores where either may be None. Returns None if both are."""
     if left is None:
         return right
     if right is None:
@@ -864,15 +847,13 @@ def score_prediction_breakdown(
     dbsession: Session,
 ) -> BreakdownScore:
     """
-    Score a fitted points model on every part of its prediction it will report.
+    Score a fitted points model on every part of its predictions that it reports.
 
-    The whole answer to "was it the minutes or the goals I got wrong?", for a
-    model that decomposes - and still an answer for one that does not, because
-    every optional part of a `PointsPrediction` is scored only if it is there.
+    This shows which part of a prediction was wrong, e.g. the minutes or the goals.
+    The optional parts of a `PointsPrediction` are only scored if they are present.
 
-    The minutes part is the model's expected minutes against what was played;
-    `score_minutes_model` scores a minutes model on its own, in bands and with a
-    log probability, which needs the whole distribution rather than its mean.
+    The minutes score is the error in the model's expected minutes. Use
+    `score_minutes_model` to evaluate a minutes model's full distribution.
 
     Args:
         model: Already fitted, for a window with `root_gameweek` as its first
@@ -901,8 +882,8 @@ def score_prediction_breakdown(
         actual_points.append(float(score.points))
         total += _score_one(prediction, score, position)
 
-    # One ranking over everything passed in: a ranking is a property of a set of
-    # players, so it cannot be accumulated a performance at a time like the errors.
+    # The rank correlation needs all the performances at once, so unlike the errors it
+    # can't be accumulated one at a time.
     correlation = _rank_correlation(
         np.asarray(predicted_points, dtype=float),
         np.asarray(actual_points, dtype=float),
@@ -974,9 +955,8 @@ def backtest_breakdown(
     """
     Score every part of a points model on gameweeks it was not fitted to.
 
-    The same walk forward as `backtest_points`, reporting the parts as well as
-    the total - and without writing anything, because it scores the predictions
-    as they are made rather than reading them back from the database.
+    Like `backtest_points`, but scores each part of the predictions as well as the
+    total, and does not write anything to the database.
 
     Args:
         build: Called once per gameweek, because a model is fitted in place. The

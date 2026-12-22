@@ -1,15 +1,12 @@
 """
-The FPL API still returns what we expect.
+Tests that the FPL API still returns what we expect.
 
-Every test here makes a live request, so the whole module is marked `live` and is
-deselected by default (see the addopts in pyproject.toml). Run it with `pytest -m live`
-when you want to check whether the API has changed shape.
+These all make requests to the API, so are marked `live` and don't run by default (see
+addopts in pyproject.toml). Use `pytest -m live` to check whether the API has changed.
 
-Each test names the keys the package actually reads off that endpoint, because a
-renamed field is the drift this exists to catch and it passes any "is a non-empty
-dict" check. The reader of each set is named beside it, so a failure here says
-which module breaks. The fetcher's own caching and gameweek arithmetic are tested
-offline in tests/remote/; nothing here needs to repeat them.
+Each test checks for the keys we use from one endpoint, in case any have been renamed or
+removed. The docstrings say which modules use them. The other files in tests/remote/
+test the fetcher without using the API.
 """
 
 import random
@@ -53,9 +50,9 @@ def test_get_event_data():
 
 def test_get_player_summary_data():
     """
-    One row per player, keyed by api id.
+    One row per player, by API id.
 
-    Read by `ingest/players.py`, `squad/pricing.py`, `ingest/player_attributes.py`
+    Used by `ingest/players.py`, `squad/pricing.py`, `ingest/player_attributes.py`
     and `ingest/player_risks.py`.
     """
     data = FPLDataFetcher().get_player_summary_data()
@@ -89,7 +86,7 @@ def test_get_region_names():
 
 
 def test_get_current_team_data():
-    """This season's teams, keyed by code: `export/player_details.py`."""
+    """This season's teams, by code: `export/player_details.py`."""
     data = FPLDataFetcher().get_current_team_data()
     assert len(data) == 20
     assert {"id", "name", "short_name"} <= next(iter(data.values())).keys()
@@ -101,7 +98,7 @@ def test_get_fpl_team_data_gw1():
     assert "picks" in data
     assert len(data["picks"]) == 15
     assert "element" in data["picks"][0]
-    # `chip_used_in_gameweek` reads this, and `.get`s it, so it may be absent
+    # used by `chip_used_in_gameweek`, but can be missing
     assert data.get("active_chip", None) != ""
 
 

@@ -63,8 +63,8 @@ SavePlans = Annotated[
     ),
 ]
 
-# An internal persistence mode, not a user concept: `replay` sets it, and a
-# person running `optimize` has no reason to.
+# For internal use: `replay` sets this, and users running `optimize` should not need
+# to.
 IsReplay = Annotated[
     bool,
     typer.Option(help="Store suggestions as replay transactions.", hidden=True),
@@ -172,8 +172,8 @@ def squad(
                 season=season,
                 n_gameweeks=n_gameweeks,
                 gameweek_start=gameweek_start,
-                # this command exists to build from scratch, so it does not ask
-                # the API whether the entry has started
+                # this command always builds a squad from scratch, even if the entry
+                # already has one
                 new_squad=True,
                 remove_zero_points_players=not zero_points_players,
                 refresh_database=False,
@@ -186,10 +186,10 @@ def squad(
 
 def _check_gameweek_args(gameweek_start: int | None, gameweek_end: int | None) -> None:
     """
-    A window is given as a length or as both ends, never as one end.
+    Check that the start and end gameweek are either both given, or neither is.
 
-    `get_gameweeks_array` already rejects a length alongside either end, so that
-    check is not repeated here.
+    `get_gameweeks_array` already checks that a number of gameweeks is not given as
+    well as a start or end.
     """
     if (gameweek_start is None) != (gameweek_end is None):
         msg = "Need to specify both --gameweek-start and --gameweek-end"
@@ -197,7 +197,7 @@ def _check_gameweek_args(gameweek_start: int | None, gameweek_end: int | None) -
 
 
 def _optimize(pipeline: AIrsenalPipeline, tag: str | None, is_replay: bool) -> None:
-    """Resolve the window and the tag, then hand both to the pipeline."""
+    """Get the gameweeks and prediction tag to use, and run the optimization."""
     season = pipeline.settings.season
     fpl_team_id = require_fpl_team_id(pipeline.settings.fpl_team_id)
     gameweeks = pipeline.gameweeks()

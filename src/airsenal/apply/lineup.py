@@ -87,11 +87,11 @@ def set_lineup(
     dry_run: bool = False,
 ) -> None:
     """
-    Re-pick the entry's lineup and captain from the latest prediction, and post it.
+    Choose the best lineup and captain using the latest predictions, and post them.
 
     Args:
         skip_check: Post without asking. Ignored under `dry_run`.
-        dry_run: Show the payload that would be posted, and post nothing.
+        dry_run: Show the payload without posting it.
     """
     fetcher = get_fetcher(fpl_team_id)
     logger.info("fpl_team_id is %s", fetcher.FPL_TEAM_ID)

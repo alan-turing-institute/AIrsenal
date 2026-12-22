@@ -22,9 +22,8 @@ from airsenal.prediction.protocols import PlayerFitData
 
 logger = get_logger(__name__)
 
-# The columns of the player history frame, in order, and the one place they are
-# named. Adding one is an edit here and an edit where the value is read off the
-# database.
+# The columns of the player history frame, in order. To add one, add it here and
+# where the values are read from the database.
 PLAYER_HISTORY_COLUMNS = (
     "player_id",
     "player_name",
@@ -47,12 +46,11 @@ def blank_player_row(player_id: int, player_name: str) -> dict[str, Any]:
     A padding row, so every player has the same number of matches.
 
     The models are fitted to rectangular arrays - `process_player_data` reshapes
-    to `(nplayer, nmatch, ...)` - so a player with fewer matches than the most
-    anyone played is padded out to it. Zero in every column but the player's
-    identity, which is what makes a padding row recognisable:
-    `get_empirical_bayes_estimates` drops rows by `match_id == 0`, and a fitted
-    model excludes them by `minutes` or by `team_expected_goals` of zero, neither
-    of which a real performance has.
+    to `(nplayer, nmatch, ...)` - so players with fewer matches are padded to the
+    maximum. Every column except the player's id and name is zero, so padding rows
+    can be recognised: `get_empirical_bayes_estimates` drops rows with a `match_id`
+    of zero, and the models exclude rows where `minutes` or `team_expected_goals`
+    is zero.
     """
     return {
         **dict.fromkeys(PLAYER_HISTORY_COLUMNS, 0),
@@ -110,8 +108,8 @@ def get_player_history_df(
             ):
                 past_scores[score.player_id].append(score)
 
-    # Padded to the most matches any player in the position played, counting a
-    # performance with no result, which is left out of the frame.
+    # Pad to the most matches of any player in the position. This count includes
+    # performances with no result, although they are left out of the frame.
     if all_players:
         padded_player_ids = [
             p.player_id
@@ -126,8 +124,8 @@ def get_player_history_df(
         default=0,
     )
 
-    # Per (fixture, team), because an xG involvement is a share of what the
-    # whole team was expected to score and this frame holds one position of it.
+    # Total xG per (fixture, team), to calculate each player's share of it. It can't
+    # be summed from this frame, which only has the players in one position.
     team_expected_goals = get_expected_goals_by_fixture(dbsession)
 
     for player in track(
@@ -215,8 +213,7 @@ def process_player_data(
     match_date = df["date"].fillna(df["date"].min()).dt.date
     df["time_diff"] = (now_date - match_date) / pd.Timedelta(days=365)
 
-    # Sorted once and shared, so every array below lines up player by player and
-    # match by match.
+    # Sort once, so every array below has players and matches in the same order.
     ordered = df.sort_values("player_id")
 
     def per_match(*columns: str) -> np.ndarray:

@@ -1,4 +1,4 @@
-"""What a transfer search decided to do: a move per gameweek, and what it scores."""
+"""The output of a transfer search: a move for each gameweek, and expected points."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -149,10 +149,10 @@ def baseline_plan(
     sub_weights: SubWeights,
 ) -> Plan:
     """
-    The do-nothing plan, which every other plan is compared against.
+    The plan that makes no transfers, which every other plan is compared against.
 
-    Scored with the same bench weighting as the plans it is compared against, or
-    the comparison is between two different scoring functions.
+    It must be scored with the same bench weighting as the other plans for the
+    comparison to be fair.
     """
     root_gameweek = root_gameweek if root_gameweek is not None else gameweeks[0]
     outcomes = []
@@ -180,7 +180,7 @@ def baseline_plan(
 
 @dataclass(frozen=True)
 class TransferSearchResult:
-    """What an optimizer chose, and the do-nothing plan it is judged against."""
+    """The plan an optimizer chose, and the baseline plan to compare it to."""
 
     best: Plan
     baseline: Plan | None = None
@@ -189,7 +189,7 @@ class TransferSearchResult:
 
     @property
     def baseline_score(self) -> float:
-        """What doing nothing would have scored, or zero if it was never evaluated."""
+        """The score with no transfers or chips, or zero if it was not evaluated."""
         return self.baseline.total_score if self.baseline is not None else 0.0
 
     @classmethod

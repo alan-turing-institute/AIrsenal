@@ -24,7 +24,7 @@ def test_get_next_season_keeps_two_digits_per_year():
 
 
 def test_get_previous_season_keeps_two_digits_per_year():
-    """Each year stays two digits, as in every season string."""
+    """Each year in a season string always has two digits."""
     assert get_previous_season("1920") == "1819"
     assert get_previous_season("1011") == "0910"
     assert get_previous_season(get_next_season("0809")) == "0809"

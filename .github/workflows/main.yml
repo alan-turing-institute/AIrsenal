@@ -51,8 +51,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      # --locked so a stale uv.lock is a CI failure rather than a silent
-      # re-resolve.
+      # --locked so that this fails if uv.lock is out of date
       - name: Install package
         run: uv sync --locked
 

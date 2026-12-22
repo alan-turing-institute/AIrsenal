@@ -51,8 +51,7 @@ def test_negative_transfers_rejected():
 
 
 def test_transfers_alongside_a_squad_chip_rejected():
-    # A wildcard replaces the squad, so "wildcard plus two transfers" is not a
-    # thing the game allows.
+    # Transfers are unlimited on a wildcard, so the number can't be set
     with pytest.raises(ValueError, match="replaces the whole squad"):
         GameweekMove(2, Chip.WILDCARD)
 
@@ -103,14 +102,14 @@ def test_chip_schedule_from_gameweeks():
     schedule = ChipSchedule.from_gameweeks(
         [1, 2, 3],
         {
-            Chip.WILDCARD: 0,  # any week
+            Chip.WILDCARD: 0,  # any gameweek
             Chip.FREE_HIT: -1,  # never
             Chip.BENCH_BOOST: 2,  # definitely gameweek 2
             Chip.TRIPLE_CAPTAIN: 9,  # outside the range, so ignored
         },
     )
     assert schedule.for_gameweek(1) == GameweekChips(chips_allowed=(Chip.WILDCARD,))
-    # a definite chip displaces the optional ones for that gameweek
+    # no other chips are allowed in a gameweek with a definite chip
     assert schedule.for_gameweek(2) == GameweekChips(Chip.BENCH_BOOST)
     assert schedule.for_gameweek(3) == GameweekChips(chips_allowed=(Chip.WILDCARD,))
 
@@ -126,7 +125,7 @@ def test_chip_schedule_rejects_two_chips_in_one_gameweek():
 
 
 def test_chip_schedule_accepts_chip_names_as_strings():
-    # This is the shape the CLI hands over.
+    # As used by the CLI
     schedule = ChipSchedule.from_gameweeks([1, 2], {"wildcard": 2, "free_hit": -1})
     assert schedule.for_gameweek(2) == GameweekChips(Chip.WILDCARD)
 

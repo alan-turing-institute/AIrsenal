@@ -1,8 +1,8 @@
 """
-Scoring whatever part of a prediction a model is willing to report.
+Scoring the different parts of a points prediction.
 
-Each reported part - minutes, shares, components - is scored on its own, and a
-model that reports only a total is scored only on the total.
+Minutes, goal and assist shares, and point components are each scored separately, if the
+model predicts them. Otherwise only the total points are scored.
 """
 
 import pytest
@@ -22,7 +22,7 @@ SEASON = "2526"
 
 
 class Fixture:
-    """The parts of a fixture the scorer reads."""
+    """The parts of a fixture used for scoring."""
 
     def __init__(self, gameweek=1):
         self.gameweek = gameweek
@@ -42,10 +42,10 @@ class Player:
 
 class Performance:
     """
-    The parts of a `PlayerScore` the breakdown scorer and the decomposition read.
+    The parts of a `PlayerScore` used for scoring and splitting points.
 
-    Not the ORM class: its `player` and `fixture` are real relationships, and
-    SQLAlchemy will not have them pointed at stubs.
+    We can't use the real `PlayerScore`, as SQLAlchemy doesn't allow its `player` and
+    `fixture` to be fake objects.
     """
 
     def __init__(
@@ -73,7 +73,7 @@ class Performance:
 
 
 class StubModel:
-    """A points model that returns whatever prediction the test hands it."""
+    """A fake points model that returns the given prediction."""
 
     def __init__(self, prediction):
         self.prediction = prediction
@@ -99,9 +99,9 @@ def score(prediction, performances):
 
 def test_a_model_that_reports_only_a_total_is_scored_only_on_it():
     """
-    An end-to-end regressor is not penalised for parts it does not claim to have.
+    A model can predict total points directly, without any of the other parts.
 
-    It has no minutes, no shares and no components.
+    So it has no scores for minutes, shares or components.
     """
     result = score(PointsPrediction(expected_points=5.0), [Performance(points=2)])
     assert result.points.n_observations == 1
@@ -122,11 +122,10 @@ def test_reported_minutes_are_scored_against_what_was_played():
 
 def test_reported_shares_are_scored_at_the_minutes_actually_played():
     """
-    A rate, not a number of points, so the minutes error is not counted twice.
+    Shares are scored with a player's actual minutes, not their predicted minutes.
 
-    Predicted to take every goal, played half the match, team scored two: one
-    goal expected, one scored, no error - whatever the model thought about how
-    long they would be on for.
+    Here a player is predicted to score all their team's goals and plays half the match.
+    The team scores two, so they are expected to score one, which they do.
     """
     result = score(
         PointsPrediction(
@@ -141,7 +140,7 @@ def test_reported_shares_are_scored_at_the_minutes_actually_played():
 
 
 def test_each_reported_component_is_scored_against_its_own_outcome():
-    """Two appearance points earned, three predicted: the appearance error is one."""
+    """Three appearance points were predicted instead of two, so the error is one."""
     result = score(
         PointsPrediction(
             expected_points=5.0,
@@ -151,12 +150,12 @@ def test_each_reported_component_is_scored_against_its_own_outcome():
     )
     assert result.components is not None
     assert result.components["appearance"].mean_absolute_error == pytest.approx(1.0)
-    # nothing was scored, so the attacking component was two points wrong
+    # they had no attacking points, but were predicted two
     assert result.components["attacking"].mean_absolute_error == pytest.approx(2.0)
 
 
 def test_a_component_the_outcome_has_no_view_on_is_left_alone():
-    """`def_con` was not recorded before 25/26, so there is nothing to compare."""
+    """`def_con` can't be scored before 25/26, as there is no data for it."""
     result = score(
         PointsPrediction(expected_points=2.0, components={"def_con": 1.0}),
         [Performance(points=2, conceded=1)],
@@ -176,7 +175,7 @@ def test_scores_add_across_performances():
 
 
 def test_adding_a_reported_part_to_an_unreported_one_keeps_it():
-    """Two models, one of which reports minutes, still add up."""
+    """Scores can be added if only one of them includes minutes."""
     reported = BreakdownScore(minutes=ErrorScore(10.0, 1))
     unreported = BreakdownScore()
     assert (reported + unreported).minutes == ErrorScore(10.0, 1)

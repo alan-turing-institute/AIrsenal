@@ -1,4 +1,4 @@
-"""The prediction model tables."""
+"""Tests for the tables of prediction models."""
 
 import inspect
 
@@ -33,11 +33,10 @@ def test_registered_team_models():
 
 def test_xg_is_the_default_player_model():
     """
-    It beats the conjugate model on held-out log probability in every season.
+    It has a better held-out log probability than the conjugate model in every season.
 
-    The goals-fitted model is still `--player-model conjugate`, and is what a
-    season before 2223 needs: expected goals do not exist there, and this one
-    refuses to fit rather than quietly fitting to something else.
+    Seasons before 2223 don't have expected goals, so need a model fitted to goals
+    instead, such as `--player-model conjugate`.
     """
     model = build_player_model()
     assert isinstance(model, XGPlayerModel)
@@ -47,7 +46,7 @@ def test_xg_is_the_default_player_model():
 
 
 def test_numpyro_is_selected_by_name_not_a_boolean():
-    """The sampled model is one entry in the table like any other."""
+    """The numpyro model is in the table like any other."""
     assert isinstance(build_player_model("numpyro"), NumpyroPlayerModel)
 
 
@@ -57,7 +56,7 @@ def test_numpyro_config_has_no_time_weighting_fields():
 
 
 def test_player_model_fit_takes_no_keyword_arguments():
-    """Hyperparameters belong to the model, so fit() has nowhere to drop them."""
+    """Hyperparameters are set when creating the model, not in fit()."""
     for name in PLAYER_MODELS:
         sig = inspect.signature(build_player_model(name).fit)
         kinds = {p.kind for p in sig.parameters.values()}
@@ -67,11 +66,10 @@ def test_player_model_fit_takes_no_keyword_arguments():
 
 def test_xg_is_the_default_team_model():
     """
-    It measured better than `extended` on scorelines and on points alike.
+    It is better than `extended` at predicting both scorelines and points.
 
-    Named rather than inferred, because the default is what `airsenal run` uses
-    and changing it changes everyone's predictions. See
-    docs/xg-models.md for the numbers behind the switch.
+    Changing the default changes the predictions made by `airsenal run`. See
+    docs/xg-models.md for a comparison of the models.
     """
     assert DEFAULT_TEAM_MODEL == "xg"
     assert isinstance(build_team_model(), ConwayMaxwellScorelines)
@@ -79,11 +77,10 @@ def test_xg_is_the_default_team_model():
 
 def test_a_bpl_team_model_holds_the_arguments_it_fits_with():
     """
-    The model object carries its own epsilon.
+    Epsilon is set when creating the model, and used when it is fitted.
 
-    Bpl takes epsilon when fitting rather than when constructing, so without
-    this a caller building its own model - replay, say - fits with different
-    time weighting than `airsenal run` does.
+    In bpl epsilon is an argument of fit. Saving it in our model means that the same
+    time weighting is used everywhere, including in replays.
     """
     model = build_team_model("extended")
     assert model.epsilon == 0.9
@@ -102,7 +99,7 @@ def test_neutral_and_extended_are_different_bpl_models():
 
 @pytest.mark.parametrize("name", ["random", "constant"])
 def test_a_model_without_time_weighting_rejects_epsilon(name):
-    """A model that cannot honour epsilon rejects it rather than ignoring it."""
+    """Setting epsilon is an error for models that don't use it."""
     build_team_model(name)  # fine without one
     with pytest.raises(ConfigError, match="no time weighting"):
         build_team_model(name, epsilon=0.5)

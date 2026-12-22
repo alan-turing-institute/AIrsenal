@@ -1,9 +1,8 @@
 """
-The signposts to the code stay in step with it.
+Check that the documentation covers all of the code.
 
-`docs/architecture.md` maps every module, `docs/where-to-look.md` maps every
-command, and every package says in its docstring what it owns. Each is only
-useful while it is complete, so each is checked here.
+`docs/architecture.md` should have every module, `docs/where-to-look.md` should have
+every command, and every package should have a docstring to say what it's for.
 """
 
 import ast
@@ -22,18 +21,18 @@ WHERE_TO_LOOK = ROOT / "docs" / "where-to-look.md"
 
 
 def _first_cells(doc: Path, pattern: str) -> set[str]:
-    """The backticked first cell of every table row that matches `pattern`."""
+    """The first cell (in backticks) of every table row that matches `pattern`."""
     rows = re.findall(rf"^\| `({pattern})` \|", doc.read_text(), flags=re.MULTILINE)
     return set(rows)
 
 
 def _map_rows() -> set[str]:
-    """The files and directories the architecture map has a row for."""
+    """The files and directories in the table in docs/architecture.md."""
     return _first_cells(ARCHITECTURE, r"[\w/]+(?:\.py|/)")
 
 
 def _modules() -> list[str]:
-    """Every module that is not a package's `__init__.py`, relative to the package."""
+    """The path of every module, except for `__init__.py` files."""
     return sorted(
         p.relative_to(PACKAGE).as_posix()
         for p in PACKAGE.rglob("*.py")
@@ -42,7 +41,7 @@ def _modules() -> list[str]:
 
 
 def _commands(command=None, path=("airsenal",)):
-    """Every runnable command, as it is typed."""
+    """Every command, as you would type it."""
     command = command or typer.main.get_command(app)
     if not hasattr(command, "commands"):
         yield " ".join(path)

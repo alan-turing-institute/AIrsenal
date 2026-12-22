@@ -1,4 +1,4 @@
-"""Which responses FPLDataFetcher holds on to, and for whose team."""
+"""Tests for which responses are cached by FPLDataFetcher."""
 
 from airsenal.remote import fpl_api
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
@@ -20,7 +20,7 @@ class CountingFetcher(FPLDataFetcher):
 
 
 def test_our_own_team_data_is_fetched_once_per_gameweek():
-    """A second request for the same gameweek is answered from the cache."""
+    """A second request for the same gameweek uses the cache."""
     fetcher = CountingFetcher(fpl_team_id=OWN_TEAM)
 
     first = fetcher.get_fpl_team_data(3)
@@ -42,7 +42,7 @@ def test_another_teams_data_is_never_cached_as_our_own():
 
 
 def test_history_for_another_team_does_not_poison_our_own():
-    """Asking about another team leaves our own cached history as it was."""
+    """Getting another team's history doesn't change our own cached history."""
     fetcher = CountingFetcher(fpl_team_id=OWN_TEAM)
 
     other = fetcher.get_fpl_team_history_data(OTHER_TEAM)
@@ -55,11 +55,10 @@ def test_history_for_another_team_does_not_poison_our_own():
 
 def test_the_default_team_gets_one_client_however_it_is_asked_for(monkeypatch):
     """
-    `functools.cache` keys on what the caller passed, not on what they meant.
+    The same fetcher is used for each way of asking for the default team.
 
-    `get_fetcher()`, `get_fetcher(None)`, `get_fetcher(fpl_team_id=None)` and the
-    default team named explicitly are one entry, not four clients with four
-    empty response caches.
+    `functools.cache` alone would create different fetchers for `get_fetcher()`,
+    `get_fetcher(None)`, `get_fetcher(fpl_team_id=None)` and the default team's id.
     """
     monkeypatch.setattr(fpl_api, "FPL_TEAM_ID", OWN_TEAM)
     fpl_api._fetcher_for.cache_clear()

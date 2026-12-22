@@ -1,9 +1,7 @@
 """
-Every minutes model, against a real database.
+Tests for every minutes model, using the small test database.
 
-The twin of test_team_models.py and test_player_models.py: parametrized over
-`MINUTES_MODELS`, so a new entry gets a real prediction and a real score
-without a test being written for it.
+These run for every model in `MINUTES_MODELS`, so new models are tested automatically.
 """
 
 import math
@@ -43,7 +41,7 @@ def test_every_minutes_model_predicts_a_usable_distribution(pipeline_db, name):
     )
     assert distribution.minutes
     assert sum(distribution.weights) == pytest.approx(1.0)
-    # the seeded database gives everyone 45 or 90 minutes in every fixture
+    # everyone plays 45 or 90 minutes in every fixture in the test database
     assert 0.0 <= distribution.expected_minutes <= 90.0
 
 
@@ -79,9 +77,9 @@ def test_the_backtest_walks_the_season_forward(pipeline_db):
 
 def test_a_player_who_always_plays_the_same_minutes_is_predicted_exactly(pipeline_db):
     """
-    The seeded players are deterministic, so a perfect score is reachable.
+    Some players always play the same minutes, so the score should be perfect.
 
-    If this fails, the model is not reading the appearances it is given.
+    If this fails, the model is not using the player's past appearances.
     """
     always_90 = pipeline_db.scalars(
         select(Player).where(Player.player_id % 5 != 0)
@@ -112,10 +110,10 @@ def test_an_empty_score_is_a_number_not_a_crash():
 
 def test_a_band_the_model_never_sampled_is_recorded_as_impossible(pipeline_db):
     """
-    The weakness of a sample standing in for a distribution.
+    Count how often the model gave no chance to the minutes a player actually got.
 
-    Every seeded appearance is 45 or 90 minutes, so the model gives a benching
-    no weight at all - and the log score alone would not say why it was so bad.
+    Players in the test database always play 45 or 90 minutes, so the model says they
+    will never be benched. The log score alone wouldn't show why it was so bad.
     """
     score = pipeline_db.scalars(select(PlayerScore)).first()
     original = score.minutes
@@ -135,7 +133,7 @@ def test_a_band_the_model_never_sampled_is_recorded_as_impossible(pipeline_db):
 
 
 def test_a_performance_with_no_gameweek_is_skipped(pipeline_db):
-    """A fixture with no gameweek cannot be predicted from anywhere."""
+    """Fixtures with no gameweek can't be predicted."""
     score = pipeline_db.scalars(select(PlayerScore)).first()
     original = score.fixture.gameweek
     score.fixture.gameweek = None

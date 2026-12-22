@@ -1,4 +1,4 @@
-"""The formation table a squad is printed as."""
+"""Tests for printing a squad in its formation."""
 
 from rich.console import Console
 

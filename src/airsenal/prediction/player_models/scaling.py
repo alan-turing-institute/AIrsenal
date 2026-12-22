@@ -54,8 +54,8 @@ def scale_goals_by_minutes(
     """
     Scale goal involvements by the proportion of minutes a player played.
 
-    What shrinks is the "neither" count - goals the player is said to have had no
-    involvement in. A negative scaled count is clipped to zero.
+    This only reduces the "neither" count: the goals the player was not involved
+    in. Negative scaled counts are clipped to zero.
 
     Args:
         goals: Shape (n_players, n_matches, 3), the last axis being goals,

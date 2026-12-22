@@ -1,10 +1,9 @@
 """
-Absences from the packaged CSV become availability on the attributes table.
+Adding absences from the packaged CSV files to the attributes table.
 
-Each row gives a date range, which is resolved to a half-open range of gameweeks
-and written onto those gameweeks' `PlayerAttributes` rows, so that
-`Player.is_injured_or_suspended` answers for a past season the same way it does
-for the current one.
+The dates of each absence are converted to gameweeks (from the first gameweek missed up
+to, but not including, the one they returned in). These are saved in `PlayerAttributes`,
+so that `Player.is_injured_or_suspended` also works for past seasons.
 """
 
 import csv
@@ -30,8 +29,8 @@ GAMEWEEK_DATES = {
     3: "2025-08-30T14:00:00Z",
     4: "2025-09-06T14:00:00Z",
 }
-# The header of the packaged absences_yyyy.csv files. "days" and "games" come
-# from the Transfermarkt scrape and are not read back.
+# The columns of the packaged absences_yyyy.csv files. "days" and "games" are from
+# Transfermarkt and are not used.
 ABSENCE_CSV_COLUMNS = (
     "season",
     "details",
@@ -57,7 +56,7 @@ def _session(tmp_path):
 
 
 def _add_player(dbsession, player_id, name, gameweeks=tuple(GAMEWEEK_DATES)):
-    """A player with an unflagged attributes row in each of `gameweeks`."""
+    """Add a player who is available in each of `gameweeks`."""
     player = Player()
     player.player_id = player_id
     player.fpl_api_id = player_id
@@ -79,10 +78,8 @@ def _add_player(dbsession, player_id, name, gameweeks=tuple(GAMEWEEK_DATES)):
 
 @pytest.fixture
 def dbsession(tmp_path):
-    # A fresh database, so cached answers about gameweeks and dates from whichever
-    # database ran before it are wrong for this one. The gameweek lookups are
-    # cached on their arguments and not on the session - see core/caching.py - so
-    # only clearing them keeps the absence resolution reading the fixtures below.
+    # Gameweeks and dates are cached (see core/caching.py), so may be from another
+    # test's database.
     clear_query_caches()
     with _session(tmp_path) as dbsession:
         for gameweek, date in GAMEWEEK_DATES.items():
@@ -100,7 +97,7 @@ def dbsession(tmp_path):
 
 
 def _write_absence_csv(path, date_from, date_until, player="Bob"):
-    """One absence row, in the columns the importer reads."""
+    """Create an absences file with one absence."""
     with open(path, "w", newline="") as outfile:
         writer = csv.DictWriter(outfile, fieldnames=ABSENCE_CSV_COLUMNS)
         writer.writeheader()
@@ -121,13 +118,13 @@ def _write_absence_csv(path, date_from, date_until, player="Bob"):
 
 
 def _load(dbsession, path):
-    """Resolve the csv and write what it says onto the attributes table."""
+    """Load the csv and add its absences to the attributes table."""
     availability = get_availability_from_absences(TEST_SEASON, dbsession, path)
     set_availability(availability, TEST_SEASON, dbsession)
 
 
 def _unavailable_gameweeks(player, gameweeks=tuple(GAMEWEEK_DATES)):
-    """The gameweeks this player is unavailable for, asked about from each."""
+    """The gameweeks this player is unavailable for."""
     return [
         gameweek
         for gameweek in gameweeks
@@ -150,13 +147,11 @@ def test_the_first_gameweek_missed_is_the_first_one_kicking_off_after_it_began(
     dbsession, tmp_path, date_from, expected_gameweek_from, why
 ):
     """
-    An absence beginning on matchday did not stop the player playing that match.
+    A player who gets injured on a matchday was available for that match.
 
-    `date_from` is when the absence began, not the first match missed -
-    Transfermarkt dates it to the day, and three quarters of those days are ones
-    the player's team was not playing. So the first gameweek missed is the first
-    one that kicks off *after* it: a player hurt during Saturday's match is
-    available for Saturday's match, and one ruled out on the Friday is not.
+    `date_from` is the date they were injured, not the first match they missed. So a
+    player injured during Saturday's match was available for it, but one ruled out on
+    the Friday was not.
     """
     player = _add_player(dbsession, 1, "Bob")
     dbsession.commit()
@@ -169,11 +164,9 @@ def test_the_first_gameweek_missed_is_the_first_one_kicking_off_after_it_began(
 
 def test_an_absence_beginning_on_the_last_matchday_covers_nothing(dbsession, tmp_path):
     """
-    Nothing after it kicks off, so there is no gameweek it could have stopped.
+    There are no more matches for the player to miss.
 
-    The resolved first gameweek lands past the end of the season, which the
-    half-open range then covers nothing of - rather than reaching back to the
-    match the player did play.
+    The last match should not be marked as missed, as the player was available for it.
     """
     player = _add_player(dbsession, 1, "Bob")
     dbsession.commit()
@@ -187,10 +180,9 @@ def test_an_absence_beginning_on_the_last_matchday_covers_nothing(dbsession, tmp
 
 def test_an_absence_ending_after_the_season_covers_the_rest_of_it(dbsession, tmp_path):
     """
-    An end date past the last fixture means they never came back that season.
+    A player who returns after the last fixture misses the rest of the season.
 
-    The half-open range therefore ends one past the last gameweek, so a long
-    injury or a mid-season transfer out of the league covers the rest of the season.
+    For example, due to a long injury or a transfer out of the league.
     """
     player = _add_player(dbsession, 1, "Bob")
     dbsession.commit()
@@ -208,10 +200,9 @@ def test_an_absence_ending_after_the_season_covers_the_rest_of_it(dbsession, tmp
 
 def test_an_absence_with_no_end_date_lasts_the_rest_of_the_season(dbsession, tmp_path):
     """
-    A blank end date means the player did not come back.
+    A blank end date means the player did not return that season.
 
-    Every packaged file is a scrape of a season that has finished, so a blank
-    `until` is a season they did not return in.
+    The packaged files are all for seasons that have finished.
     """
     player = _add_player(dbsession, 1, "Bob")
     dbsession.commit()
@@ -223,7 +214,7 @@ def test_an_absence_with_no_end_date_lasts_the_rest_of_the_season(dbsession, tmp
 
 
 def test_a_player_is_found_under_a_differently_spelled_name(dbsession, tmp_path):
-    """Transfermarkt drops the family names the FPL API keeps, among other things."""
+    """For example, the FPL API includes family names that Transfermarkt doesn't."""
     player = _add_player(dbsession, 1, "Matheus Santos Carneiro da Cunha")
     dbsession.commit()
     path = _write_absence_csv(
@@ -236,7 +227,7 @@ def test_a_player_is_found_under_a_differently_spelled_name(dbsession, tmp_path)
 
 
 def test_a_name_that_fits_two_players_is_not_guessed_at(dbsession, tmp_path):
-    """Filing one player's absence against another is worse than filing neither."""
+    """It is better to skip an absence than give it to the wrong player."""
     ward = _add_player(dbsession, 1, "Danny Ward")
     daniel = _add_player(dbsession, 2, "Daniel Ward")
     dbsession.commit()
@@ -255,7 +246,7 @@ def test_the_importer_resolves_the_packaged_path():
 
 
 def test_overlapping_absences_keep_the_one_that_lasts_longest(dbsession, tmp_path):
-    """Two absences over one gameweek: the player is out until the later return."""
+    """If two absences overlap, the player is out until the later return date."""
     _add_player(dbsession, 1, "Bob")
     dbsession.commit()
     path = tmp_path / "a.csv"
@@ -285,7 +276,7 @@ def test_overlapping_absences_keep_the_one_that_lasts_longest(dbsession, tmp_pat
 
 
 def test_a_missing_absences_file_is_not_an_error(dbsession, tmp_path):
-    """A season only gets a file once it has been scraped."""
+    """There is only a file for seasons that have been scraped."""
     assert (
         get_availability_from_absences(TEST_SEASON, dbsession, tmp_path / "nope.csv")
         == {}
@@ -296,7 +287,7 @@ def test_a_missing_absences_file_is_not_an_error(dbsession, tmp_path):
 
 
 def _set_absent(dbsession, player_id, gameweek_from, gameweek_until):
-    """Mark a player absent over a half-open gameweek range, as the csv would."""
+    """Mark a player as absent from `gameweek_from` until before `gameweek_until`."""
     set_availability(
         {
             (player_id, gameweek): Availability(
@@ -321,10 +312,10 @@ def absence_db(dbsession):
 
 def test_a_player_is_absent_from_the_first_gameweek_they_miss(absence_db):
     """
-    The first gameweek missed counts as an absence, not the last one played.
+    A player is unavailable from the first gameweek they miss.
 
-    The recent-minutes guard cannot catch the opening week of an absence, because
-    the minutes it reads are all from before the absence.
+    Their recent minutes won't show that they are out, as they are all from before the
+    absence.
     """
     _set_absent(absence_db, 1, gameweek_from=1, gameweek_until=4)
     player = absence_db.get(Player, 1)
@@ -332,17 +323,15 @@ def test_a_player_is_absent_from_the_first_gameweek_they_miss(absence_db):
     assert player.is_injured_or_suspended(TEST_SEASON, 1, 1)
     assert player.is_injured_or_suspended(TEST_SEASON, 2, 2)
     assert player.is_injured_or_suspended(TEST_SEASON, 3, 3)
-    # the return gameweek is the one they came back in, so they are available again
+    # they are available again in the return gameweek
     assert not player.is_injured_or_suspended(TEST_SEASON, 4, 4)
 
 
 def test_an_absence_ending_the_week_it_began_covers_nothing(absence_db):
     """
-    An absence whose end is its own start gameweek was never missed.
+    An absence that starts and ends in the same gameweek doesn't miss any matches.
 
-    Both ends get the same gameweek when a player is flagged and back before
-    their team plays again, so the range has to be able to be empty even though
-    the first gameweek itself counts.
+    This happens when a player is injured but is back before their team plays again.
     """
     _set_absent(absence_db, 1, gameweek_from=2, gameweek_until=2)
     player = absence_db.get(Player, 1)
@@ -352,27 +341,26 @@ def test_an_absence_ending_the_week_it_began_covers_nothing(absence_db):
 
 def test_an_absence_that_has_not_begun_is_not_known_yet(absence_db):
     """
-    A replay may not rule a player out of a fixture over an injury still to come.
+    A replay should not know about injuries that haven't happened yet.
 
-    The flag lives on the gameweek's own attributes row, so planning from an
-    earlier gameweek reads a row that knows nothing about it, as the real run
-    would not have known either.
+    So a player is only unavailable if they were injured by the gameweek being planned
+    from.
     """
     _set_absent(absence_db, 1, gameweek_from=3, gameweek_until=4)
     player = absence_db.get(Player, 1)
 
-    # planning from gameweek 1: nothing has happened to them yet
+    # planning from gameweek 1, before the injury
     assert not player.is_injured_or_suspended(TEST_SEASON, 1, 3)
 
 
 def test_an_absence_already_under_way_rules_out_the_gameweeks_it_covers(absence_db):
-    """Flagged as at the gameweek being planned from, and not back by the fixture."""
+    """An injured player is unavailable until the gameweek they return."""
     _set_absent(absence_db, 1, gameweek_from=2, gameweek_until=4)
     player = absence_db.get(Player, 1)
 
     assert player.is_injured_or_suspended(TEST_SEASON, 2, 2)
     assert player.is_injured_or_suspended(TEST_SEASON, 2, 3)
-    # the return gameweek is the gameweek they came back in
+    # they are available in the return gameweek
     assert not player.is_injured_or_suspended(TEST_SEASON, 2, 4)
 
 
@@ -386,12 +374,11 @@ def test_an_absence_already_over_rules_out_nothing(absence_db):
 
 def test_a_gameweek_with_no_attributes_row_gets_one(dbsession):
     """
-    An absence beginning before a player joined the league still lands somewhere.
+    A new row is added if the player has no attributes for the first gameweek missed.
 
-    `player_details` has an entry only per gameweek the player was registered at
-    a Premier League club, so a transfer absence covers gameweeks with no row at
-    all. One row at the first gameweek missed is enough: the nearest-gameweek
-    fallback in `Player.get_gameweek_attributes` covers the ones either side.
+    `player_details` only has gameweeks when the player was at a Premier League club, so
+    there are gaps for players who joined or left during the season. One row is enough,
+    as `Player.get_gameweek_attributes` uses the nearest gameweek.
     """
     _add_player(dbsession, 1, "Arriving", gameweeks=(3, 4))
     dbsession.commit()
@@ -404,14 +391,14 @@ def test_a_gameweek_with_no_attributes_row_gets_one(dbsession):
     ).one()
     assert added.chance_of_playing_next_round == 0
     assert added.return_gameweek == 3
-    # price, team and position are carried from the nearest gameweek they have
+    # price, team and position are copied from the nearest gameweek
     assert (added.price, added.team, added.position) == (50, TEAM, "MID")
     assert player.is_injured_or_suspended(TEST_SEASON, 1, 1)
     assert not player.is_injured_or_suspended(TEST_SEASON, 3, 3)
 
 
 def test_a_player_with_no_attributes_at_all_is_skipped(dbsession):
-    """There is no price, team or position to copy, so there is no row to make."""
+    """A row can't be added as there is no price, team or position to copy."""
     player = Player()
     player.player_id = 1
     player.name = "Never Here"

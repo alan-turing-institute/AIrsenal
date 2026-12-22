@@ -1,4 +1,4 @@
-"""What FPL awards for goals, assists, clean sheets, appearances and the rest."""
+"""FPL points for goals, assists, clean sheets etc., and squad and transfer rules."""
 
 from airsenal.game.enums import Position
 
@@ -24,8 +24,8 @@ points_for_red_card = -3
 
 points_for_own_goal = -2
 
-# Neither is predicted - no component models a penalty - but a realised score
-# cannot be broken into components without them.
+# We don't predict penalty saves or misses, but they are needed to calculate the
+# points a player actually scored.
 points_for_penalty_save = 5
 
 points_for_penalty_miss = -2
@@ -43,7 +43,7 @@ points_for_def_cons = 2
 
 
 def get_appearance_points(minutes: float) -> float:
-    """Points for appearing, and more for playing most of the match."""
+    """Points for playing, with more for playing at least 60 minutes."""
     app_points = 0.0
     if minutes > 0:
         app_points = 1
@@ -72,14 +72,14 @@ def free_transfers_after(
     rebuilds_squad: bool = False,
 ) -> int:
     """
-    How many free transfers are left the gameweek after `n_transfers` were made.
+    How many free transfers are available the gameweek after making `n_transfers`.
 
-    One is added per gameweek, capped at `max_free_transfers`, and the result is never
-    below 1.
+    One is added each gameweek, up to `max_free_transfers`, and there is always at
+    least one.
 
     Args:
-        rebuilds_squad: True for a wildcard or free hit, which leave the count
-            untouched rather than consuming or accruing anything.
+        rebuilds_squad: True for a wildcard or free hit, which don't change the number
+            of free transfers.
     """
     if rebuilds_squad:
         return prev_free_transfers

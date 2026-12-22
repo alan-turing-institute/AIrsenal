@@ -1,9 +1,8 @@
 """
-Logging in to the FPL account service, by OAuth/PKCE.
+Logging in to an FPL account, using OAuth/PKCE.
 
-This module owns the session every request goes out on, the credentials, the
-bearer header a successful login produces, and whether an attempt has already
-been made and failed.
+This stores the session used for all FPL requests, the user's credentials, the
+authorisation header from a successful login, and whether logging in has already failed.
 
 Thanks to @Moose on the FPLDev Discord for the authentication implementation.
 """
@@ -63,7 +62,7 @@ def generate_code_challenge(verifier: str) -> str:
 
 
 class _LoginStepError(Exception):
-    """A login step that could not go on, and the message saying which."""
+    """A login step failed, with a message saying which one."""
 
 
 def _ask_yes_no(prompt: str) -> bool:
@@ -75,7 +74,7 @@ def _ask_yes_no(prompt: str) -> bool:
 
 
 def _json_fields(response: Any, *keys: str, msg: str) -> list[Any]:
-    """The named fields of a JSON response, or a failed step saying `msg`."""
+    """Get fields from a JSON response, or raise a login error with `msg`."""
     try:
         body = response.json()
         return [body[key] for key in keys]
@@ -84,14 +83,14 @@ def _json_fields(response: Any, *keys: str, msg: str) -> list[Any]:
 
 
 def _search(pattern: str, text: str, msg: str) -> str:
-    """The first group of `pattern` in `text`, or a failed step saying `msg`."""
+    """The first group of `pattern` in `text`, or raise a login error with `msg`."""
     if match := re.search(pattern, text):
         return match.group(1)
     raise _LoginStepError(msg)
 
 
 class FPLAuth:
-    """The session an FPL request goes out on, and how it comes to be authorised."""
+    """The session used for FPL API requests, and logging in to it."""
 
     def __init__(self, session: Session | None = None) -> None:
         self.session: Session = session or requests.Session(impersonate="chrome")
@@ -128,13 +127,11 @@ class FPLAuth:
 
     def _login_flow(self) -> None:
         """
-        Run the OAuth/PKCE exchange, or return without doing anything.
+        Log in with OAuth/PKCE.
 
-        Returns early - leaving `logged_in` False and raising nothing - when a
-        session is already authenticated, when a previous attempt failed, or when
-        there are no stored credentials and the user declines the interactive
-        prompt. Callers must therefore check `logged_in` rather than assume a
-        clean return means success.
+        This does nothing if already logged in, if a previous attempt failed, or if
+        there are no saved credentials and the user chooses not to enter them. There is
+        no error in these cases, so check `logged_in` to see whether it succeeded.
         """
         if self.logged_in:
             return
@@ -175,7 +172,7 @@ class FPLAuth:
         self.get_fpl_credentials()
 
     def _authorise(self, code_verifier: str) -> tuple[str, str]:
-        """Request the authorisation page, and read its access token and state."""
+        """Request the authorisation page, and get its access token and state."""
         params = {
             "client_id": CLIENT_ID,
             "redirect_uri": REDIRECT_URI,
@@ -198,7 +195,7 @@ class FPLAuth:
         return access_token, state
 
     def _sign_on(self, access_token: str) -> str:
-        """Sign on in an interaction the access token starts; return its dvResponse."""
+        """Sign on with the user's credentials, and return the dvResponse."""
         headers = {
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
@@ -269,7 +266,7 @@ class FPLAuth:
         return dv_response
 
     def _resume(self, dv_response: str, state: str) -> str:
-        """Resume the OAuth flow, and read the auth code from its redirect."""
+        """Resume the OAuth flow, and get the auth code from its redirect."""
         response = self.session.post(
             LOGIN_URLS["resume"],
             data={"dvResponse": dv_response, "state": state},
@@ -299,7 +296,7 @@ class FPLAuth:
         return access_token
 
     def _check_team_access(self) -> None:
-        """Check the new header can read the entry's own data."""
+        """Check that the new header gives access to the entry's data."""
         response = get_json(self.session, LOGIN_URLS["me"], headers=self.headers)
         if "player" not in response:
             msg = "All login steps succeeded but team data retrieval failed."

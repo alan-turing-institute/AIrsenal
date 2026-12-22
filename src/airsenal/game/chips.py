@@ -1,11 +1,10 @@
 """
-How many of each chip a season gives, and when each one can be played.
+How many of each chip are available in a season, and when they can be played.
 
-A season's chips come in two halves, split after `FIRST_HALF_LAST_GAMEWEEK`: a
-chip from the first half has to be played by then, and the second half gives a
-new one. Every season has had two wildcards split that way. From
-`EVERY_CHIP_TWICE_FROM` every other chip is split the same way; before it, each
-of them came once, to be played at any point in the season.
+There are two wildcards each season: one to use by `FIRST_HALF_LAST_GAMEWEEK`, and
+one for the rest of the season. From the `EVERY_CHIP_TWICE_FROM` season onwards this
+is also true for all the other chips. Before then there was only one of each, which
+could be played at any point in the season.
 """
 
 from collections.abc import Iterable
@@ -18,7 +17,7 @@ EVERY_CHIP_TWICE_FROM = "2526"
 
 
 def comes_twice(chip: Chip, season: str) -> bool:
-    """Whether the season gives one of `chip` for each half."""
+    """Whether there is one of `chip` for each half of the season."""
     return chip is Chip.WILDCARD or season_str_to_year(season) >= season_str_to_year(
         EVERY_CHIP_TWICE_FROM
     )
@@ -35,11 +34,11 @@ def chips_used_up(
     season: str,
 ) -> tuple[Chip, ...]:
     """
-    The chips `chips_played` leaves nothing of to play in `gameweek`.
+    The chips that can't be played in `gameweek` because they have been used already.
 
     Args:
-        chips_played: (gameweek, chip) for each gameweek played so far, with None
-            for a gameweek that played none.
+        chips_played: (gameweek, chip) for each gameweek played so far, with None if
+            no chip was played.
     """
     return tuple(
         chip

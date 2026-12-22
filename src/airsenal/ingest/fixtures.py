@@ -93,5 +93,5 @@ def make_fixture_table(
             fill_fixtures_from_file(
                 data_file(f"results_{season}.csv"), season, dbsession=dbsession
             )
-    # gameweek lookups are cached, and every one of them reads this table
+    # cached gameweek queries use this table, so are now out of date
     clear_query_caches()

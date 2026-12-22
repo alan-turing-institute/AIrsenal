@@ -1,7 +1,7 @@
 """
-Which season it is, and how a season is written.
+The current season, and working with season strings.
 
-A season is the string `"2122"` for 2021/22 - the last two digits of each year.
+Seasons are written as the last two digits of each year, e.g. `"2122"` for 2021/22.
 """
 
 from datetime import datetime

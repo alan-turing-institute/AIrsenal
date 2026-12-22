@@ -1,17 +1,14 @@
 """
-Every swappable component, checked the same way.
+Tests that apply to every model and optimizer that can be chosen by name.
 
-There are eight kinds of pluggable component - `docs/adding-a-model.md` lists
-them - and each keeps a plain dict of name to factory in its own package's
-`__init__.py`. All eight are in `TABLES`, so adding an implementation means
-adding one entry and that entry is covered here automatically: it must build
-with no arguments, provide the method its protocol names, and - for the six
-kinds a flag selects by name - be reachable by that name from the command line.
+There are eight kinds of component (see `docs/adding-a-model.md`), each with a dict of
+names to classes or functions in its package's `__init__.py`. These are all in `TABLES`,
+so anything added to them is tested automatically. Every component must work with no
+arguments, and have the methods in its protocol.
 
-Two kinds have no flag of their own and are deliberately absent from
-`NAMING_FLAGS`. `PointsConfig` turns the optional point components off rather
-than selecting one, and which transfer strategy runs is decided by the move
-rather than by the user.
+Six of the kinds can also be chosen on the command line, and are in `NAMING_FLAGS`. The
+others are point components, which can only be turned on or off, and transfer
+strategies, which depend on the move being made.
 """
 
 import pytest
@@ -46,7 +43,7 @@ ENTRIES = [(kind, name) for kind, (table, _) in TABLES.items() for name in table
 
 @pytest.mark.parametrize(("kind", "name"), ENTRIES)
 def test_every_entry_builds_with_no_arguments(kind, name):
-    """The tables promise zero-argument factories; a config must default itself."""
+    """Every component can be created without any arguments."""
     table, _methods = TABLES[kind]
     assert table[name]() is not None
 
@@ -54,12 +51,11 @@ def test_every_entry_builds_with_no_arguments(kind, name):
 @pytest.mark.parametrize(("kind", "name"), ENTRIES)
 def test_every_entry_provides_its_protocol(kind, name):
     """
-    Every entry has the method its protocol names, and it is callable.
+    Every component has the methods in its protocol.
 
-    The protocols are deliberately not runtime_checkable: isinstance against one
-    only checks the names exist. This checks the callables; the type checker checks the
-    shapes, because each table is annotated with its protocol where it is
-    defined.
+    The type checker checks their arguments and return types, using the type of each
+    table. We don't use isinstance (with runtime_checkable protocols), as it only checks
+    that the names exist.
     """
     table, methods = TABLES[kind]
     component = table[name]()
@@ -85,10 +81,10 @@ NAMING_FLAGS = {
 def test_every_name_is_reachable_from_the_command_line(kind, command, flag):
     """Every name in a table can be selected by its command-line flag."""
     table, _methods = TABLES[kind]
-    # a narrow terminal wraps a long option name mid-word, so ask for a wide one
+    # use a wide terminal, so that long names aren't split across lines
     result = CliRunner(env={"COLUMNS": "200"}).invoke(app, [*command.split(), "--help"])
     assert result.exit_code == 0, result.output
-    # Rich wraps help text, so compare on whitespace-collapsed output
+    # remove any line breaks added by Rich
     help_text = " ".join(result.output.split())
     assert flag in help_text
     for name in table:

@@ -16,8 +16,8 @@ from airsenal.game.scoring import (
     free_transfers_after,
 )
 
-# Chips that are given a letter of their own because they replace the squad
-# outright, so the number of transfers is not a meaningful part of the move.
+# Chips that replace the whole squad, so their labels don't include a number of
+# transfers.
 _SQUAD_CHIP_LABELS = {Chip.WILDCARD: "W", Chip.FREE_HIT: "F"}
 # Chips that are played alongside an ordinary number of transfers.
 _TRANSFER_CHIP_LABELS = {Chip.TRIPLE_CAPTAIN: "T", Chip.BENCH_BOOST: "B"}
@@ -141,7 +141,7 @@ class ChipSchedule:
             if existing is not None:
                 msg = f"Cannot play {existing} and {Chip(chip)} in the same gameweek"
                 raise ValueError(msg)
-            # A definite chip displaces the optional ones for that gameweek.
+            # A chip that must be played replaces the optional ones for that gameweek.
             schedule[int(gameweek)] = GameweekChips(chip_to_play=Chip(chip))
 
         return cls(schedule)
@@ -178,14 +178,14 @@ def calc_free_transfers(
 @dataclass(frozen=True)
 class ChipGameweeks:
     """
-    Which gameweek to play each chip in, as the CLI takes it.
+    Which gameweek to play each chip in, as given to the CLI.
 
-    -1 never, 0 any gameweek the search likes, n that gameweek. `played` is
-    (gameweek, chip) for each chip already spent, which a replay accumulates as
-    it goes; a live run leaves it empty and says -1 for a spent chip instead.
+    Each is -1 to never play the chip, 0 to let the search choose the gameweek, or
+    the gameweek to play it in. `played` has the (gameweek, chip) of each chip
+    already used in a replay. In a live run it is empty, and used chips are set to -1.
 
-    With `heuristic`, the four gameweeks are not used: once the squad is known,
-    `optimization.chip_timing` decides them from the fixtures.
+    With `heuristic`, the four gameweeks are ignored, and `optimization.chip_timing`
+    chooses them from the fixtures instead.
     """
 
     wildcard: int = -1
@@ -196,11 +196,11 @@ class ChipGameweeks:
     heuristic: bool = False
 
     def after_playing(self, chip: Chip, gameweek: int) -> "ChipGameweeks":
-        """The same chip gameweeks, with `chip` spent in `gameweek`."""
+        """A copy with `chip` recorded as played in `gameweek`."""
         return replace(self, played=(*self.played, (gameweek, chip)))
 
     def items(self) -> list[tuple[Chip, int]]:
-        """Each chip with the gameweek it is wanted in."""
+        """Each chip and the gameweek setting for it."""
         return [
             (Chip.WILDCARD, self.wildcard),
             (Chip.FREE_HIT, self.free_hit),

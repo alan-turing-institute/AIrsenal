@@ -1,9 +1,8 @@
 """
-How a player is represented inside a squad.
+The classes used for players in a squad.
 
-`CandidatePlayer` is a real player, with a price and predicted points.
-`DummyPlayer` fills a slot the search has not decided yet. `SquadPlayer` is
-either - it is what a `Squad` holds fifteen of.
+`CandidatePlayer` is a real player, with a price and predicted points. `DummyPlayer` is
+a placeholder for a player that is not being optimised. A `SquadPlayer` can be either.
 """
 
 import uuid
@@ -21,11 +20,10 @@ from airsenal.game.season import CURRENT_SEASON
 
 class CandidatePlayer:
     """
-    A real player the optimizer can buy, hold or sell.
+    A real player that the optimizer can buy, keep or sell.
 
-    Wraps the database `Player` with what a search needs and the row does not
-    have: a purchase price, predicted points per gameweek, and where in the
-    lineup it has been placed.
+    This adds things needed by the optimizer to the database `Player`: their purchase
+    price, predicted points in each gameweek, and place in the lineup.
     """
 
     def __init__(
@@ -78,25 +76,24 @@ class CandidatePlayer:
         return self.display_name or self.name
 
     def __copy__(self) -> Self:
-        """A shallow copy, skipping `copy.copy`'s generic path: squads make many."""
+        """A shallow copy, faster than the default as squads are copied often."""
         new = object.__new__(type(self))
         new.__dict__.update(self.__dict__)
         return new
 
     def __getstate__(self) -> dict[str, Any]:
         """
-        Drop the database session when pickling.
+        Remove the database session when pickling.
 
-        A Session is bound to a connection and cannot be pickled, but Squad - which
-        holds CandidatePlayers - is pickled onto the transfer optimiser's
-        multiprocessing queue and by fastcopy.
+        A Session can't be pickled, but squads (which contain CandidatePlayers) need to
+        be, for the transfer optimiser's multiprocessing queue and fastcopy.
         """
         state = self.__dict__.copy()
         state["dbsession"] = None
         return state
 
     def calc_predicted_points(self, tag: str) -> None:
-        """Load this tag's predictions into `predicted_points`, keyed by gameweek."""
+        """Add this tag's predicted points for each gameweek to `predicted_points`."""
         if tag not in self.predicted_points:
             self.predicted_points[tag] = get_predicted_points_for_player(
                 self.player_id, tag, season=self.season, dbsession=self.dbsession
@@ -105,12 +102,12 @@ class CandidatePlayer:
 
 class CandidateCache:
     """
-    Candidate players built once each, for a search that tries them in many squads.
+    A cache of candidate players, for searches that try each one in many squads.
 
-    Building one reads its team, position and price from every attribute row the
-    player has; trying every pair of transfers would otherwise do that for the same
-    player thousands of times. Add a `copy.copy` of an entry to a squad, not the
-    entry itself, so each squad's lineup flags stay its own.
+    Creating a candidate is slow, as it uses all the player's attributes to get their
+    team, position and price, and a search may need the same player thousands of times.
+    Add a `copy.copy` of the candidate to a squad, not the candidate itself, as each
+    squad needs its own lineup.
     """
 
     def __init__(self, gameweek: int, season: str) -> None:
@@ -122,7 +119,7 @@ class CandidateCache:
     def reuse(
         cls, candidates: "CandidateCache | None", gameweek: int, season: str
     ) -> "CandidateCache":
-        """`candidates` if it prices players as at `gameweek` of `season`, else new."""
+        """`candidates` if it is for this gameweek and season, else a new cache."""
         if (
             candidates is not None
             and candidates.gameweek == gameweek
@@ -133,10 +130,9 @@ class CandidateCache:
 
     def get(self, player: "Player | SquadPlayer") -> "SquadPlayer":
         """
-        The candidate for `player`, built on first request.
+        The candidate for `player`, created the first time it is needed.
 
-        Anything already a squad player is its own candidate, as `add_player`
-        takes it.
+        If `player` is already a squad player it is returned unchanged.
         """
         if not isinstance(player, Player):
             return player
@@ -148,7 +144,7 @@ class CandidateCache:
 
 
 class DummyPlayer:
-    """A placeholder that fills a squad slot the optimizer is not choosing."""
+    """A placeholder for a player that the optimizer is not choosing."""
 
     def __init__(
         self,
@@ -177,10 +173,10 @@ class DummyPlayer:
         self.season = "DUMMY"
 
     def calc_predicted_points(self, tag: str) -> None:
-        """Nothing to look up: a dummy's points are fixed at construction."""
+        """Does nothing, as a dummy's points are set when it is created."""
 
     def __copy__(self) -> Self:
-        """A shallow copy, skipping `copy.copy`'s generic path: squads make many."""
+        """A shallow copy, faster than the default as squads are copied often."""
         new = object.__new__(type(self))
         new.__dict__.update(self.__dict__)
         return new
@@ -191,7 +187,7 @@ type SquadPlayer = CandidatePlayer | DummyPlayer
 
 def bench_position(player: SquadPlayer) -> int:
     """
-    Where a benched player sits in the substitution order.
+    A substitute's place in the bench order.
 
     Set by `order_substitutes`.
     """

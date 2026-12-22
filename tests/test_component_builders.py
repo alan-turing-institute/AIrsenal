@@ -1,4 +1,4 @@
-"""Every swappable kind is built the same way: `build_<kind>(name, **overrides)`."""
+"""Tests for creating components with `build_<kind>(name, **overrides)`."""
 
 import pytest
 
@@ -27,7 +27,7 @@ BUILDERS = {
 
 @pytest.mark.parametrize("kind", BUILDERS)
 def test_every_kind_builds_from_no_arguments_at_all(kind):
-    """Each builder defaults to its kind's default name."""
+    """The default component is created if no name is given."""
     assert BUILDERS[kind]() is not None
 
 

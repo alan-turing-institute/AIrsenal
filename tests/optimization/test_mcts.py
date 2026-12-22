@@ -1,9 +1,9 @@
 """
-The Monte Carlo transfer search, on a tree whose scores are made up.
+Tests for the Monte Carlo tree search for transfers, with made-up scores.
 
-Each move scores a fixed number of points that depends only on the move and its
-gameweek, so the best plan can be found by brute force and compared. Workers are
-threads rather than forked processes, which pytest on macOS cannot fork safely.
+The score of each move only depends on the move and the gameweek, so the best plan can
+also be found by checking them all. The workers are threads rather than processes, as
+forking isn't safe with pytest on macOS.
 """
 
 import threading
@@ -35,7 +35,7 @@ GAMEWEEKS = [5, 6, 7]
 
 
 def _points(move: GameweekMove, gameweek: int) -> float:
-    """An arbitrary, deterministic score with a best plan that is not all one move."""
+    """A made-up score, where the best plan has different moves each gameweek."""
     if move.chip is Chip.WILDCARD:
         return 9.0 if gameweek == 6 else 1.0
     return float((move.n_transfers * gameweek) % 5) + 0.5 * move.n_transfers
@@ -47,7 +47,7 @@ class _Squad:
 
 @pytest.fixture(autouse=True)
 def made_up_scores(monkeypatch):
-    """Score every move with `_points`, and a held squad as worth nothing more."""
+    """Score every move with `_points`, and the baseline plan as zero."""
     calls = []
 
     def make_best_transfers(request: TransferRequest, strategy):
@@ -79,7 +79,7 @@ def made_up_scores(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def thread_workers(monkeypatch):
-    """Make nodes on threads, started the way the forked workers are."""
+    """Use threads for the workers instead of forked processes."""
 
     def executor(request, config):
         return ThreadPoolExecutor(
@@ -149,7 +149,7 @@ def _brute_force(request: TransferSearchRequest) -> tuple[float, int]:
 )
 @pytest.mark.parametrize("num_thread", [1, 4])
 def test_a_budget_as_big_as_the_tree_finds_the_best_plan(request_, num_thread):
-    """Once every node is made, the search is exhaustive, and must agree with it."""
+    """If every node is searched, it must find the best plan."""
     best, n_nodes = _brute_force(request_)
     optimizer = MCTSOptimizer(
         MCTSConfig(max_expansions=10 * n_nodes, num_thread=num_thread, seed=0)
@@ -171,7 +171,7 @@ def test_a_budget_as_big_as_the_tree_finds_the_best_plan(request_, num_thread):
     ids=["defaults", "no hit limit", "wildcard any gameweek"],
 )
 def test_the_tree_is_sized_in_the_nodes_a_search_makes(request_):
-    """What the automatic optimizer compares with the MCTS budget."""
+    """The automatic optimizer compares this with the MCTS budget."""
     _, n_nodes = _brute_force(request_)
 
     assert count_tree_nodes(request_, every_transfer_count=True) == n_nodes
@@ -180,10 +180,9 @@ def test_the_tree_is_sized_in_the_nodes_a_search_makes(request_):
 @pytest.mark.parametrize("num_thread", [1, 4])
 def test_the_search_stops_once_every_node_is_made(made_up_scores, num_thread):
     """
-    The rest of the budget would only revisit plans already finished.
+    Using the rest of the budget would only repeat plans already searched.
 
-    With workers, a node must not be closed off while a move below it is still
-    out, or the subtree that move starts would never be searched.
+    A node isn't complete until the workers have finished all the moves below it.
     """
     request = _request(TransferConstraints(max_total_hit=None, max_opt_transfers=3))
     _, n_nodes = _brute_force(request)
@@ -217,7 +216,7 @@ def test_the_budget_is_counted_in_nodes_made(
 
 
 def test_the_result_is_the_best_plan_it_finished():
-    """Not the most-visited path, which can be a worse plan."""
+    """The most visited path may not be the best plan."""
     result = MCTSOptimizer(MCTSConfig(max_expansions=15, seed=1)).search(
         _request(TransferConstraints(max_total_hit=None, max_opt_transfers=3))
     )
@@ -233,7 +232,7 @@ def test_the_baseline_is_there_even_when_the_search_never_reached_it():
 
 
 def test_a_budget_too_small_to_finish_a_plan_still_moves():
-    """The best partial plan is finished by holding its squad, not dropped."""
+    """The best incomplete plan is used, with no transfers for the rest of it."""
     request = _request(gameweeks=list(range(5, 15)))
 
     search = mcts._Search(request, MCTSConfig(max_expansions=6, num_thread=1, seed=0))
@@ -251,7 +250,7 @@ def test_a_budget_too_small_to_finish_a_plan_still_moves():
 
 
 def test_no_legal_move_leaves_the_baseline_alone():
-    """--max-transfers 0 with a full bank of free transfers admits nothing."""
+    """No moves are legal with the most free transfers and --max-transfers 0."""
     request = _request(
         TransferConstraints(max_opt_transfers=0),
         num_free_transfers=5,
@@ -263,7 +262,7 @@ def test_no_legal_move_leaves_the_baseline_alone():
 
 
 def test_a_seed_makes_a_single_worker_search_repeatable():
-    """With workers, the order nodes come back in is up to the workers."""
+    """With several workers, nodes can finish in a different order each time."""
     request = _request(TransferConstraints(max_total_hit=None, max_opt_transfers=3))
     config = MCTSConfig(max_expansions=10, num_thread=1, seed=3)
 
@@ -276,9 +275,9 @@ def test_a_seed_makes_a_single_worker_search_repeatable():
 
 
 def test_workers_make_nodes_at_the_same_time(monkeypatch, made_up_scores):
-    """Up to `num_thread` moves are out at once, not one after another."""
+    """Up to `num_thread` moves are searched at the same time."""
     num_thread = 3
-    # every worker must be inside at once for any of them to get past it
+    # no worker can continue until they have all reached this
     barrier = threading.Barrier(num_thread, timeout=10)
     make = mcts.make_best_transfers
 
@@ -299,10 +298,10 @@ def test_workers_make_nodes_at_the_same_time(monkeypatch, made_up_scores):
 
 def test_a_node_is_not_closed_off_while_a_move_below_it_is_out():
     """
-    Otherwise the search stops early and the moves still out are never used.
+    The search must wait for all the moves being searched by workers.
 
-    A one-gameweek window, so every move made is a finished plan: once the first
-    comes back, every node the root has is done, but the others are still out.
+    With one gameweek, every move is a complete plan. After the first finishes, all the
+    nodes added so far are complete, but others are still being searched.
     """
     request = _request(
         TransferConstraints(max_total_hit=None, max_opt_transfers=3), gameweeks=[5]
@@ -329,7 +328,7 @@ def test_a_node_is_not_closed_off_while_a_move_below_it_is_out():
 
 
 def test_a_move_being_made_steers_the_next_choice_away():
-    """A subtree with a move out counts it as a visit, so UCB1 favours the other."""
+    """Moves being searched count as visits, so UCB1 prefers other parts of the tree."""
     search = mcts._Search(_request(), MCTSConfig(num_thread=2, seed=0))
     parent = search.root
     parent.untried = []
@@ -346,6 +345,6 @@ def test_a_move_being_made_steers_the_next_choice_away():
 
 
 def test_the_mcts_is_a_named_transfer_optimizer():
-    """Adding it is a table entry: `--transfer-optimizer mcts` builds it."""
+    """It can be used with `--transfer-optimizer mcts`."""
     assert "mcts" in TRANSFER_OPTIMIZERS
     assert isinstance(build_transfer_optimizer("mcts"), MCTSOptimizer)

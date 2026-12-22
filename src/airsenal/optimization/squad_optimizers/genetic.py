@@ -1,4 +1,4 @@
-"""The genetic algorithm, behind the squad-optimizer interface."""
+"""A `SquadOptimizer` that uses the genetic algorithm."""
 
 from airsenal.optimization.protocols import SquadRequest
 from airsenal.optimization.squad_optimizers.genetic_algorithm import (

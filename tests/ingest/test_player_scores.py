@@ -1,10 +1,9 @@
 """
-The availability recorded against a past performance is the one on match day.
+A player's availability in `PlayerScore` is from the day of the match.
 
-`PlayerAttributes` records what was known at each gameweek's deadline, because
-that is when a squad is picked. `PlayerScore` records what was known on the
-morning of that particular kickoff, because that is what explains the minutes.
-A double gameweek has one of the first and two of the second.
+This is different to `PlayerAttributes`, which has their availability at the gameweek's
+deadline, when you pick your squad. In a double gameweek a player has one row in
+`PlayerAttributes` but two in `PlayerScore`.
 """
 
 import datetime
@@ -33,7 +32,7 @@ from airsenal.ingest.player_scores import (
 
 SEASON = "2526"
 GAMEWEEK = 5
-# A gameweek spread over three days, as a real one is.
+# A gameweek with matches over three days
 KICKOFFS = ["2025-09-20T14:00:00Z", "2025-09-21T14:00:00Z", "2025-09-22T20:00:00Z"]
 
 
@@ -75,7 +74,7 @@ def _player():
 
 
 def _history(rows):
-    """This player's rows of the attributes history, as the caller filters them."""
+    """The player's rows from the attributes history."""
     frame = pd.DataFrame(rows, columns=["day", "news", "chance_of_playing_next_round"])
     frame["chance_of_playing_next_round"] = frame[
         "chance_of_playing_next_round"
@@ -89,11 +88,10 @@ def _fixture_on(dbsession, kickoff):
 
 def test_the_status_is_the_one_on_the_day_of_that_kickoff(dbsession):
     """
-    Not the gameweek's first day: a player can be ruled out between the two.
+    A player can be ruled out after the gameweek has started.
 
-    The Monday-night fixture of a gameweek that began on Saturday is played two
-    days after the deadline, and the squad that picked them cannot be unpicked -
-    but what they were fit for on the Monday is what their minutes reflect.
+    For a match on Monday night, we want to know whether they were fit on Monday, rather
+    than when the gameweek started on Saturday.
     """
     history = _history(
         [
@@ -116,11 +114,10 @@ def test_the_status_is_the_one_on_the_day_of_that_kickoff(dbsession):
 
 def test_known_future_unavailability_is_read_from_the_deadline_instead(dbsession):
     """
-    The API flags international duty on match day for the gameweek *after* it.
+    News about international duty can be for the *next* gameweek, not this one.
 
-    Taking that at face value would record a player who played 90 minutes as
-    having been unavailable for the match they played, so for the handful of news
-    texts that mean "not this gameweek, the next one" the deadline-day row wins.
+    Otherwise a player could be marked as unavailable for a match they played in. For
+    these types of news, the availability at the deadline is used instead.
     """
     history = _history(
         [
@@ -137,7 +134,7 @@ def test_known_future_unavailability_is_read_from_the_deadline_instead(dbsession
 
 
 def test_an_ordinary_injury_on_match_day_is_not_second_guessed(dbsession):
-    """Only the news texts that name a future commitment get the deadline row."""
+    """The deadline is only used for news about the next gameweek."""
     history = _history(
         [
             (datetime.date(2025, 9, 20), None, 100),
@@ -153,7 +150,7 @@ def test_an_ordinary_injury_on_match_day_is_not_second_guessed(dbsession):
 
 
 def test_a_match_before_the_daily_dump_started_has_no_status(dbsession):
-    """The history begins on 12 September 2025; there is nothing to read before it."""
+    """The history starts on 12 September 2025."""
     fixture = Fixture()
     fixture.date = "2025-08-16T14:00:00Z"
     fixture.gameweek = 1
@@ -190,10 +187,10 @@ def _attributes(dbsession, gameweek, news, chance, return_gameweek=None):
 
 def test_a_season_before_the_history_falls_back_to_the_attributes_row(dbsession):
     """
-    Which is where the Transfermarkt scrape lands, for every season before 2526.
+    The attributes have the absences from Transfermarkt, for seasons before 2526.
 
-    `exclude_unavailable` treats a null chance of playing as available, so without
-    it a match a player missed injured would count towards their recent minutes.
+    Without them, `exclude_unavailable` would count matches a player missed through
+    injury in their recent minutes.
     """
     player = _player()
     dbsession.add(player)
@@ -208,7 +205,7 @@ def test_a_season_before_the_history_falls_back_to_the_attributes_row(dbsession)
 
 
 def test_the_history_wins_where_it_covers_the_day(dbsession):
-    """It is a match-day answer, where the attributes row is a deadline-day one."""
+    """The history is from the day of the match, but the attributes are not."""
     player = _player()
     dbsession.add(player)
     _attributes(dbsession, GAMEWEEK, "Scraped injury", 0, 8)
@@ -223,10 +220,9 @@ def test_the_history_wins_where_it_covers_the_day(dbsession):
 
 def test_a_day_the_history_covers_but_has_nothing_to_say_is_still_an_answer(dbsession):
     """
-    A covered day on which the API reported nothing means the player was fine.
+    If the history has no news for a player that day, they were available.
 
-    That is not the same as the day being uncovered, and must not reach past it
-    for a scrape that says otherwise.
+    The attributes are only used for days that are missing from the history.
     """
     player = _player()
     dbsession.add(player)
@@ -253,7 +249,7 @@ def test_no_attributes_row_for_the_gameweek_means_no_status(dbsession):
 
 
 def test_an_opponent_from_the_api_is_named_from_that_season(monkeypatch, dbsession):
-    """Team ids are per season, so the opponent is looked up in the season filled."""
+    """Team ids change each season, so the opponent must be from the same season."""
     past_season = "2425"
 
     class Fetcher:
@@ -286,7 +282,7 @@ def test_an_opponent_from_the_api_is_named_from_that_season(monkeypatch, dbsessi
 
 
 def test_whether_a_player_started_is_copied_from_the_match_data(monkeypatch, dbsession):
-    """`starts` is in the API and the packaged files, and needs no mapping."""
+    """`starts` has the same name in the API and the packaged files."""
     monkeypatch.setattr(
         player_scores, "get_availability_for_fixture", lambda *_a: (None, None)
     )

@@ -1,10 +1,9 @@
 """
 Filling the attributes table from the FPL API.
 
-Every player gets one row for the gameweek being filled, and then a row per
-gameweek they have already played. The two are written in the same loop, which is
-what these cover: the gameweek being filled has to survive the walk back through a
-player's history, for that player and for the one after them.
+Each player gets one row for the current gameweek, and one for each gameweek they have
+already played. These are added in the same loop, so these tests check that they don't
+get mixed up.
 """
 
 from datetime import date
@@ -33,9 +32,8 @@ PLAYED_IN = [1, 2, 3, 4]
 def dbsession():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    # `autoflush=False`, as `db.session.create_session` does. It is not a detail:
-    # with autoflush on, a query flushes whatever the ingest has just added and
-    # so always sees it, which is exactly the thing the real session does not do.
+    # `autoflush=False` is important, as in `db.session.create_session`. It means that
+    # queries don't include rows that have been added but not committed.
     session = sessionmaker(bind=engine, autoflush=False)()
     for api_id in (101, 102):
         player = Player()
@@ -49,7 +47,7 @@ def dbsession():
 
 
 def test_a_player_under_two_names_is_filled_once(dbsession):
-    """A past season's file can list one person under an old spelling as well."""
+    """A past season's file can have the same player with two different spellings."""
     rows = [{"gameweek": "1", "value": "45", "played_for": "BRE", "position": "MID"}]
     mapping = PlayerMapping()
     mapping.player_id = 1
@@ -64,7 +62,7 @@ def test_a_player_under_two_names_is_filled_once(dbsession):
 
 
 class FakeFetcher:
-    """The three calls `fill_attributes_table_from_api` makes, and nothing else."""
+    """The parts of FPLDataFetcher used by `fill_attributes_table_from_api`."""
 
     def __init__(self, api_ids):
         self._api_ids = api_ids
@@ -100,7 +98,7 @@ class FakeFetcher:
         }
 
     def get_gameweek_data_for_player(self, player_api_id, gameweek=None):  # noqa: ARG002
-        """As the real one: every gameweek the player has played, keyed by gameweek."""
+        """Data for every gameweek the player has played, by gameweek."""
         return {
             played_in: [
                 {
@@ -128,13 +126,13 @@ def api(monkeypatch):
         attributes_module, "next_gameweek", lambda *a, **k: GAMEWEEK_BEING_FILLED
     )
     monkeypatch.setattr(attributes_module, "get_team_name", lambda *a, **k: "ARS")
-    # The history rows need a fixture to be attributable to a team; without one
-    # the walk logs and moves on, which is all this needs it to do.
+    # Past gameweeks are skipped if the fixture isn't found, as it's needed to get the
+    # player's team
     monkeypatch.setattr(attributes_module, "find_fixture", lambda *a, **k: None)
 
 
 def current_rows(dbsession):
-    """The attributes written for the gameweek being filled, by player."""
+    """The attributes added for the current gameweek, by player."""
     rows = dbsession.scalars(
         select(PlayerAttributes).where(
             PlayerAttributes.gameweek == GAMEWEEK_BEING_FILLED
@@ -144,13 +142,13 @@ def current_rows(dbsession):
 
 
 def test_every_player_gets_a_row_for_the_gameweek_being_filled(dbsession, api):
-    """Not for whichever gameweek the previous player's history happened to end on."""
+    """The gameweek should not be affected by the previous player's history."""
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     assert sorted(current_rows(dbsession)) == [1, 2]
 
 
 def test_the_second_players_row_carries_that_players_own_price(dbsession, api):
-    """A row filed under the wrong gameweek takes its player's data with it."""
+    """Each player's row has their own price."""
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     rows = current_rows(dbsession)
     assert rows[1].price == 151
@@ -179,10 +177,10 @@ def test_a_players_birth_date_and_region_are_kept_on_the_player(dbsession, api):
 
 def test_nothing_is_written_for_a_gameweek_that_was_only_walked_over(dbsession, api):
     """
-    The history walk writes rows of its own, but only where it found a fixture.
+    Rows are only added for past gameweeks if the fixture is found.
 
-    With no fixture it writes none, so any row in a past gameweek here is the
-    current-gameweek row having landed in the wrong place.
+    There are no fixtures here, so any row for a past gameweek must be the current
+    gameweek's data in the wrong place.
     """
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     written = dbsession.scalars(
@@ -268,11 +266,10 @@ def _absences(monkeypatch, availability):
 
 def test_the_history_wins_where_it_has_something_to_say(availability_db, monkeypatch):
     """
-    The history is what the FPL API reported at the time.
+    The history is used instead of the absences csv if a gameweek is in both.
 
-    The absences csv is a retrospective Transfermarkt scrape, so where the two
-    disagree about a gameweek the history is the better answer - including when
-    it says the player was fine and the scrape says they were not.
+    The history is what the FPL API said at the time, whereas the absences are from
+    Transfermarkt after the season. This includes when the API said the player was fit.
     """
     _absences(
         monkeypatch,
@@ -291,7 +288,7 @@ def test_the_history_wins_where_it_has_something_to_say(availability_db, monkeyp
     }
     assert rows[1].chance_of_playing_next_round == 100
     assert rows[1].news is None
-    # gameweek 2 is not in the history, so the scrape stands
+    # gameweek 2 is not in the history, so the absences csv is used
     assert rows[2].chance_of_playing_next_round == 0
     assert rows[2].news == "Scraped injury"
 
@@ -299,7 +296,7 @@ def test_the_history_wins_where_it_has_something_to_say(availability_db, monkeyp
 def test_the_absences_csv_fills_the_gameweeks_the_history_does_not_reach(
     availability_db, monkeypatch
 ):
-    """The daily dump started partway through 25/26, so its first gameweeks need it."""
+    """The daily data doesn't include the first few gameweeks of 25/26."""
     _absences(monkeypatch, {(1, 1): Availability("Knee injury", 0, 2)})
     _fake_history(monkeypatch, [])
 
@@ -315,11 +312,10 @@ def test_the_absences_csv_fills_the_gameweeks_the_history_does_not_reach(
 
 class DeadlinePassedFetcher(FakeFetcher):
     """
-    The API once a deadline has passed but before the gameweek has kicked off.
+    The API between a gameweek's deadline and its first match.
 
-    It flips the gameweek to current and gives every player a history row for
-    it, carrying their price and ownership as at the deadline. `next_gameweek`
-    still answers with that gameweek, because none of its fixtures has started.
+    The gameweek is already in every player's history, with their price and ownership at
+    the deadline, but is still the `next_gameweek` as no matches have started.
     """
 
     def get_gameweek_data_for_player(self, player_api_id, gameweek=None):  # noqa: ARG002
@@ -343,7 +339,7 @@ class DeadlinePassedFetcher(FakeFetcher):
 
 @pytest.fixture
 def api_mid_deadline(monkeypatch):
-    """As `api`, but the history reaches the gameweek being filled and writes."""
+    """As `api`, but the players' history includes the current gameweek."""
     monkeypatch.setattr(
         attributes_module, "get_fetcher", lambda: DeadlinePassedFetcher([101, 102])
     )
@@ -359,12 +355,10 @@ def api_mid_deadline(monkeypatch):
 
 def test_the_gameweek_being_filled_gets_one_row_not_two(dbsession, api_mid_deadline):
     """
-    A deadline that has passed puts that gameweek in the player's history too.
+    After the deadline, the current gameweek is also in the player's history.
 
-    The session does not autoflush, so a query in the history walk cannot see the
-    row the summary data has just added. A second row would break the unique
-    constraint on (player, season, gameweek) for the whole window between a
-    deadline and its first kickoff.
+    The row from the summary data hasn't been committed, so queries don't find it. But
+    adding a second row would break the unique constraint on (player, season, gameweek).
     """
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
 
@@ -380,10 +374,9 @@ def test_the_summary_data_wins_for_the_gameweek_being_filled(
     dbsession, api_mid_deadline
 ):
     """
-    It is the live one: the history row holds the price as at the deadline.
+    The summary data has the latest price, news and chance of playing.
 
-    It also holds no availability at all, so letting it through would drop the
-    news and chance of playing the summary data had just written.
+    The history only has the price at the deadline, and nothing about availability.
     """
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
 

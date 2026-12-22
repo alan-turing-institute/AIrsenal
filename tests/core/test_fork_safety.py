@@ -1,11 +1,9 @@
 """
-The transfer search forks workers while a Rich progress bar is on screen.
+The transfer search forks its workers while a Rich progress bar is being displayed.
 
-Two things that must not travel across that fork: the console's lock, held by
-the Live refresh thread whenever it is mid-render, and the database engine's
-pool, which hands parent and children the same connection. Both failures are
-silent - the worker stays alive, so nothing raises and the run simply stops,
-with the progress bar frozen part-way.
+Workers must not inherit the console's lock, which may be held by the thread updating
+the progress bar, or the parent's database connections. If they do, the workers can get
+stuck without an error, and the progress bar just stops.
 """
 
 import multiprocessing
@@ -23,8 +21,8 @@ from airsenal.db.session import _db, _reset_engine_after_fork, get_session
 
 pytestmark = [
     pytest.mark.skipif(not hasattr(os, "fork"), reason="fork is posix-only"),
-    # Forking a multi-threaded process is exactly what is under test here, so
-    # the interpreter's own warning about it is the expected output, not a bug.
+    # Python warns about forking a multi-threaded process, but that's what is being
+    # tested here.
     pytest.mark.filterwarnings("ignore::DeprecationWarning"),
 ]
 
@@ -38,7 +36,7 @@ def _log_in_child(queue) -> None:
 
 
 def test_forked_child_can_log_while_the_console_lock_is_held() -> None:
-    """A child forked mid-render must not inherit a lock it can never acquire."""
+    """A child can log even if the console was locked when it was forked."""
     configure_logging()
     ctx = multiprocessing.get_context("fork")
     queue = ctx.Queue()
@@ -57,8 +55,8 @@ def test_forked_child_can_log_while_the_console_lock_is_held() -> None:
     child = ctx.Process(target=_log_in_child, args=(queue,))
     child.start()
     try:
-        # Without the at-fork reset the child blocks forever inside
-        # rich.console.Console.print, and this times out.
+        # If the console isn't reset after forking, the child gets stuck in
+        # rich.console.Console.print and this times out.
         assert queue.get(timeout=30) == "logged"
     finally:
         release.set()
@@ -73,7 +71,7 @@ def _connection_id_in_child(queue) -> None:
 
 
 def test_forked_child_does_not_share_the_parents_connection() -> None:
-    """Parent and child must not issue statements down one inherited connection."""
+    """The parent and child must have their own database connections."""
     parent_connection = id(get_session().connection().connection.dbapi_connection)
 
     ctx = multiprocessing.get_context("fork")
@@ -101,10 +99,9 @@ def test_reset_engine_after_fork_drops_the_inherited_session() -> None:
     assert _db.default_session is None
 
 
-# Run out of process: the test needs to wedge sys.stdout, and pytest's capture
-# replaces it with an object that has no BufferedWriter to wedge. Raw os.fork()
-# rather than multiprocessing, because multiprocessing flushes the std streams
-# before forking and would itself block on the lock under test.
+# This runs in a separate process because it needs to lock sys.stdout, which pytest
+# replaces with an object that has no lock. It uses os.fork() because multiprocessing
+# flushes stdout before forking, so would get stuck on the lock being tested.
 _STDOUT_LOCK_PROBE = """
 import os, sys, threading, time
 
@@ -171,17 +168,16 @@ def _run_stdout_lock_probe(*, fix: bool) -> str:
 
 def test_forked_child_can_write_while_stdout_is_being_written_to() -> None:
     """
-    A child forked while stdout's own lock is held can still write.
+    A child can write to stdout even if it was locked when the child was forked.
 
-    Fork does not sanitise CPython's locks. Rich holds `console._lock` across the
-    write to the terminal, and that write takes `sys.stdout`'s BufferedWriter lock.
-    A child forked in that window inherits a locked buffer whose owner thread it
-    does not have, and wedges on its first line of output.
+    `sys.stdout` is locked while Rich is writing to the terminal. A child forked at that
+    time inherits the lock, but not the thread that would release it, so gets stuck the
+    first time it prints anything.
     """
     assert _run_stdout_lock_probe(fix=True).endswith("wrote")
 
 
 @pytest.mark.slow
 def test_the_stdout_lock_probe_would_catch_a_regression() -> None:
-    """Guard the guard: without the reset the same child hangs."""
+    """Check that the child does get stuck if stdout is not reset."""
     assert _run_stdout_lock_probe(fix=False).endswith("HUNG")

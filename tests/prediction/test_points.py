@@ -1,10 +1,9 @@
 """
-What a predicted score is made of, component by component.
+Tests for the expected points from each component.
 
-Each component turns one kind of event - a clean sheet, a goal, a card - into
-points, given probabilities rather than a result. The fitted averages the
-bonus, save and card ones read are built in test_point_components.py; here they
-are set directly, so what is under test is what a component does with them.
+Each component calculates expected points for one type of event, such as clean sheets,
+goals or cards. The averages for bonus, saves and cards are set directly here, and
+test_point_components.py tests fitting them.
 """
 
 import pandas as pd
@@ -21,7 +20,7 @@ from airsenal.prediction.protocols import ComponentRequest
 
 
 def request(player_id=1, position="MID", minutes=90):
-    """A request carrying only what the fitted components read."""
+    """A request with only what is needed for the fitted components."""
     return ComponentRequest(
         player_id=player_id,
         position=position,
@@ -34,7 +33,7 @@ def request(player_id=1, position="MID", minutes=90):
 
 
 def test_defending_points_0_conceded():
-    """Defenders and keepers get the clean-sheet bonus for a 0-0, if they played 60."""
+    """Defenders and keepers get clean sheet points if they play 60 minutes of a 0-0."""
     assert get_defending_points("FWD", 90, {0: 1.0}) == 0
     assert get_defending_points("MID", 90, {0: 1.0}) == 1
     assert get_defending_points("DEF", 90, {0: 1.0}) == 4
@@ -66,7 +65,7 @@ def test_defending_points_4_conceded():
 
 
 def test_attacking_points_0_0():
-    """A 0-0 gives nobody attacking points."""
+    """No one gets attacking points in a 0-0."""
     team_score_prob = {0: 1.0}
     player_probs = {"prob_score": 1.0, "prob_assist": 0.0, "prob_neither": 0.0}
     assert get_attacking_points("FWD", 90, team_score_prob, player_probs) == 0
@@ -77,10 +76,9 @@ def test_attacking_points_0_0():
 
 def test_attacking_points_1_0_top_scorer():
     """
-    A certain goalscorer gets their position's points for it.
+    A player who is certain to score gets the points for a goal in their position.
 
-    Four for a forward, five for a midfielder, six for a defender, ten for a
-    goalkeeper.
+    This is 4 for forwards, 5 for midfielders, 6 for defenders and 10 for goalkeepers.
     """
     team_score_prob = {0: 0.0, 1: 1.0}
     player_probs = {"prob_score": 1.0, "prob_assist": 0.0, "prob_neither": 0.0}
@@ -113,7 +111,7 @@ def test_attacking_points_1_0_top_assister():
 
 
 def test_bonus_component():
-    """Bonus points come back from the fitted average."""
+    """Expected bonus points are the fitted average."""
     component = BonusComponent()
     component.fitted = (pd.Series({1: 1, 2: 2}), pd.Series({1: 0.5, 2: 0.25}))
 
@@ -131,7 +129,7 @@ def test_bonus_component():
 
 
 def test_save_component():
-    """Save points come back from the fitted average."""
+    """Expected save points are the fitted average."""
     component = SaveComponent()
     component.fitted = pd.Series({1: 1, 2: 2})
 
@@ -147,7 +145,7 @@ def test_save_component():
 
 
 def test_card_component():
-    """Card points come back from the fitted average."""
+    """Expected card points are the fitted average."""
     component = CardComponent()
     component.fitted = pd.Series({1: -1, 2: -2})
 
@@ -162,10 +160,9 @@ def test_card_component():
 
 def test_a_component_that_has_not_been_fitted_says_so():
     """
-    Rather than returning zero, which would look like a clean prediction.
+    There is an error if a component is used before it has been fitted.
 
-    A run configured without a component does not include it, so a component
-    that is present but unfitted is a bug.
+    Returning zero would look like a valid prediction.
     """
     for component in (BonusComponent(), CardComponent(), SaveComponent()):
         with pytest.raises(RuntimeError, match="not been fitted"):

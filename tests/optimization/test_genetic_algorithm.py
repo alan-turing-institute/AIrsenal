@@ -1,4 +1,4 @@
-"""The DEAP-based squad optimizer: its encoding, its constraints, and its output."""
+"""Tests for the DEAP genetic algorithm squad optimizer."""
 
 from contextlib import contextmanager
 from unittest.mock import Mock, patch
@@ -19,11 +19,10 @@ MODULE = "airsenal.optimization.squad_optimizers.genetic_algorithm"
 
 @contextmanager
 def arithmetic_squad_opt():
-    """A SquadOpt whose fitness is arithmetic, so the real GA can run without a DB.
+    """A SquadOpt that can be run without a database.
 
-    Scoring a squad for real needs players in the database; the search itself
-    does not care what the numbers mean, so a fitness of "sum of the chosen
-    indices" exercises DEAP exactly as the real one does.
+    The score of a squad is the sum of its players' indices, rather than its
+    expected points.
     """
     players = []
     for i in range(60):
@@ -61,11 +60,10 @@ def arithmetic_squad_opt():
 
 
 def test_reporting_each_generation_does_not_change_the_search():
-    """The per-generation loop must be the same search as one eaSimple call.
+    """Running one generation at a time gives the same result as one eaSimple call.
 
-    Progress is reported by running the generations one at a time rather than
-    handing DEAP the whole count. That is only worth doing if it changes nothing
-    about the answer, so check it against the single call, same seed.
+    We run the generations one at a time to report progress, but this should give the
+    same squad as running them all at once with the same seed.
     """
     config = GeneticAlgorithmConfig(
         population_size=20, generations=10, random_state=42, verbose=False
@@ -82,7 +80,7 @@ def test_reporting_each_generation_does_not_change_the_search():
     assert list(reported_individual) == list(best_individual)
     assert reported_fitness == best_fitness
 
-    # one report per generation, and the best score can only improve
+    # progress is reported every generation, and the best score never gets worse
     assert len(scores) == config.generations
     assert scores == sorted(scores)
     assert scores[-1] == best_fitness
@@ -133,7 +131,7 @@ def test_deap_class():
 def test_deap_optimization_creates_valid_squad():
     """Test that DEAP optimization creates a valid squad that meets all constraints."""
     with patch(f"{MODULE}.list_players") as mock_list_players:
-        # varying prices and teams, so the constraints bite
+        # different prices and teams, so the constraints matter
         mock_players = []
         for i in range(60):  # More players to give algorithm choice
             player = Mock()
@@ -317,10 +315,10 @@ def test_deap_optimization_creates_valid_squad():
 
 def test_a_search_that_finds_no_legal_squad_says_so():
     """
-    A budget no fifteen players fit into is reported where it is known.
+    There is an error if the budget is too small for fifteen players.
 
-    `make_new_squad` checks the squad it assembled is complete, and the error
-    names the budget and how many players were found.
+    `make_new_squad` checks that the squad is complete, and the error includes the
+    budget and how many players were found.
     """
     with (
         past_data_session_scope() as ts,
@@ -349,27 +347,26 @@ def test_a_search_that_finds_no_legal_squad_says_so():
 @pytest.mark.parametrize(
     ("root_gameweek", "expected"),
     [
-        # a squad built from scratch has nothing earlier to be priced at
+        # a new squad uses prices from its first gameweek
         (None, 5),
-        # a wildcard part-way through a plan is priced at the plan's root
+        # a wildcard later in a plan uses prices from the plan's first gameweek
         (1, 1),
     ],
 )
 def test_the_root_gameweek_is_what_the_search_reads_prices_at(root_gameweek, expected):
     """
-    `list_players` and every `add_player` go through it.
+    `list_players` and `add_player` both use the root gameweek.
 
-    Which players exist, what club they are at and what they cost all have to
-    come from one gameweek, and it is the root of the search rather than the
-    window being scored - see `optimization.protocols.TransferRequest`.
+    Players, clubs and prices must all be from the root gameweek of the search, not the
+    gameweeks being scored. See `optimization.protocols.TransferRequest`.
     """
     with arithmetic_squad_opt() as optimizer:
         rebuilt = SquadOpt(
             gameweeks=[5, 6],
             tag="test_tag",
             root_gameweek=root_gameweek,
-            # the mocked predictions only cover gameweek 1, so the zero-point
-            # filter has nothing to go on
+            # the mocked predictions are only for gameweek 1, so don't remove players
+            # with no points
             remove_zero=False,
             players_per_position=optimizer.players_per_position,
             scoring=optimizer.scoring,
@@ -403,7 +400,7 @@ def _players_with_points(points_by_position):
 def test_each_position_keeps_its_own_players_when_another_has_no_points(
     points_by_position,
 ):
-    """A position with no predicted points still fills its slots from its own."""
+    """If no one in a position has any points, its players are all kept."""
     players = _players_with_points(points_by_position)
     with (
         patch(
@@ -431,7 +428,7 @@ def test_each_position_keeps_its_own_players_when_another_has_no_points(
 
 
 def test_players_with_no_points_are_dropped_where_enough_remain():
-    """Only the players predicted to score are searched over."""
+    """The search only includes players with predicted points."""
     players = _players_with_points({"GKP": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 5.0})
     for player in players[::2]:
         player.points = 0.0
