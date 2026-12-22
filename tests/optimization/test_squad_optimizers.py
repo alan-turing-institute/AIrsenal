@@ -16,8 +16,8 @@ from airsenal.optimization.squad_optimizers import (
     GeneticSquadOptimizer,
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
-from airsenal.optimization.strategies import TRANSFER_STRATEGIES
-from airsenal.optimization.strategies.full_squad import FullSquadStrategy
+from airsenal.optimization.transfer_strategies import TRANSFER_STRATEGIES
+from airsenal.optimization.transfer_strategies.full_squad import FullSquadStrategy
 from airsenal.squad.squad import SubWeights
 
 

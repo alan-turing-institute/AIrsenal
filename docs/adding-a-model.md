@@ -34,7 +34,7 @@ relevant CLI flags and returns an object.
 | point component | `PointComponent` | `prediction/point_components/__init__.py`, `build_point_component` | none - `PointsConfig` turns the optional ones off |
 | squad optimizer | `SquadOptimizer` | `optimization/squad_optimizers/__init__.py`, `build_squad_optimizer` | `--squad-optimizer` |
 | transfer optimizer | `TransferOptimizer` | `optimization/transfer_optimizers/__init__.py`, `build_transfer_optimizer` | `--transfer-optimizer` |
-| transfer strategy | `TransferStrategy` | `optimization/strategies/__init__.py` | none - chosen by the type of move being searched |
+| transfer strategy | `TransferStrategy` | `optimization/transfer_strategies/__init__.py` | none - chosen by the type of move being searched |
 
 The protocols are defined in `prediction/protocols.py` and `optimization/protocols.py`,
 and each one only requires the methods that do the work.
@@ -44,7 +44,7 @@ The four fitted components can be switched off with `--no-bonus`, `--no-cards`,
 `--no-saves` and `--no-def-con`, which set `PointsConfig`. Appearance, attacking and
 defending points are always predicted, since without them there isn't much of a score
 left. To predict with a component of your own, pass it to
-`make_predictedscore_table(components=[...])`; `tests/e2e/test_point_components.py`
+`predict_points(components=[...])`; `tests/e2e/test_point_components.py`
 has a worked example.
 
 `--team-model`, `--player-model`, `--minutes-model` and `--epsilon` only apply to

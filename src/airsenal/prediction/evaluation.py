@@ -675,13 +675,13 @@ def backtest_points(
             package default points model when None.
     """
     # deferred slow import
-    from airsenal.prediction.run import make_predictedscore_table  # noqa: PLC0415
+    from airsenal.prediction.predict import predict_points  # noqa: PLC0415
 
     score = PointsScore()
     for gameweek, evaluation_gameweeks, player_scores in _windows_with_performances(
         horizon, gameweeks, season, dbsession
     ):
-        tag = make_predictedscore_table(
+        tag = predict_points(
             gameweeks=evaluation_gameweeks,
             season=season,
             tag_prefix=f"Backtest_{season}_GW{gameweek}_",

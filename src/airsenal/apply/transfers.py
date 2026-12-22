@@ -38,7 +38,7 @@ from airsenal.squad.squad import Squad
 logger = get_logger(__name__)
 
 
-def check_proceed(
+def confirm_transfers(
     num_transfers: int = 0, chip: Chip | None = None, is_new_squad: bool = False
 ) -> bool:
     """
@@ -487,7 +487,9 @@ def make_transfers(
         console.print("[bold]Dry run: this is what would be posted[/bold]")
         console.print(transfer_req)
         return True
-    if skip_check or check_proceed(len(priced_transfers), chip, suggested.is_new_squad):
+    if skip_check or confirm_transfers(
+        len(priced_transfers), chip, suggested.is_new_squad
+    ):
         fetcher.post_transfers(transfer_req)
     else:
         logger.info(

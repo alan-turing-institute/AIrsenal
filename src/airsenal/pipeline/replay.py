@@ -19,7 +19,7 @@ from airsenal.db.queries.players import get_player_name
 from airsenal.db.session import session_scope
 from airsenal.game.enums import Chip
 from airsenal.optimization.plan import Plan
-from airsenal.pipeline.run import AIrsenalPipeline
+from airsenal.pipeline.pipeline import AIrsenalPipeline
 from airsenal.squad.squad import Squad
 
 logger = get_logger(__name__)

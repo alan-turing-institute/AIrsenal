@@ -86,7 +86,7 @@ uv run airsenal run
    `src/airsenal/data/` into a local SQLite database
 2. **Database update** (`ingest/update.py`) — fetches current-season fixtures, results,
    and player attributes from the FPL API via `curl_cffi`
-3. **Prediction** (`prediction/run.py`) — fits the points model (by default a team,
+3. **Prediction** (`prediction/predict.py`) — fits the points model (by default a team,
    player and minutes model plus point components) and predicts points; writes to the
    `PlayerPrediction` table
 4. **Optimization** (`optimization/run_transfers.py`) — searches for optimal transfers;
@@ -103,7 +103,7 @@ They write irreversibly to the real AIrsenal FPL entry. Use `--dry-run`, which b
 payload and posts nothing, or assert on what `build_transfer_payload` returns.
 
 **Prediction is single-threaded by design.** Don't add multi-threading or multiprocessing
-to `prediction/run.py`, or to any code that calls a jax-based model: jax deadlocks under
+to `prediction/predict.py`, or to any code that calls a jax-based model: jax deadlocks under
 multi-threading. Prediction is fast enough without it.
 
 **The transfer search must fork,** and can only fork before jax has been initialised — see

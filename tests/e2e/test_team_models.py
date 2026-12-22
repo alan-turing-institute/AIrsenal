@@ -19,7 +19,7 @@ from airsenal.db.queries.fixtures import get_fixture_teams, get_fixtures_for_gam
 from airsenal.prediction.evaluation import score_team_model
 from airsenal.prediction.player_models import build_player_model
 from airsenal.prediction.points_models import ComponentPointsModel
-from airsenal.prediction.run import make_predictedscore_table
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.team_models import TEAM_MODELS, build_team_model
 from airsenal.prediction.team_models.fitting import get_fitted_team_model
 from airsenal.prediction.team_models.scorelines import PoissonScorelines
@@ -153,7 +153,7 @@ def test_expected_goals_model_can_predict_points(pipeline_db):
 
     The points calculation doesn't need any changes to use it.
     """
-    tag = make_predictedscore_table(
+    tag = predict_points(
         gameweeks=FUTURE_GAMEWEEKS[:1],
         season=SEASON,
         points_model=ComponentPointsModel(

@@ -22,16 +22,16 @@ def _restore_logger() -> Iterator[None]:
 def _emit(level: int | str) -> str:
     configure_logging(level)
     with console.capture() as capture:
-        get_logger("airsenal.prediction.run").warning("fitting")
+        get_logger("airsenal.prediction.predict").warning("fitting")
     return capture.get()
 
 
 @pytest.mark.parametrize("level", [logging.DEBUG, "DEBUG"])
 def test_debug_logs_include_module_name(level):
-    assert "airsenal.prediction.run:" in _emit(level)
+    assert "airsenal.prediction.predict:" in _emit(level)
 
 
 def test_other_levels_only_log_message():
     output = _emit(logging.INFO)
     assert "fitting" in output
-    assert "airsenal.prediction.run" not in output
+    assert "airsenal.prediction.predict" not in output

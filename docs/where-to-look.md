@@ -11,12 +11,12 @@ Every command, where it is defined, and the function that does the work.
 
 | command | defined in | calls |
 |---|---|---|
-| `airsenal run` | `cli/run.py` | `AIrsenalPipeline.run` in `pipeline/run.py`, which refreshes the database, then calls the `predict` and `optimize` stages below, then optionally `apply` |
+| `airsenal run` | `cli/run.py` | `AIrsenalPipeline.run` in `pipeline/pipeline.py`, which refreshes the database, then calls the `predict` and `optimize` stages below, then optionally `apply` |
 | `airsenal db create` | `cli/db.py` | `create_database` in `ingest/init_db.py`, which calls each `ingest/<table>.py` in turn |
 | `airsenal db update` | `cli/db.py` | `update_database` in `ingest/update.py` |
 | `airsenal db check` | `cli/db.py` | `run_all_checks` in `ingest/checks.py` |
 | `airsenal db clean` | `cli/db.py` | `clean_generated_data` in `db/session.py`, or `clean_database` with `--all` |
-| `airsenal predict` | `cli/predict.py` | `AIrsenalPipeline.predict` → `make_predictedscore_table` in `prediction/run.py`, then `get_top_predicted_points` in `reporting/top_players.py` |
+| `airsenal predict` | `cli/predict.py` | `AIrsenalPipeline.predict` → `predict_points` in `prediction/predict.py`, then `get_top_predicted_points` in `reporting/top_players.py` |
 | `airsenal optimize transfers` | `cli/optimize.py` | `AIrsenalPipeline.optimize` → `run_optimization` in `optimization/run_transfers.py` → the transfer optimizer in `optimization/transfer_optimizers/` |
 | `airsenal optimize squad` | `cli/optimize.py` | `AIrsenalPipeline.optimize` → `build_new_squad` in `optimization/run_squad.py` → the squad optimizer in `optimization/squad_optimizers/` |
 | `airsenal apply transfers` | `cli/apply.py` | `make_transfers` in `apply/transfers.py` (and `set_lineup` after it) |
@@ -43,7 +43,7 @@ team. Pass `--dry-run`, or test what `build_transfer_payload` returns.
 ## From a log line
 
 Run a command with `airsenal -v ...` and every log line is prefixed with the
-module and line number that wrote it, e.g. `airsenal.prediction.run:112`.
+module and line number that wrote it, e.g. `airsenal.prediction.predict:112`.
 
 ## From a task
 
@@ -82,13 +82,13 @@ module and line number that wrote it, e.g. `airsenal.prediction.run:112`.
 | work out why one player's prediction looks wrong | `score_prediction_breakdown` in `prediction/evaluation.py` splits a prediction into its components (defined in `prediction/point_components/`). `get_player_history_df` in `prediction/features.py` returns the data the models were fitted to |
 | change how minutes are predicted | `prediction/minutes_models/`, and the helpers in `prediction/minutes.py` |
 | find out whether a change made predictions better | the `score_*` and `backtest_*` functions in `prediction/evaluation.py`, or `airsenal replay` for a whole season |
-| change what is written to the prediction table, or how runs are tagged | `prediction/run.py`, and `db/queries/tags.py` |
+| change what is written to the prediction table, or how runs are tagged | `prediction/predict.py`, and `db/queries/tags.py` |
 
 ### Transfers and squads
 
 | I want to… | start at |
 |---|---|
-| change how transfers are chosen in a gameweek | `optimization/strategies/`, one module per strategy |
+| change how transfers are chosen in a gameweek | `optimization/transfer_strategies/`, one module per strategy |
 | change how the whole window is searched | `optimization/transfer_optimizers/`, one module per search; the moves legal in each gameweek, and what taking one scores, are in `branches.py` |
 | change how a squad is valued over the window: substitute weights, discounting later gameweeks | `optimization/squad_score.py` |
 | change the limit on total hits, or other transfer constraints | `optimization/protocols.py`, and `transfer_constraints` in `cli/_components.py` |

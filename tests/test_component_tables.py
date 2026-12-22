@@ -16,8 +16,8 @@ from typer.testing import CliRunner
 
 from airsenal.cli.main import app
 from airsenal.optimization.squad_optimizers import SQUAD_OPTIMIZERS
-from airsenal.optimization.strategies import TRANSFER_STRATEGIES
 from airsenal.optimization.transfer_optimizers import TRANSFER_OPTIMIZERS
+from airsenal.optimization.transfer_strategies import TRANSFER_STRATEGIES
 from airsenal.prediction.minutes_models import MINUTES_MODELS
 from airsenal.prediction.player_models import PLAYER_MODELS
 from airsenal.prediction.point_components import POINT_COMPONENTS

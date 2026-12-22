@@ -42,7 +42,7 @@ def print_lineup(squad: Squad, chip: Chip | None, tag: str, gameweek: int) -> No
     )
 
 
-def check_proceed(
+def confirm_lineup(
     squad: Squad, tag: str, gameweek: int, *, chip: Chip | None = None
 ) -> bool:
     """Show the lineup and ask before posting it."""
@@ -177,7 +177,7 @@ def set_lineup(
         return
 
     if not skip_check:
-        if not check_proceed(squad, tag, gameweek, chip=chip):
+        if not confirm_lineup(squad, tag, gameweek, chip=chip):
             logger.info("Not proceeding with lineup update")
             return
         if (

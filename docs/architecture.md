@@ -120,7 +120,7 @@ a row names a module that doesn't exist.
 | `prediction/point_components/` | one module per part of a score (appearance, attacking, bonus, …), plus `PointsConfig` and the breakdown of actual scores used to evaluate them |
 | `prediction/points_models/` | `POINTS_MODELS` and `build_points_model`, which pick a points model by name, and `ComponentPointsModel`, the default |
 | `prediction/evaluation.py` | scoring a model, or a whole run's points, against what happened |
-| `prediction/run.py` | filling the prediction table, and the tag that groups a run's rows |
+| `prediction/predict.py` | filling the prediction table, and the tag that groups a run's rows |
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
 | `squad/lineup.py` | choosing the starting eleven, bench order and captain |
@@ -162,12 +162,12 @@ a row names a module that doesn't exist.
 | `optimization/run_squad.py` | running a from-scratch squad build |
 | `optimization/persist.py` | writing a plan to the `optimization_run`, `transfer_suggestion` and `transaction` tables |
 | `optimization/transfer_optimizers/` | one module per whole-window search |
-| `optimization/strategies/` | one module per way of choosing a gameweek's transfers |
+| `optimization/transfer_strategies/` | one module per way of choosing a gameweek's transfers |
 | `optimization/squad_optimizers/` | one module per whole-squad builder |
 | `apply/transfers.py` | posting the suggested transfers, and `build_transfer_payload` for checking them without posting |
 | `apply/lineup.py` | posting the starting eleven, captain and bench order, and any bench boost or triple captain |
 | `apply/chips.py` | which chip to send with the transfers or lineup, keeping one that is already active |
-| `pipeline/run.py` | `AIrsenalPipeline`: the swappable models and optimizers, and the stages that use them |
+| `pipeline/pipeline.py` | `AIrsenalPipeline`: the swappable models and optimizers, and the stages that use them |
 | `pipeline/settings.py` | `PipelineSettings`: a run's options (season, gameweeks, chips, whether to apply transfers, …), as opposed to the models and optimizers it uses |
 | `pipeline/replay.py` | replaying a past season, and the `ReplayResult` it scores |
 | `cli/` | one module per command or command group; the table in [where-to-look.md](where-to-look.md) says which |
@@ -181,7 +181,7 @@ type-checked), and `notebooks/` holds exploratory Jupyter notebooks.
 ## Constraints on future changes
 
 **Prediction is single-threaded on purpose.** Don't add threading or
-multiprocessing to `prediction/run.py`, or to any code that calls a jax-based
+multiprocessing to `prediction/predict.py`, or to any code that calls a jax-based
 model: jax deadlocks under multi-threading. Prediction is fast enough without it.
 
 **The transfer search must use fork.** `core/concurrency.py` forces the `fork`

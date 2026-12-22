@@ -181,7 +181,7 @@ def update_attributes(season: str, dbsession: Session) -> None:
     fill_player_risks_from_api(season, dbsession=dbsession)
 
 
-def update_db(
+def update_tables(
     season: str, do_attributes: bool, fpl_team_id: int, session: Session
 ) -> None:
     """
@@ -230,4 +230,4 @@ def update_database(season: str, attributes: bool, fpl_team_id: int | None) -> N
             logger.warning("Database is empty, run 'airsenal db create' first")
             return
 
-        update_db(season, attributes, fpl_team_id, session)
+        update_tables(season, attributes, fpl_team_id, session)
