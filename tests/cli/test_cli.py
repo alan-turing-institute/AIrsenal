@@ -32,49 +32,86 @@ def test_db_clean_help():
     result = runner.invoke(app, ["db", "clean", "--help"])
 
     assert result.exit_code == 0
-    assert "--all-transactions" in result.stdout
+    assert "--all" in result.stdout
+    assert "--my-transactions" in result.stdout
     assert "--yes" in result.stdout
 
 
-def test_db_clean_aborts_without_confirmation():
-    """A bare 'db clean' asks first, and declining deletes nothing."""
-    result = runner.invoke(app, ["db", "clean"], input="n\n")
+@pytest.fixture
+def clean_calls(monkeypatch):
+    """Record what 'db clean' would delete for team 42, without deleting anything."""
+    calls = []
 
-    assert result.exit_code != 0
+    def fake_clean_generated_data(keep_team_id=None):
+        calls.append(("generated data", keep_team_id))
+        return {"player_prediction": 3, "transfer_suggestion": 2, "transaction": 1}
 
-
-def test_db_clean_keeps_the_default_team_by_default(monkeypatch):
-    """Without --all-transactions, the configured team is protected."""
-    called = {}
-
-    def fake_clean(keep_team_id=None, dbsession=None):
-        called["keep_team_id"] = keep_team_id
-        return {"player_prediction": 0, "transfer_suggestion": 0, "transaction": 0}
-
-    monkeypatch.setattr("airsenal.cli.db.clean_generated_data", fake_clean)
+    monkeypatch.setattr(
+        "airsenal.cli.db.clean_generated_data", fake_clean_generated_data
+    )
+    monkeypatch.setattr(
+        "airsenal.cli.db.clean_database", lambda: calls.append("everything")
+    )
     monkeypatch.setattr("airsenal.cli.db.env.FPL_TEAM_ID", 42)
+    return calls
 
-    result = runner.invoke(app, ["db", "clean", "--yes"])
+
+@pytest.mark.parametrize(
+    ("options", "expected", "message"),
+    [
+        ([], ("generated data", 42), "Deleted 1 rows from transaction."),
+        (
+            ["--my-transactions"],
+            ("generated data", None),
+            "Deleted 1 rows from transaction.",
+        ),
+        (["--all"], "everything", "Use 'airsenal db create' to fill the database"),
+        (
+            ["--all", "--my-transactions"],
+            "everything",
+            "Use 'airsenal db create' to fill the database",
+        ),
+    ],
+)
+def test_db_clean_options(clean_calls, options, expected, message):
+    """The default team's transactions are kept unless an option deletes them."""
+    result = runner.invoke(app, ["db", "clean", "--yes", *options])
 
     assert result.exit_code == 0
-    assert called == {"keep_team_id": 42}
+    assert clean_calls == [expected]
+    assert message in _flatten(result.stdout)
 
 
-def test_db_clean_all_transactions_deletes_every_team(monkeypatch):
-    """--all-transactions passes keep_team_id=None, so nothing is protected."""
-    called = {}
+def test_db_clean_without_a_default_team(clean_calls, monkeypatch):
+    """There is no team to keep, so every transaction is deleted."""
+    monkeypatch.setattr("airsenal.cli.db.env.FPL_TEAM_ID", None)
 
-    def fake_clean(keep_team_id="unset", dbsession=None):
-        called["keep_team_id"] = keep_team_id
-        return {"player_prediction": 0, "transfer_suggestion": 0, "transaction": 0}
+    result = runner.invoke(app, ["db", "clean"], input="y\n")
 
-    monkeypatch.setattr("airsenal.cli.db.clean_generated_data", fake_clean)
-    monkeypatch.setattr("airsenal.cli.db.env.FPL_TEAM_ID", 42)
+    prompt = "all predictions, transfer suggestions, and every transaction. Continue?"
+    assert prompt in _flatten(result.stdout)
+    assert clean_calls == [("generated data", None)]
 
-    result = runner.invoke(app, ["db", "clean", "--all-transactions", "--yes"])
 
-    assert result.exit_code == 0
-    assert called == {"keep_team_id": None}
+@pytest.mark.parametrize(
+    ("options", "prompt"),
+    [
+        ([], "suggestions, and the transactions of every team but 42. Continue?"),
+        (["--my-transactions"], "suggestions, and every transaction. Continue?"),
+        (["--all"], "everything in the database, including the FPL data. Continue?"),
+    ],
+)
+def test_db_clean_asks_for_confirmation(clean_calls, options, prompt):
+    declined = runner.invoke(app, ["db", "clean", *options], input="n\n")
+
+    assert prompt in _flatten(declined.stdout)
+    assert declined.exit_code != 0
+    assert clean_calls == []
+
+    accepted = runner.invoke(app, ["db", "clean", *options], input="y\n")
+
+    assert accepted.exit_code == 0
+    assert len(clean_calls) == 1
 
 
 def test_predict_help():
@@ -181,6 +218,7 @@ ALL_COMMANDS = [
     ["db", "create"],
     ["db", "update"],
     ["db", "check"],
+    ["db", "clean"],
     ["optimize", "transfers"],
     ["optimize", "squad"],
     ["apply", "transfers"],
