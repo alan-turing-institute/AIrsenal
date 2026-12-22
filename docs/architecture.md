@@ -174,7 +174,8 @@ a row names a module that doesn't exist.
 | `pipeline/replay.py` | replaying a past season, and the `ReplayResult` it scores |
 | `cli/` | one module per command or command group; the table in [where-to-look.md](where-to-look.md) says which |
 | `cli/options.py` | the option aliases shared across commands |
-| `cli/_components.py` | the settings several commands build from the same flags |
+| `cli/_option_groups.py` | the groups of options every command that predicts, or optimizes transfers, has |
+| `cli/_components.py` | building the pipeline from those groups |
 
 Outside the package, `tests/` mostly mirrors the package layout, `tools/` holds
 one-off development scripts (installed with the `tools` extra, and

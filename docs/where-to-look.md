@@ -33,9 +33,10 @@ Every command, where it is defined, and the function that does the work.
 | `airsenal dump transfermarkt` | `cli/dump.py` | `scrape_transfermarkt` in `remote/transfermarkt.py` |
 | `airsenal plot` | `cli/plot.py` | `plot_standings` in `reporting/plots.py` |
 
-Options shared by several commands are defined once in `cli/options.py`. The
-flags that build transfer constraints, chip gameweeks and squad scoring are
-turned into settings in `cli/_components.py`.
+Options shared by several commands are defined once in `cli/options.py`. Those that
+every command needs to predict points, or to optimize transfers, are grouped in
+`cli/_option_groups.py`, and `build_pipeline` in `cli/_components.py` turns the groups
+into a pipeline.
 
 Never run `airsenal apply` while testing: it makes real changes to the FPL
 team. Pass `--dry-run`, or test what `build_transfer_payload` returns.
@@ -105,7 +106,7 @@ module and line number that wrote it, e.g. `airsenal.prediction.predict:112`.
 |---|---|
 | change a table or panel printed in the terminal | `reporting/`: `top_players.py` for predictions, `optimization.py` for searches, `squad_view.py` for squads |
 | change a Discord post | `predicted_points_discord_payload` in `reporting/top_players.py` and `discord_payload` in `reporting/optimization.py`, sent by `remote/discord.py` |
-| add a command-line option | the command's module in `cli/`. Put it in `cli/options.py` if another command already has it, and in `PipelineSettings` in `pipeline/settings.py` if it changes what a run does |
+| add a command-line option | the command's module in `cli/`. Put it in `cli/options.py` if another command already has it, or in a group in `cli/_option_groups.py` if every command that predicts or optimizes transfers should have it, and in `PipelineSettings` in `pipeline/settings.py` if it changes what a run does |
 | add a setting such as a credential | `AIRSENAL_ENV_KEYS` in `core/env.py` |
 | debug FPL login | `remote/fpl_auth.py` |
 | see stale results after changing the database | `clear_query_caches` in `core/caching.py` |
