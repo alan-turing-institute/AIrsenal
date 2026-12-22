@@ -276,12 +276,6 @@ class TestFlagSpelling:
         assert "--apply-transfers" in text
         assert "--yes" in text
 
-    def test_is_replay_is_not_an_option(self):
-        """`is_replay` is only used internally by `replay`."""
-        for command in (["optimize", "transfers"], ["optimize", "squad"]):
-            text = _flatten(runner.invoke(app, [*command, "--help"]).stdout)
-            assert "--is-replay" not in text
-
 
 class TestUserFacingSettings:
     """There are flags for settings that users may want to change."""

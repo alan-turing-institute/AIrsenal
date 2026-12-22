@@ -17,8 +17,8 @@ than for an agent. Prefer it to anything restated below:
 
 - **[docs/where-to-look.md](docs/where-to-look.md)** — where to start from a command, a
   task, a log line or a failing guardrail test.
-- **[docs/architecture.md](docs/architecture.md)** — the package chain, what each package
-  owns, which contracts enforce it, and a file-by-file map.
+- **[docs/architecture.md](docs/architecture.md)** — where code goes: the package
+  chain, what each package owns, which contracts enforce it, and a file-by-file map.
 - **[docs/adding-a-model.md](docs/adding-a-model.md)** — the eight pluggable component
   kinds, a worked example of adding one, and how to find out whether it is any better.
 - **[docs/how-it-works.md](docs/how-it-works.md)** — the database schema and how points
@@ -26,8 +26,8 @@ than for an agent. Prefer it to anything restated below:
 - **[docs/xg-models.md](docs/xg-models.md)** — where every number in the two default
   models came from, and which ideas measured worse. Read it before changing one of
   them: most of the obvious improvements have been tried and rejected.
-- **[CodingConventions.md](CodingConventions.md)** — where code goes, branch naming,
-  argument order, docstring style.
+- **[CodingConventions.md](CodingConventions.md)** — branch naming, names, argument order,
+  docstring style.
 
 ## Commands
 

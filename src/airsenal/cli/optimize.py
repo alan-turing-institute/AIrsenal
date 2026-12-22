@@ -52,13 +52,6 @@ SavePlans = Annotated[
     ),
 ]
 
-# For internal use: `replay` sets this, and users running `optimize` should not need
-# to.
-IsReplay = Annotated[
-    bool,
-    typer.Option(help="Store suggestions as replay transactions.", hidden=True),
-]
-
 
 @app.command()
 @expand_option_groups
@@ -74,7 +67,6 @@ def transfers(
     # --- output ---
     profile: Profile = False,
     save_plans: SavePlans = None,
-    is_replay: IsReplay = False,
 ) -> None:
     """Optimize a transfer plan."""
     _check_gameweek_args(gameweek_start, gameweek_end)
@@ -93,7 +85,6 @@ def transfers(
             profile=profile,
         ),
         tag,
-        is_replay,
     )
 
 
@@ -110,8 +101,6 @@ def squad(
     population_size: options.PopulationSize = None,
     subs: options.Subs = True,
     zero_points_players: ZeroPointsPlayers = False,
-    # --- output ---
-    is_replay: IsReplay = False,
 ) -> None:
     """Optimize an initial squad."""
     season = season or CURRENT_SEASON
@@ -139,7 +128,6 @@ def squad(
             ),
         ),
         None,
-        is_replay,
     )
 
 
@@ -155,7 +143,7 @@ def _check_gameweek_args(gameweek_start: int | None, gameweek_end: int | None) -
         raise typer.BadParameter(msg)
 
 
-def _optimize(pipeline: AIrsenalPipeline, tag: str | None, is_replay: bool) -> None:
+def _optimize(pipeline: AIrsenalPipeline, tag: str | None) -> None:
     """Get the gameweeks and prediction tag to use, and run the optimization."""
     season = pipeline.settings.season
     fpl_team_id = require_fpl_team_id(pipeline.settings.fpl_team_id)
@@ -164,5 +152,4 @@ def _optimize(pipeline: AIrsenalPipeline, tag: str | None, is_replay: bool) -> N
         gameweeks,
         tag or get_latest_prediction_tag(season=season),
         fpl_team_id,
-        is_replay=is_replay,
     )
