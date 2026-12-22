@@ -5,6 +5,7 @@ import typer
 from airsenal.apply.lineup import set_lineup
 from airsenal.apply.transfers import make_transfers
 from airsenal.cli import options
+from airsenal.core.lookup import ConfigError
 
 app = typer.Typer(
     no_args_is_help=True, help="Apply AIrsenal recommendations to your FPL team."
@@ -21,6 +22,9 @@ def transfers(
     try:
         make_transfers(fpl_team_id, skip_check=yes, dry_run=dry_run)
         set_lineup(fpl_team_id, skip_check=yes, dry_run=dry_run)
+    except ConfigError:
+        # has its own instructions for how to fix it
+        raise
     except Exception as error:
         msg = (
             "Something went wrong when making transfers. Check your team and make "
@@ -39,6 +43,9 @@ def lineup(
     """Apply the suggested starting lineup and captain through the FPL API."""
     try:
         set_lineup(fpl_team_id, skip_check=yes, dry_run=dry_run)
+    except ConfigError:
+        # has its own instructions for how to fix it
+        raise
     except Exception as error:
         msg = (
             "Something went wrong when setting lineup. Check your lineup manually "

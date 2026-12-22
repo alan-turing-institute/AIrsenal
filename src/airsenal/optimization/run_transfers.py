@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from airsenal.core.console import console
 from airsenal.core.copy import fastcopy
 from airsenal.core.logging import get_logger
+from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.players import get_player, get_player_name
 from airsenal.db.session import get_session
 from airsenal.game.chips import chips_used_up
@@ -46,7 +47,7 @@ from airsenal.reporting.optimization import (
     print_transfer_table,
 )
 from airsenal.reporting.squad_view import formation_table
-from airsenal.squad.history import get_starting_squad
+from airsenal.squad.history import NoSquadError, get_starting_squad
 from airsenal.squad.squad import Squad, SquadError
 from airsenal.squad.state import get_free_transfers
 
@@ -272,7 +273,17 @@ def run_optimization(
                 use_api=use_api,
                 fetcher=fetcher,
             )
-        except (ValueError, TypeError):
+        except NoSquadError as e:
+            if use_api and gameweeks[0] > 1:
+                # The entry's squad could not be loaded, which doesn't mean it has none.
+                # A new squad would suggest replacing every player.
+                msg = (
+                    f"Could not get the current squad of FPL team {fpl_team_id} from "
+                    "the API or the database. Check your login details and run "
+                    "`airsenal db update`, or use `airsenal optimize squad` if the "
+                    "team has not played a gameweek yet."
+                )
+                raise ConfigError(msg) from e
             # first gameweek for this squad?
             logger.warning(
                 "No existing squad or transfers found for team_id %s", fpl_team_id

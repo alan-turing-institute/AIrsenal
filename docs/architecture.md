@@ -157,7 +157,7 @@ a row names a module that doesn't exist.
 | `optimization/chip_timing.py` | the rules that decide chip gameweeks for `--chip-heuristic` |
 | `optimization/run_transfers.py` | running a transfer search: everything around the algorithm |
 | `optimization/run_squad.py` | running a from-scratch squad build |
-| `optimization/persist.py` | writing a plan to the `transfer_suggestion` and `transaction` tables |
+| `optimization/persist.py` | writing a plan to the `optimization_run`, `transfer_suggestion` and `transaction` tables |
 | `optimization/transfer_optimizers/` | one module per whole-window search |
 | `optimization/strategies/` | one module per way of choosing a gameweek's transfers |
 | `optimization/squad_optimizers/` | one module per whole-squad builder |

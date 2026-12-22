@@ -4,13 +4,14 @@ from typing import Any
 
 from airsenal.core.console import confirm, console
 from airsenal.core.logging import get_logger
+from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import (
     require_api_id,
     require_player,
     require_player_from_api_id,
 )
-from airsenal.db.queries.tags import get_latest_prediction_tag
+from airsenal.db.queries.tags import check_tag_valid, get_latest_prediction_tag
 from airsenal.game.enums import Position
 from airsenal.remote.fpl_api import get_fetcher
 from airsenal.reporting.squad_view import formation_table
@@ -73,7 +74,13 @@ def get_lineup_from_payload(lineup: dict[str, Any]) -> Squad:
     """
     s = Squad()
     for p in lineup["picks"]:
-        s.add_player(require_player_from_api_id(p["element"]), check_budget=False)
+        # An existing squad can have more than three players from one club, if a player
+        # has moved there since they were bought.
+        s.add_player(
+            require_player_from_api_id(p["element"]),
+            check_budget=False,
+            check_team=False,
+        )
 
     if s.is_complete():
         return s
@@ -92,7 +99,20 @@ def set_lineup(
     Args:
         skip_check: Post without asking. Ignored under `dry_run`.
         dry_run: Show the payload without posting it.
+
+    Raises:
+        ConfigError: The latest predictions don't include the next gameweek, so every
+            player would be predicted to score zero.
     """
+    gameweek = next_gameweek()
+    tag = get_latest_prediction_tag()
+    if not check_tag_valid(tag, [gameweek]):
+        msg = (
+            f"The latest predictions don't include gameweek {gameweek}, so can't be "
+            "used to choose a lineup. Run `airsenal predict` first."
+        )
+        raise ConfigError(msg)
+
     fetcher = get_fetcher(fpl_team_id)
     logger.info("fpl_team_id is %s", fetcher.FPL_TEAM_ID)
     picks = fetcher.get_lineup()
@@ -100,17 +120,16 @@ def set_lineup(
     squad = get_lineup_from_payload(picks)
     logger.debug("got squad: %s", squad)
 
-    tag = get_latest_prediction_tag()
-    squad.optimize_lineup(tag, next_gameweek())
+    squad.optimize_lineup(tag, gameweek)
 
     payload = build_lineup_payload(squad)
     if dry_run:
-        console.print(formation_table(squad, tag, next_gameweek()))
+        console.print(formation_table(squad, tag, gameweek))
         console.print("[bold]Dry run: this is what would be posted[/bold]")
         console.print(payload)
         return
 
-    if not skip_check and not check_proceed(squad, tag, next_gameweek()):
+    if not skip_check and not check_proceed(squad, tag, gameweek):
         logger.info("Not proceeding with lineup update")
         return
 

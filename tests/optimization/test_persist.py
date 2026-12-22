@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import select
 
-from airsenal.db.models import TransferSuggestion
+from airsenal.db.models import OptimizationRun, TransferSuggestion
 from airsenal.game.enums import Chip
 from airsenal.optimization.moves import GameweekMove
 from airsenal.optimization.persist import (
@@ -149,3 +149,43 @@ def test_rows_have_chip_played():
         rows = suggestions_for(ts, fpl_team_id)
 
     assert {row[3] for row in rows} == {str(Chip.TRIPLE_CAPTAIN)}
+
+
+def run_for(dbsession, fpl_team_id):
+    """(gameweek, chip_played, is_new_squad) for one team's only run."""
+    return dbsession.execute(
+        select(
+            OptimizationRun.gameweek,
+            OptimizationRun.chip_played,
+            OptimizationRun.is_new_squad,
+        ).where(OptimizationRun.fpl_team_id == fpl_team_id)
+    ).one()
+
+
+def test_run_saved_without_transfers():
+    """The run and its chip are saved even if no players are transferred."""
+    fpl_team_id = 987658
+    with session_scope() as ts:
+        fill_suggestion_table(
+            baseline_score=0.0,
+            best_plan=plan(6, players_in=[], players_out=[], chip=Chip.BENCH_BOOST),
+            season="2324",
+            fpl_team_id=fpl_team_id,
+            dbsession=ts,
+        )
+        assert suggestions_for(ts, fpl_team_id) == []
+        assert tuple(run_for(ts, fpl_team_id)) == (6, "bench_boost", False)
+
+
+def test_run_saved_for_new_squad():
+    fpl_team_id = 987659
+    with session_scope() as ts:
+        fill_initial_suggestion_table(
+            FakeSquad(),
+            fpl_team_id=fpl_team_id,
+            tag="test_new_squad_run",
+            season="2324",
+            gameweek=FUTURE_GAMEWEEK,
+            dbsession=ts,
+        )
+        assert tuple(run_for(ts, fpl_team_id)) == (FUTURE_GAMEWEEK, None, True)

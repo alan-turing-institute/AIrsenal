@@ -73,3 +73,24 @@ def test_missing_team_id_raises_without_prompting():
 
     with pytest.raises(ValueError, match="No FPL team ID"):
         transfers_module.build_init_priced_transfers(fetcher=NoTeamId())
+
+
+@pytest.mark.parametrize("n_transfers", [1, 15])
+def test_playing_chip_confirmed_twice(monkeypatch, n_transfers):
+    """The user is told that a chip will be played, however many transfers it has."""
+    asked = []
+
+    def record(prompt):
+        asked.append(prompt)
+        return "yes" if len(asked) == 1 else "no"
+
+    monkeypatch.setattr("builtins.input", record)
+    assert transfers_module.check_proceed(n_transfers, "free_hit") is False
+    assert "play your free hit" in asked[1]
+
+
+def test_new_squad_confirmed_once(monkeypatch):
+    """There is no points hit for transfers before an entry's first gameweek."""
+    answers = iter(["yes"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert transfers_module.check_proceed(15, is_new_squad=True) is True

@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from airsenal.apply import lineup as lineup_module
 from airsenal.apply.lineup import build_lineup_payload, get_lineup_from_payload
+from airsenal.core.lookup import ConfigError
 from airsenal.db.models import Player
 from airsenal.game.enums import Position
 from airsenal.game.season import CURRENT_SEASON
@@ -206,3 +207,25 @@ def test_too_few_picks_raises(fill_players, api_id_lookup):
     """Fourteen players is not a complete squad."""
     with pytest.raises(RuntimeError, match="Squad incomplete"):
         get_lineup_from_payload(picks(player_ids=SQUAD_IDS[:-1]))
+
+
+def test_four_players_from_one_club(fill_players, api_id_lookup, monkeypatch):
+    """This is allowed if a player moved to the club after they were bought."""
+    monkeypatch.setattr(Squad, "check_num_per_team", lambda *a: False)
+    assert get_lineup_from_payload(picks()).is_complete()
+
+
+def test_lineup_needs_predictions_for_next_gameweek(monkeypatch):
+    """Without them every player scores zero, so the lineup would be arbitrary."""
+    monkeypatch.setattr(lineup_module, "next_gameweek", lambda: 5)
+    monkeypatch.setattr(lineup_module, "get_latest_prediction_tag", lambda: "old")
+    monkeypatch.setattr(
+        lineup_module, "check_tag_valid", lambda _tag, gameweeks: gameweeks != [5]
+    )
+
+    def no_fetcher(*args):
+        pytest.fail("Should stop before using the API")
+
+    monkeypatch.setattr(lineup_module, "get_fetcher", no_fetcher)
+    with pytest.raises(ConfigError, match="gameweek 5"):
+        lineup_module.set_lineup(123, dry_run=True)

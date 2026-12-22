@@ -6,7 +6,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from airsenal.core.logging import get_logger
-from airsenal.db.models import TransferSuggestion
+from airsenal.db.models import OptimizationRun, TransferSuggestion
 from airsenal.db.queries.players import get_player
 from airsenal.db.queries.transactions import add_transaction
 from airsenal.db.session import get_session
@@ -104,10 +104,26 @@ def fill_suggestion_table(
     fpl_team_id: int,
     dbsession: Session | None = None,
 ) -> None:
-    """Write an optimised plan's suggested transfers into the database."""
+    """
+    Write an optimised plan's suggested transfers into the database.
+
+    The run is recorded even if there are no transfers, so that `airsenal apply` doesn't
+    use the suggestions from an earlier one.
+    """
     dbsession = get_session(dbsession)
     timestamp = str(datetime.now())
     points_gain = best_plan.total_score - baseline_score
+    chip = best_plan.outcomes[0].chip if best_plan.outcomes else None
+    dbsession.add(
+        OptimizationRun(
+            timestamp=timestamp,
+            season=season,
+            fpl_team_id=fpl_team_id,
+            gameweek=best_plan.root_gameweek,
+            chip_played=str(chip) if chip else None,
+            is_new_squad=False,
+        )
+    )
 
     for outcome in best_plan.outcomes:
         for players, in_or_out in (
@@ -198,6 +214,17 @@ def fill_initial_suggestion_table(
 ) -> None:
     """Record a from-scratch squad as fifteen "in" suggestions for `gameweek`."""
     dbsession = get_session(dbsession)
+    timestamp = str(datetime.now())
+    dbsession.add(
+        OptimizationRun(
+            timestamp=timestamp,
+            season=season,
+            fpl_team_id=fpl_team_id,
+            gameweek=gameweek,
+            chip_played=None,
+            is_new_squad=True,
+        )
+    )
     _add_suggestions(
         [player.player_id for player in squad.players],
         in_or_out=1,
@@ -206,7 +233,7 @@ def fill_initial_suggestion_table(
         chip=None,
         season=season,
         fpl_team_id=fpl_team_id,
-        timestamp=str(datetime.now()),
+        timestamp=timestamp,
         dbsession=dbsession,
     )
     dbsession.commit()

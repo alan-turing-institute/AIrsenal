@@ -68,7 +68,13 @@ def get_bank(
 def get_entry_start_gameweek(
     fpl_team_id: int, fetcher: FPLDataFetcher | None = None
 ) -> int:
-    """The gameweek an entry started, i.e. the first one with picks in the API."""
+    """
+    The gameweek an entry started, i.e. the first one with picks in the API.
+
+    Raises:
+        RemoteHTTPError: The API gave an error other than a 404, so we can't tell
+            whether the entry has started.
+    """
     fetcher = fetcher if fetcher is not None else get_fetcher()
     starting_gameweek = 1
     while starting_gameweek < next_gameweek():
@@ -78,7 +84,11 @@ def get_entry_start_gameweek(
             ):
                 return starting_gameweek
             starting_gameweek += 1
-        except RemoteHTTPError:
+        except RemoteHTTPError as e:
+            # Only a 404 means the entry had no picks. Any other error, e.g. while the
+            # API is being updated, would make an existing entry look like a new one.
+            if e.status_code != 404:
+                raise
             starting_gameweek += 1
         except RemoteConnectionError:
             logger.warning(

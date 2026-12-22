@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from airsenal.db.models import Base, TransferSuggestion
+from airsenal.db.models import Base, OptimizationRun, TransferSuggestion
 from airsenal.db.queries.predictions import get_transfer_suggestions
 
 SEASON = "2526"
@@ -29,6 +29,15 @@ def add_run(
     dbsession, timestamp, fpl_team_id, season=SEASON, gameweek=5, player_ids=(1, 2)
 ):
     """Add the rows for one optimisation run, which all have the same timestamp."""
+    dbsession.add(
+        OptimizationRun(
+            timestamp=timestamp,
+            season=season,
+            fpl_team_id=fpl_team_id,
+            gameweek=gameweek,
+            is_new_squad=False,
+        )
+    )
     for player_id in player_ids:
         suggestion = TransferSuggestion()
         suggestion.player_id = player_id
@@ -106,6 +115,19 @@ def test_only_latest_suggestions_are_used(
 
 
 def test_no_suggestions_returns_empty_list(dbsession):
+    assert (
+        get_transfer_suggestions(
+            gameweek=5, season=SEASON, fpl_team_id=111, dbsession=dbsession
+        )
+        == []
+    )
+
+
+def test_latest_run_without_transfers_returns_empty_list(dbsession):
+    """An older run's transfers are not used if the latest run suggests none."""
+    add_run(dbsession, "2026-08-31 10:00:00.000000", fpl_team_id=111)
+    add_run(dbsession, "2026-08-31 12:00:00.000000", fpl_team_id=111, player_ids=())
+
     assert (
         get_transfer_suggestions(
             gameweek=5, season=SEASON, fpl_team_id=111, dbsession=dbsession

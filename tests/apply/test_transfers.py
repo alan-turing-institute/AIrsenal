@@ -5,6 +5,8 @@ Nothing here uses the network: the payload is checked but never posted.
 """
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from airsenal.apply import transfers as transfers_module
 from airsenal.apply.transfers import (
@@ -15,7 +17,15 @@ from airsenal.apply.transfers import (
     remove_duplicates,
     separate_transfers_in_or_out,
 )
+from airsenal.core.lookup import ConfigError
+from airsenal.db.models import Base
 from airsenal.game.season import CURRENT_SEASON
+from airsenal.optimization.moves import GameweekMove
+from airsenal.optimization.persist import (
+    fill_initial_suggestion_table,
+    fill_suggestion_table,
+)
+from airsenal.optimization.plan import GameweekOutcome, Plan
 
 
 class FakeFetcher:
@@ -329,3 +339,97 @@ def test_selling_price_uses_fetcher_for_entry(monkeypatch):
     transfers_module.get_sell_price(123, 7, fetcher=fetcher)
     assert seen["fpl_team_id"] == 123
     assert seen["fetcher"] is fetcher
+
+
+# -------------------------------------------------- which run is applied ---
+
+TEAM_ID = 123
+GAMEWEEK = 10
+
+
+@pytest.fixture
+def suggestions_db(monkeypatch):
+    """An empty database, with gameweek 10 next."""
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    monkeypatch.setattr(transfers_module, "get_session", lambda: session)
+    monkeypatch.setattr(transfers_module, "next_gameweek", lambda *a, **k: GAMEWEEK)
+    yield session
+    session.close()
+
+
+def save_plan(dbsession, players_out=(), players_in=(), chip=None):
+    outcome = GameweekOutcome(
+        gameweek=GAMEWEEK,
+        move=GameweekMove(n_transfers=len(players_in), chip=chip),
+        points=50.0,
+        discount_factor=1.0,
+        points_hit=0,
+        free_transfers=1,
+        players_in=tuple(players_in),
+        players_out=tuple(players_out),
+    )
+    plan = Plan(root_gameweek=GAMEWEEK, outcomes=(outcome,))
+    fill_suggestion_table(40.0, plan, CURRENT_SEASON, TEAM_ID, dbsession)
+
+
+class NewSquad:
+    players = tuple(FakePlayer(i, 100 + i) for i in range(15))
+
+    def get_expected_points(self, *args):
+        return 50.0
+
+
+def save_new_squad(dbsession):
+    fill_initial_suggestion_table(
+        NewSquad(),
+        tag="test",
+        gameweek=GAMEWEEK,
+        fpl_team_id=TEAM_ID,
+        dbsession=dbsession,
+    )
+
+
+def test_no_transfers_replaces_earlier_suggestions(suggestions_db):
+    """If the latest run suggests no transfers, an older run's must not be made."""
+    save_plan(suggestions_db, players_out=[3], players_in=[103])
+    suggested = transfers_module.get_suggested_transfers(TEAM_ID)
+    assert (suggested.players_out, suggested.players_in) == ([3], [103])
+    assert not suggested.is_new_squad
+
+    save_plan(suggestions_db)
+    assert transfers_module.get_suggested_transfers(TEAM_ID) is None
+    assert transfers_module.make_transfers(TEAM_ID, dry_run=True) is None
+
+
+def test_new_squad_not_applied_to_existing_entry(suggestions_db, monkeypatch):
+    """This would replace all 15 players without a wildcard."""
+    save_new_squad(suggestions_db)
+    monkeypatch.setattr(transfers_module, "get_fetcher", FakeFetcher)
+    monkeypatch.setattr(transfers_module, "get_entry_start_gameweek", lambda *a: 1)
+
+    with pytest.raises(ConfigError, match="already has one"):
+        transfers_module.make_transfers(TEAM_ID, dry_run=True)
+
+
+def test_new_squad_applied_to_new_entry(suggestions_db, monkeypatch, priced_world):
+    """An entry can start in any gameweek, and choose its whole squad for free."""
+    save_new_squad(suggestions_db)
+    fetcher = PicksFetcher({100 + i: 50 for i in range(15)})
+    monkeypatch.setattr(transfers_module, "get_fetcher", lambda *a: fetcher)
+    monkeypatch.setattr(
+        transfers_module, "get_entry_start_gameweek", lambda *a: GAMEWEEK
+    )
+    monkeypatch.setattr(
+        transfers_module,
+        "pair_by_position",
+        lambda outs, ins: [{**o, **i} for o, i in zip(outs, ins, strict=True)],
+    )
+    printed = []
+    monkeypatch.setattr(
+        transfers_module, "print_output", lambda *args: printed.append(args[2])
+    )
+
+    assert transfers_module.make_transfers(TEAM_ID, dry_run=True) is True
+    assert len(printed[0]) == 15
