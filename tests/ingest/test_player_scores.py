@@ -11,7 +11,7 @@ from contextlib import contextmanager
 
 import pandas as pd
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from airsenal.core.caching import clear_query_caches
@@ -26,6 +26,7 @@ from airsenal.db.models import (
 from airsenal.ingest import player_scores
 from airsenal.ingest.player_scores import (
     fill_playerscores_from_api,
+    fill_playerscores_from_json,
     get_availability_for_fixture,
     get_status_from_attributes_history,
 )
@@ -304,3 +305,79 @@ def test_starts_is_saved(monkeypatch, dbsession):
     )
 
     assert score.starts == 1
+
+
+class TestFillFromJson:
+    """Past seasons are filled from the packaged `player_details_xxyy.json` files."""
+
+    @pytest.fixture(autouse=True)
+    def _past_season(self, monkeypatch, dbsession):
+        monkeypatch.setattr(player_scores, "load_attributes_history", lambda _: None)
+        for fixture in dbsession.scalars(select(Fixture)).all():
+            dbsession.add(Result(fixture=fixture, home_score=1, away_score=0))
+        dbsession.add(_player())
+        dbsession.commit()
+
+    @staticmethod
+    def _match(kickoff=KICKOFFS[0], **changes):
+        return {
+            "gameweek": "5",
+            "played_for": "ARS",
+            "opponent": "CHE",
+            "was_home": "True",
+            "kickoff_time": kickoff,
+            "goals": "1",
+            "assists": "0",
+            "bonus": "3",
+            "points": "9",
+            "conceded": "0",
+            "minutes": "90",
+            "saves": "2",
+            **changes,
+        }
+
+    @staticmethod
+    def _saved(dbsession):
+        dbsession.expire_all()
+        return dbsession.scalars(select(PlayerScore)).all()
+
+    def test_stats_are_saved(self, dbsession):
+        fill_playerscores_from_json({"Bob": [self._match()]}, SEASON, dbsession)
+
+        (score,) = self._saved(dbsession)
+        assert (score.player_team, score.opponent) == ("ARS", "CHE")
+        assert (score.goals, score.bonus, score.points) == (1, 3, 9)
+        # copied by name, as there is no difference between the file and the table
+        assert score.saves == 2
+        # not in the file
+        assert score.expected_goals is None
+
+    def test_double_gameweek_uses_the_right_match(self, dbsession):
+        matches = [self._match(KICKOFFS[2]), self._match(KICKOFFS[0])]
+        fill_playerscores_from_json({"Bob": matches}, SEASON, dbsession)
+        assert [score.fixture.date for score in self._saved(dbsession)] == [
+            KICKOFFS[2],
+            KICKOFFS[0],
+        ]
+
+    def test_player_with_two_names_is_only_saved_once(self, dbsession, caplog):
+        data = {"Bob": [self._match()], "p1": [self._match()]}
+        fill_playerscores_from_json(data, SEASON, dbsession)
+        assert len(self._saved(dbsession)) == 1
+        assert "p1 is Bob again" in caplog.text
+
+    @pytest.mark.parametrize(
+        ("name", "changes", "message"),
+        [
+            ("Nobody", {}, "Couldn't find player Nobody"),
+            ("Bob", {"gameweek": "6"}, "Couldn't find result"),
+            ("Bob", {"played_for": None}, ""),
+        ],
+        ids=["unknown player", "unknown match", "unknown team"],
+    )
+    def test_unknown_match_is_skipped(self, dbsession, caplog, name, changes, message):
+        """The rest of the file is still used."""
+        data = {name: [self._match(**changes), self._match(KICKOFFS[1])]}
+        fill_playerscores_from_json(data, SEASON, dbsession)
+        assert len(self._saved(dbsession)) == (name == "Bob")
+        assert message in caplog.text

@@ -10,7 +10,7 @@ player id, date or season), and registers the cache here so it can be cleared wh
 the database changes.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from contextvars import ContextVar
 from functools import lru_cache, wraps
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
@@ -80,8 +80,3 @@ def clear_query_caches() -> None:
     """
     for clear in _caches:
         clear()
-
-
-def registered_caches() -> Iterator[Callable[[], None]]:
-    """The registered cache-clearing callables, for tests and diagnostics."""
-    yield from _caches

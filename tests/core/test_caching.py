@@ -12,7 +12,6 @@ from sqlalchemy.orm import sessionmaker
 from airsenal.core.caching import (
     cache_ignoring_session,
     clear_query_caches,
-    registered_caches,
 )
 from airsenal.db.models import Base, Fixture
 from airsenal.db.queries import predictions
@@ -96,10 +95,6 @@ def test_clear_query_caches(sessions):
 
     clear_query_caches()
     assert get_max_gameweek("9999", dbsession=first) == 25
-
-
-def test_caches_are_registered():
-    assert list(registered_caches())
 
 
 def test_session_is_passed_to_uncached_query():

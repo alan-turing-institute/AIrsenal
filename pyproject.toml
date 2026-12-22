@@ -180,7 +180,7 @@ branch = true
 
 # The minimum coverage allowed. Raise it as coverage improves.
 [tool.coverage.report]
-fail_under = 65
+fail_under = 90
 
 [tool.importlinter]
 root_package = "airsenal"
