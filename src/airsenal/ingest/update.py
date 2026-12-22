@@ -218,10 +218,10 @@ def update_tables(
         )
         raise ValueError(msg)
     with console.status("Updating the database..."):
-        num_new_players = update_players(season, session)
+        n_new_players = update_players(season, session)
 
         # update player attributes (if requested)
-        if not do_attributes and num_new_players > 0:
+        if not do_attributes and n_new_players > 0:
             logger.info("New players added - enforcing update of attributes table")
             do_attributes = True
         if do_attributes:

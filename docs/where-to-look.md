@@ -117,7 +117,7 @@ module and line number that wrote it, e.g. `airsenal.prediction.predict:112`.
 | test | what it checks |
 |---|---|
 | `tests/test_argument_order.py` | function arguments are in the documented order: see [CodingConventions.md](../CodingConventions.md) |
-| `tests/test_naming_conventions.py` | `gameweek` is written out in full, and the `Position` and `Chip` enums are used rather than strings |
+| `tests/test_naming_conventions.py` | `gameweek` is written out in full, counts start with `n_`, and the `Position` and `Chip` enums are used rather than strings |
 | `tests/test_component_tables.py` | every entry in a model or optimizer table can be built with no arguments and has the methods its protocol requires |
 | `tests/test_navigation_docs.py` | this page lists every command, and the map in architecture.md lists every module |
 | `tests/game/test_game_is_plain_python.py` | `game/` imports nothing outside the standard library and `game/` itself |

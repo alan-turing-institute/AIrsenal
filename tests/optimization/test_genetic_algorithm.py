@@ -66,7 +66,7 @@ def test_reporting_progress_does_not_change_result():
     same squad as running them all at once with the same seed.
     """
     config = GeneticAlgorithmConfig(
-        population_size=20, generations=10, random_state=42, verbose=False
+        population_size=20, n_generations=10, random_state=42, verbose=False
     )
 
     with arithmetic_squad_opt() as optimizer:
@@ -81,7 +81,7 @@ def test_reporting_progress_does_not_change_result():
     assert reported_fitness == best_fitness
 
     # progress is reported every generation, and the best score never gets worse
-    assert len(scores) == config.generations
+    assert len(scores) == config.n_generations
     assert scores == sorted(scores)
     assert scores[-1] == best_fitness
 
@@ -258,7 +258,7 @@ def test_deap_optimization_creates_valid_squad():
                 best_individual, best_fitness = optimizer.optimize(
                     GeneticAlgorithmConfig(
                         population_size=20,
-                        generations=10,
+                        n_generations=10,
                         verbose=False,
                         random_state=42,  # For reproducible results
                     )
@@ -329,7 +329,7 @@ def test_no_valid_squad_raises():
             "dummy_tag",
             season="1819",
             ga_config=GeneticAlgorithmConfig(
-                population_size=8, generations=2, random_state=1
+                population_size=8, n_generations=2, random_state=1
             ),
             remove_zero=False,
             scoring=SquadScoringConfig(

@@ -73,6 +73,21 @@ For the database schema and how points predictions are calculated, see
 [docs/how-it-works.md](docs/how-it-works.md). For adding your own model or algorithm, see
 [docs/adding-a-model.md](docs/adding-a-model.md).
 
+## Names
+
+* The number of something is `n_` followed by what is counted, in the plural, such as
+  `n_gameweeks`, `n_transfers` or `n_threads`. Don't use `num_`. Limits are `max_` or
+  `min_`, such as `max_transfers`.
+* Always write out "gameweek" in full, not `gw` or `week`, including in longer names such
+  as `gameweek_start`, `gameweek_end`, `root_gameweek` and `bench_boost_gameweek`. "GW" is
+  only for text that is displayed, such as table headings.
+* Command-line options follow the same rules: `--n-gameweeks`, `--n-threads`,
+  `--gameweek-start`.
+
+`tests/test_naming_conventions.py` checks these for every name defined in the package,
+including database columns and command-line options. Arguments of other libraries, such as
+NumPyro's `num_samples`, keep their own names.
+
 ## Order of function arguments
 
 Many AIrsenal functions take a lot of arguments. Order them in these four groups:
@@ -92,7 +107,6 @@ connects to. Anything not listed goes first.
 **When**
 
 * *gameweek* (int - one gameweek), or *gameweeks* (list of ints). A count is *n_gameweeks*. `tests/test_naming_conventions.py` enforces those three names, and that a parameter called `gameweek` is not a list.
-* Always write out "gameweek" in full, not `gw` or `week`, including in longer names such as `gameweek_start`, `gameweek_end`, `root_gameweek` and `bench_boost_gameweek`. The same test checks this for every name defined in the package, including database columns, as the other checks (such as the argument order below) only look for `gameweek`.
 * *season* (str, e.g. "2122" for the 2021/2022 season, often has a default value "CURRENT_SEASON")
 
 **What it connects to**

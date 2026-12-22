@@ -127,7 +127,7 @@ class AIrsenalPipeline:
             season=self.settings.season,
             fpl_team_id=fpl_team_id,
             chips=self.settings.chips,
-            num_free_transfers=self.settings.num_free_transfers,
+            n_free_transfers=self.settings.n_free_transfers,
             constraints=self.constraints,
             optimizer=self.transfer_optimizer,
             squad_optimizer=self.squad_optimizer,

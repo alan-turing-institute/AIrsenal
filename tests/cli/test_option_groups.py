@@ -58,13 +58,13 @@ def test_transfer_options_are_used():
     pipeline = build_pipeline(
         PipelineSettings(),
         transfers=TransferOptions(
-            num_free_transfers=3, max_hit=4, wildcard_gameweek=7, num_generations=11
+            n_free_transfers=3, max_hit=4, wildcard_gameweek=7, n_generations=11
         ),
     )
-    assert pipeline.settings.num_free_transfers == 3
+    assert pipeline.settings.n_free_transfers == 3
     assert pipeline.settings.chips == ChipGameweeks(wildcard=7)
     assert pipeline.constraints.max_total_hit == 4
-    assert pipeline.squad_optimizer.config.generations == 11
+    assert pipeline.squad_optimizer.config.n_generations == 11
 
 
 def test_points_components_are_used():

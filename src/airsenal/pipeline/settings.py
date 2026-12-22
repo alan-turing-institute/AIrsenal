@@ -14,7 +14,7 @@ from airsenal.optimization.moves import ChipGameweeks
 DEFAULT_N_GAMEWEEKS = 3
 
 # Default number of past seasons to include when creating a database.
-DEFAULT_N_PREVIOUS = 3
+DEFAULT_N_PREVIOUS_SEASONS = 3
 
 
 class StaleDatabase(Enum):
@@ -30,12 +30,12 @@ class DatabaseSettings:
     """Which seasons the database is built from, and whether to rebuild it."""
 
     clean: bool = False
-    n_previous: int = DEFAULT_N_PREVIOUS
+    n_previous_seasons: int = DEFAULT_N_PREVIOUS_SEASONS
     include_current_season: bool = True
 
     def seasons(self) -> list[str]:
         """The seasons to fill a fresh database with."""
-        past = get_past_seasons(self.n_previous)
+        past = get_past_seasons(self.n_previous_seasons)
         return [CURRENT_SEASON, *past] if self.include_current_season else past
 
 
@@ -59,7 +59,7 @@ class PipelineSettings:
     # check whether the API says the entry has started yet.
     new_squad: bool | None = None
     # How many free transfers to start from, or None to use the API's number.
-    num_free_transfers: int | None = None
+    n_free_transfers: int | None = None
     # Whether to exclude players predicted to score zero points when building a new
     # squad, to reduce the size of the search.
     remove_zero_points_players: bool = True

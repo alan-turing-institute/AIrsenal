@@ -118,7 +118,7 @@ class FPLDataFetcher:
         squad_data = self.get_current_squad_data(fpl_team_id)
         return {pick["element"]: pick for pick in squad_data["picks"]}
 
-    def get_num_free_transfers(self, fpl_team_id: int | None = None) -> int:
+    def get_n_free_transfers(self, fpl_team_id: int | None = None) -> int:
         """
         Free transfers available for the upcoming gameweek. Requires login.
 

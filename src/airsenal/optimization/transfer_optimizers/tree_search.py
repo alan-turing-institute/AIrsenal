@@ -26,7 +26,7 @@ from airsenal.optimization.plan import (
     baseline_plan,
 )
 from airsenal.optimization.protocols import (
-    DEFAULT_NUM_ITERATIONS,
+    DEFAULT_N_ITERATIONS,
     ProgressResetter,
     ProgressUpdater,
     TransferRequest,
@@ -68,8 +68,8 @@ ProgressMessage = (
 class TreeSearchConfig:
     """Settings for the tree search."""
 
-    num_thread: int = 4
-    num_iterations: int = DEFAULT_NUM_ITERATIONS
+    n_threads: int = 4
+    n_iterations: int = DEFAULT_N_ITERATIONS
     profile: bool = False
     # If False, only consider making 0, 1, 2 or all of the free transfers, rather than
     # every number up to --max-transfers; see `branches.transfer_counts`. This makes no
@@ -104,7 +104,7 @@ def run_worker(
     prediction_tag = request.tag
     chip_schedule = request.chip_schedule
     constraints = request.constraints
-    num_iterations = config.num_iterations
+    n_iterations = config.n_iterations
     profile = config.profile
     strategy_set = config.strategies
     squad_optimizer = request.squad_optimizer
@@ -151,7 +151,7 @@ def run_worker(
                 gameweeks=remaining_gameweeks,
                 root_gameweek=root_gameweek,
                 season=season,
-                num_iterations=num_iterations,
+                n_iterations=n_iterations,
                 scoring=request.scoring,
                 squad_optimizer=squad_optimizer,
                 progress=partial(updater, pid) if updater is not None else None,
@@ -248,7 +248,7 @@ def _wait_for_queue(queue: CustomQueue[QueueItem], procs: list[Process]) -> None
             detail = ", ".join(f"worker {i} exited with {code}" for i, code in dead)
             msg = (
                 f"Transfer optimisation stopped: {detail}. The remaining plans "
-                "cannot be evaluated. Re-run with --num-thread 1 to see the error."
+                "cannot be evaluated. Re-run with --n-threads 1 to see the error."
             )
             raise RuntimeError(msg)
 
@@ -266,17 +266,17 @@ def search_transfer_tree(
     starting_squad = request.starting_squad
     gameweeks = request.gameweeks
     tag = request.tag
-    num_free_transfers = request.num_free_transfers
+    n_free_transfers = request.n_free_transfers
     constraints = request.constraints
-    num_thread = config.num_thread
+    n_threads = config.n_threads
     squeue: CustomQueue[QueueItem] = CustomQueue()
     # workers put finished plans here for the parent to compare
     result_queue: Queue[Plan | None] = Queue()
     procs = []
-    num_expected_outputs, baseline_excluded = count_expected_outputs(
+    n_expected_outputs, baseline_excluded = count_expected_outputs(
         len(gameweeks),
         gameweek=gameweeks[0],
-        free_transfers=num_free_transfers,
+        free_transfers=n_free_transfers,
         max_total_hit=constraints.max_total_hit,
         allow_unused_transfers=constraints.allow_unused_transfers,
         max_opt_transfers=constraints.max_opt_transfers,
@@ -295,10 +295,9 @@ def search_transfer_tree(
         # worker's total is only known once it starts a plan: different
         # plans consider very different numbers of candidate squads.
         worker_tasks = [
-            progress.add_task(f"Worker {i}: idle", total=None)
-            for i in range(num_thread)
+            progress.add_task(f"Worker {i}: idle", total=None) for i in range(n_threads)
         ]
-        total_task = progress.add_task("Total plans", total=num_expected_outputs)
+        total_task = progress.add_task("Total plans", total=n_expected_outputs)
 
         # workers report progress back to this process (which owns the Rich
         # display) via a queue, rather than updating the progress bars directly
@@ -308,8 +307,8 @@ def search_transfer_tree(
         def update_progress(index: int | None = None) -> None:
             progress_queue.put(("advance", index))
 
-        def reset_progress(index: int, plan_label: str, num_steps: int | None) -> None:
-            progress_queue.put(("reset", index, plan_label, num_steps))
+        def reset_progress(index: int, plan_label: str, n_steps: int | None) -> None:
+            progress_queue.put(("reset", index, plan_label, n_steps))
 
         def consume_progress_updates() -> None:
             while True:
@@ -317,10 +316,10 @@ def search_transfer_tree(
                 if message is None:
                     break
                 if message[0] == "reset":
-                    _, worker, label, num_steps = message
+                    _, worker, label, n_steps = message
                     progress.reset(
                         worker_tasks[worker],
-                        total=num_steps,
+                        total=n_steps,
                         description=f"Worker {worker}: {label}",
                     )
                 else:
@@ -360,7 +359,7 @@ def search_transfer_tree(
         # One worker per thread, each draining `squeue` until it sees the
         # shutdown sentinel. Everything a worker needs beyond the node it pops
         # is in `request` and `config`, both frozen.
-        for i in range(num_thread):
+        for i in range(n_threads):
             processor = Process(
                 target=run_worker,
                 args=(
@@ -380,7 +379,7 @@ def search_transfer_tree(
         squeue.put(
             (
                 GameweekMove(),
-                num_free_transfers,
+                n_free_transfers,
                 0,
                 0,
                 starting_squad,

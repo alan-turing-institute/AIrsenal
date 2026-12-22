@@ -147,7 +147,7 @@ def get_free_transfers(
         # next gameweek.
         if gameweek is None or gameweek == next_gameweek():
             try:
-                return fetcher.get_num_free_transfers(fpl_team_id)
+                return fetcher.get_n_free_transfers(fpl_team_id)
             except RemoteError:
                 logger.warning(
                     "Failed to get actual free transfers from a logged in API. "
@@ -158,7 +158,7 @@ def get_free_transfers(
         # try to calculate free transfers based on previous transfer history in API
         try:
             data = fetcher.get_fpl_team_history_data(fpl_team_id)
-            num_free_transfers = 1
+            n_free_transfers = 1
             if "current" in data and len(data["current"]) > 0:
                 starting_gameweek = get_entry_start_gameweek(
                     fpl_team_id, fetcher=fetcher
@@ -171,12 +171,12 @@ def get_free_transfers(
                         continue
                     if gameweek is not None and entry["event"] >= gameweek:
                         break
-                    num_free_transfers = free_transfers_after(
+                    n_free_transfers = free_transfers_after(
                         entry["event_transfers"],
-                        num_free_transfers,
+                        n_free_transfers,
                         rebuilds_squad=entry["event"] in rebuilt_in_history,
                     )
-            return num_free_transfers
+            return n_free_transfers
         except RemoteError:
             logger.warning(
                 "Failed to estimate free transfers from the API. "
@@ -209,19 +209,19 @@ def get_free_transfers(
                 rebuilt_gameweeks.add(t.gameweek)
             continue
         gameweek_transactions[t.gameweek] += 1
-    num_free_transfers = 1
+    n_free_transfers = 1
     if gameweek is None and (season != CURRENT_SEASON or is_replay):
         msg = "Gameweek must be specified for historical data"
         raise ValueError(msg)
     gameweek = gameweek or next_gameweek()
     for previous_gameweek in range(starting_gameweek + 1, gameweek):
-        num_free_transfers = free_transfers_after(
+        n_free_transfers = free_transfers_after(
             gameweek_transactions[previous_gameweek],
-            num_free_transfers,
+            n_free_transfers,
             rebuilds_squad=previous_gameweek in rebuilt_gameweeks,
         )
 
-    return num_free_transfers
+    return n_free_transfers
 
 
 def get_players_for_gameweek(

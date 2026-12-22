@@ -52,7 +52,7 @@ class ReplayGameweek:
     captain: str | None
     vice_captain: str | None
     free_transfers: int
-    num_transfers: str
+    n_transfers: str
     points_hit: int
     players_in: list[str]
     players_out: list[str]
@@ -202,7 +202,7 @@ def _gameweek_outcome(
         chip = None
         points_hit = 0
         free_transfers = 0
-        num_transfers = "0"
+        n_transfers = "0"
         players_in: list[str] = []
         players_out: list[str] = []
     else:
@@ -210,7 +210,7 @@ def _gameweek_outcome(
         chip = outcome.chip
         points_hit = outcome.points_hit
         free_transfers = outcome.free_transfers
-        num_transfers = outcome.move.label()
+        n_transfers = outcome.move.label()
         players_in = _names(outcome.players_in)
         players_out = _names(outcome.players_out)
 
@@ -224,7 +224,7 @@ def _gameweek_outcome(
         captain=next((p.name for p in squad.players if p.is_captain), None),
         vice_captain=next((p.name for p in squad.players if p.is_vice_captain), None),
         free_transfers=free_transfers,
-        num_transfers=num_transfers,
+        n_transfers=n_transfers,
         points_hit=points_hit,
         players_in=players_in,
         players_out=players_out,

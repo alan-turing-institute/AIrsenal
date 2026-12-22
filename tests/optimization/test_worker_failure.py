@@ -59,7 +59,7 @@ def test_error_suggests_single_thread(mp_context):
     proc.start()
     queue.put("task")
     try:
-        with pytest.raises(RuntimeError, match="--num-thread 1"):
+        with pytest.raises(RuntimeError, match="--n-threads 1"):
             _wait_for_queue(queue, [proc])
     finally:
         proc.join(timeout=5)

@@ -1,9 +1,9 @@
 """
 Check the naming conventions in CodingConventions.md.
 
-A gameweek is `gameweek`, a list of them is `gameweeks`, the number of them is
-`n_gameweeks`, and positions and chips use their enums. The code would still run if
-these weren't followed, so we check them here.
+A gameweek is `gameweek`, a list of them is `gameweeks`, the number of something starts
+with `n_`, such as `n_gameweeks`, and positions and chips use their enums. The code
+would still run if these weren't followed, so we check them here.
 """
 
 import ast
@@ -94,6 +94,9 @@ def test_no_banned_parameter_names(path):
 # use calendar weeks.
 GAMEWEEK_ABBREVIATIONS = {"gw", "gws", "week", "weeks"}
 
+# The number of something is always `n_`, such as `n_transfers` or `--n-threads`.
+COUNT_WORDS = {"num", "nb", "number"}
+
 
 def name_parts(name):
     """The words in a snake_case, CamelCase or --flag name."""
@@ -101,6 +104,10 @@ def name_parts(name):
     for chunk in re.split(r"[-_]", name.lstrip("-")):
         parts += re.findall(r"[A-Z]+(?![a-z])|[A-Z][a-z]*|[a-z]+|\d+", chunk)
     return [part.lower() for part in parts]
+
+
+def uses_other_count_word(name):
+    return any(part in COUNT_WORDS for part in name_parts(name))
 
 
 def abbreviates_gameweek(name):
@@ -124,6 +131,14 @@ def named_nodes(tree):
             yield node.value, node.lineno
 
 
+def names_and_parameters(path):
+    """As `named_nodes`, and the parameters of every function."""
+    yield from named_nodes(ast.parse(path.read_text()))
+    for node in functions_in(path):
+        for arg in parameters_of(node):
+            yield arg.arg, arg.lineno
+
+
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_no_banned_names(path):
     """Banned names can't be used for anything, including types and options."""
@@ -137,22 +152,26 @@ def test_no_banned_names(path):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
+def test_counts_start_with_n(path):
+    """No names include `num`, such as `num_transfers`. They use `n_transfers`."""
+    offenders = [
+        f"{path.relative_to(SRC)}:{lineno} {name} - use n_ for the number of something"
+        for name, lineno in names_and_parameters(path)
+        if uses_other_count_word(name)
+    ]
+    assert not offenders, "\n".join(offenders)
+
+
+@pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_gameweek_is_not_abbreviated(path):
     """
     No names include `gw` or `week`.
 
     The other checks only look at whole names, so wouldn't find `next_gw`, for example.
     """
-    tree = ast.parse(path.read_text())
-    named = list(named_nodes(tree))
-    named += [
-        (arg.arg, arg.lineno)
-        for node in functions_in(path)
-        for arg in parameters_of(node)
-    ]
     offenders = [
         f"{path.relative_to(SRC)}:{lineno} {name} - a gameweek is spelled out"
-        for name, lineno in named
+        for name, lineno in names_and_parameters(path)
         if abbreviates_gameweek(name)
     ]
     assert not offenders, "\n".join(offenders)

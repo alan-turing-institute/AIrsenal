@@ -82,7 +82,7 @@ Clean = Annotated[
     typer.Option(help="Delete and recreate the database.", rich_help_panel=DATABASE),
 ]
 
-NPrevious = Annotated[
+NPreviousSeasons = Annotated[
     int,
     typer.Option(
         min=0,
@@ -221,7 +221,7 @@ Subs = Annotated[
     ),
 ]
 
-NumThread = Annotated[
+NThreads = Annotated[
     int | None,
     typer.Option(
         min=1,
@@ -242,7 +242,7 @@ MaxExpansions = Annotated[
     ),
 ]
 
-NumFreeTransfers = Annotated[
+NFreeTransfers = Annotated[
     int | None,
     typer.Option(
         min=0,
@@ -252,7 +252,7 @@ NumFreeTransfers = Annotated[
     ),
 ]
 
-NumGenerations = Annotated[
+NGenerations = Annotated[
     int | None,
     typer.Option(
         min=1,
@@ -270,7 +270,7 @@ PopulationSize = Annotated[
     ),
 ]
 
-NumIterations = Annotated[
+NIterations = Annotated[
     int | None,
     typer.Option(
         min=1,

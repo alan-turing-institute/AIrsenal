@@ -41,29 +41,29 @@ def test_unknown_name_lists_valid_names(kind):
 
 def test_tree_search_options():
     optimizer = build_transfer_optimizer(
-        "tree_search", num_thread=3, num_iterations=7, profile=True
+        "tree_search", n_threads=3, n_iterations=7, profile=True
     )
-    assert optimizer.config.num_thread == 3
-    assert optimizer.config.num_iterations == 7
+    assert optimizer.config.n_threads == 3
+    assert optimizer.config.n_iterations == 7
     assert optimizer.config.profile is True
 
 
 def test_tree_search_default_options():
-    optimizer = build_transfer_optimizer("tree_search", num_thread=3)
-    assert optimizer.config.num_iterations == TreeSearchConfig().num_iterations
+    optimizer = build_transfer_optimizer("tree_search", n_threads=3)
+    assert optimizer.config.n_iterations == TreeSearchConfig().n_iterations
 
 
 def test_mcts_options():
     optimizer = build_transfer_optimizer(
-        "mcts", num_thread=3, num_iterations=7, max_expansions=11
+        "mcts", n_threads=3, n_iterations=7, max_expansions=11
     )
-    assert optimizer.config.num_thread == 3
-    assert optimizer.config.num_iterations == 7
+    assert optimizer.config.n_threads == 3
+    assert optimizer.config.n_iterations == 7
     assert optimizer.config.max_expansions == 11
 
 
 def test_mcts_default_options():
-    optimizer = build_transfer_optimizer("mcts", num_thread=3)
+    optimizer = build_transfer_optimizer("mcts", n_threads=3)
     assert optimizer.config.max_expansions == MCTSConfig().max_expansions
 
 
@@ -73,12 +73,12 @@ def test_default_transfer_optimizer_is_auto():
 
 def test_auto_optimizer_options():
     optimizer = build_transfer_optimizer(
-        "auto", num_thread=3, num_iterations=7, max_expansions=11, profile=True
+        "auto", n_threads=3, n_iterations=7, max_expansions=11, profile=True
     )
     assert isinstance(optimizer, AutoOptimizer)
     for config in (optimizer.tree_search.config, optimizer.mcts.config):
-        assert config.num_thread == 3
-        assert config.num_iterations == 7
+        assert config.n_threads == 3
+        assert config.n_iterations == 7
     assert optimizer.mcts.config.max_expansions == 11
     assert optimizer.tree_search.config.profile is True
 
@@ -95,12 +95,12 @@ def test_unused_transfer_optimizer_option_raises(name, flag):
 
 def test_genetic_algorithm_options():
     optimizer = build_squad_optimizer(
-        DEFAULT_SQUAD_OPTIMIZER, num_generations=11, population_size=13
+        DEFAULT_SQUAD_OPTIMIZER, n_generations=11, population_size=13
     )
-    assert optimizer.config.generations == 11
+    assert optimizer.config.n_generations == 11
     assert optimizer.config.population_size == 13
 
 
 def test_genetic_algorithm_default_options():
-    optimizer = build_squad_optimizer(DEFAULT_SQUAD_OPTIMIZER, num_generations=11)
+    optimizer = build_squad_optimizer(DEFAULT_SQUAD_OPTIMIZER, n_generations=11)
     assert optimizer.config.population_size == GeneticAlgorithmConfig().population_size

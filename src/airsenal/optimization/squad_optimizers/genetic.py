@@ -20,8 +20,8 @@ class GeneticSquadOptimizer:
         """This optimizer's settings, scaled to an effort budget if one was given."""
         return self.config if effort is None else self.config.scaled(effort)
 
-    def num_increments(self, effort: int | None = None) -> int:
-        return self._config_for(effort).generations
+    def n_increments(self, effort: int | None = None) -> int:
+        return self._config_for(effort).n_generations
 
     def optimize(self, request: SquadRequest) -> Squad:
         config = self._config_for(request.effort)

@@ -210,7 +210,7 @@ Predicting the next 3 gameweeks of fixtures is the default but this can be confi
 
 ### 4. Transfer or Squad Optimization
 
-Finally, we need to run the optimizer to pick the best transfer strategy over the next weeks (and hence the best team for the next week).
+Finally, we need to run the optimizer to pick the best transfer strategy over the next gameweeks (and hence the best team for the next gameweek).
 
 ```shell
 airsenal optimize transfers --n-gameweeks 3
@@ -218,7 +218,7 @@ airsenal optimize transfers --n-gameweeks 3
 
 This will take a while, but should eventually provide a printout of the optimal transfer strategy, in addition to the teamsheet for the next match (including who to make captain, and the order of the substitutes). By default, AIrsenal checks which chips you have left and uses rules about blank and double gameweeks, and when chips expire, to decide whether to play one. Use `--no-chip-heuristic` to never play a chip.
 
-You can instead choose when to play chips yourself with `--wildcard-gameweek <GW>`, `--free-hit-gameweek <GW>`, `--triple-captain-gameweek <GW>` and `--bench-boost-gameweek <GW>`, replacing `<GW>` with the gameweek you want to play the chip (or `0` to try every gameweek). If you use any of these, only the chips you give a gameweek for are played.
+You can instead choose when to play chips yourself with `--wildcard-gameweek <GAMEWEEK>`, `--free-hit-gameweek <GAMEWEEK>`, `--triple-captain-gameweek <GAMEWEEK>` and `--bench-boost-gameweek <GAMEWEEK>`, replacing `<GAMEWEEK>` with the gameweek you want to play the chip (or `0` to try every gameweek). If you use any of these, only the chips you give a gameweek for are played.
 
 If the gameweeks are in both halves of the season, a chip set to `0` can be played once in each half. Add `--each-chip-once` to play it at most once.
 

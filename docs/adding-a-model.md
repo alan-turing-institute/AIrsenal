@@ -389,7 +389,7 @@ Each run writes a JSON file with `total_points`, `total_points_hit` and
 them in Python.
 
 Replay also accepts the optimizer flags (`--transfer-optimizer`, `--max-expansions`,
-`--num-iterations`, `--num-generations`, `--population-size`, `--num-free-transfers`),
+`--n-iterations`, `--n-generations`, `--population-size`, `--n-free-transfers`),
 so changes to the search can be measured in the same way as changes to a model.
 
 The default transfer optimizer, `auto`, searches the whole plan tree when it is small

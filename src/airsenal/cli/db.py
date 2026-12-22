@@ -12,7 +12,7 @@ from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.checks import run_all_checks
 from airsenal.ingest.init_db import create_database
 from airsenal.ingest.update import update_database
-from airsenal.pipeline.settings import DEFAULT_N_PREVIOUS
+from airsenal.pipeline.settings import DEFAULT_N_PREVIOUS_SEASONS
 
 app = typer.Typer(no_args_is_help=True, help="Create and update the AIrsenal database.")
 
@@ -21,14 +21,14 @@ app = typer.Typer(no_args_is_help=True, help="Create and update the AIrsenal dat
 def create(
     fpl_team_id: options.FplTeamId = None,
     clean: options.Clean = False,
-    n_previous: options.NPrevious = DEFAULT_N_PREVIOUS,
+    n_previous_seasons: options.NPreviousSeasons = DEFAULT_N_PREVIOUS_SEASONS,
     current_season: options.CurrentSeason = True,
 ) -> None:
     """Create the AIrsenal database."""
     create_database(
         fpl_team_id=fpl_team_id,
         clean=clean,
-        n_previous=n_previous,
+        n_previous_seasons=n_previous_seasons,
         include_current_season=current_season,
     )
 

@@ -27,7 +27,7 @@ def make_random_transfers(
     request: TransferRequest,
 ) -> tuple[Squad, list[int], list[int]]:
     """
-    Sample `request.num_iterations` sets of transfers at random and keep the best.
+    Sample `request.n_iterations` sets of transfers at random and keep the best.
 
     Each iteration drops `request.move.n_transfers` players and replaces them with
     candidates in the same positions. Both are sampled from a triangular
@@ -38,7 +38,7 @@ def make_random_transfers(
     tag = request.tag
     gameweeks = request.gameweeks
     root_gameweek = request.root_gameweek
-    nsubs = request.move.n_transfers
+    n_transfers = request.move.n_transfers
     score = partial(
         get_discounted_squad_score,
         gameweeks=gameweeks,
@@ -61,7 +61,7 @@ def make_random_transfers(
     best_squad = None
     best_pid_out, best_pid_in = [], []
     max_tries = 100
-    for _ in range(request.num_iterations):
+    for _ in range(request.n_iterations):
         request.advance_progress()
 
         new_squad = fastcopy(squad)
@@ -69,7 +69,7 @@ def make_random_transfers(
         # indices into player_list, which is sorted; not into squad.players
         players_to_remove: list[int] = []
         removed_players: list[int] = []  # this is the player_ids
-        while len(players_to_remove) < nsubs:
+        while len(players_to_remove) < n_transfers:
             index = int(random.triangular(0, len(player_list), 0))
             if index not in players_to_remove:
                 players_to_remove.append(index)
@@ -134,8 +134,8 @@ def make_random_transfers(
 class RandomTransferStrategy:
     """Sample random sets of transfers and keep the best squad found."""
 
-    def num_increments(self, request: TransferRequest) -> int:
-        return request.num_iterations
+    def n_increments(self, request: TransferRequest) -> int:
+        return request.n_iterations
 
     def propose(self, request: TransferRequest) -> Proposal:
         squad, players_out, players_in = make_random_transfers(request)

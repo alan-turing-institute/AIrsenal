@@ -25,9 +25,9 @@ class FullSquadStrategy:
         """The whole-squad optimizer set in the request, or the default."""
         return request.squad_optimizer or GeneticSquadOptimizer()
 
-    def num_increments(self, request: TransferRequest) -> int:
+    def n_increments(self, request: TransferRequest) -> int:
         return (
-            progress_total(self._optimizer(request), effort=request.num_iterations) or 1
+            progress_total(self._optimizer(request), effort=request.n_iterations) or 1
         )
 
     def propose(self, request: TransferRequest) -> Proposal:
@@ -50,7 +50,7 @@ class FullSquadStrategy:
                 scoring=replace(request.scoring, budget=budget),
                 bench_boost_gameweek=request.bench_boost_gameweek,
                 triple_captain_gameweek=request.triple_captain_gameweek,
-                effort=request.num_iterations,
+                effort=request.n_iterations,
                 progress=lambda _best_score: request.advance_progress(),
             )
         )

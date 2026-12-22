@@ -42,11 +42,11 @@ def get_previous_season(season: str) -> str:
     return f"{int(season[:2]) - 1:02d}{int(season[2:]) - 1:02d}"
 
 
-def get_past_seasons(num_seasons: int) -> list[str]:
-    """The `num_seasons` seasons before the current one, most recent first."""
+def get_past_seasons(n_seasons: int) -> list[str]:
+    """The `n_seasons` seasons before the current one, most recent first."""
     season = CURRENT_SEASON
     seasons = []
-    for _ in range(num_seasons):
+    for _ in range(n_seasons):
         season = get_previous_season(season)
         seasons.append(season)
     return seasons

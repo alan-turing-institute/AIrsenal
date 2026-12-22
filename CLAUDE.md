@@ -123,6 +123,8 @@ Full versions in [CodingConventions.md](CodingConventions.md). The machine-check
 - **Gameweek naming:** `gameweek`, `gameweeks`, `n_gameweeks`, and the word is
   always written out - `gameweek_start`, `bench_boost_gameweek`, never `gw` or
   `week`. Same test, over every name a module introduces.
+- **Counts:** `n_` and what is counted, in the plural (`n_transfers`, `--n-threads`),
+  never `num_`. Same test.
 - **Argument order:** four groups — what it is about (`player_id`/`player`, `position`,
   `team`), which run (`tag`), when (`gameweek`, `season`), what it connects to
   (`fpl_team_id`, `fetcher`, `dbsession`), then `verbose`. Anything unlisted goes first.

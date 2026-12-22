@@ -381,7 +381,7 @@ def run_optimization(
     season: str = CURRENT_SEASON,
     fpl_team_id: int | None = None,
     chips: ChipGameweeks | None = None,
-    num_free_transfers: int | None = None,
+    n_free_transfers: int | None = None,
     constraints: TransferConstraints | None = None,
     optimizer: TransferOptimizer | None = None,
     squad_optimizer: SquadOptimizer | None = None,
@@ -428,15 +428,15 @@ def run_optimization(
             )
             return new_squad, None
 
-        if num_free_transfers is None:
-            num_free_transfers = get_free_transfers(
+        if n_free_transfers is None:
+            n_free_transfers = get_free_transfers(
                 gameweeks[0],
                 fpl_team_id=fpl_team_id,
                 season=season,
                 fetcher=fetcher,
                 is_replay=is_replay,
             )
-        logger.info("Starting with %s free transfers", num_free_transfers)
+        logger.info("Starting with %s free transfers", n_free_transfers)
 
         if chips.heuristic:
             chips = _chips_by_heuristic(
@@ -456,7 +456,7 @@ def run_optimization(
                 tag=tag,
                 season=season,
                 chip_schedule=ChipSchedule.from_gameweeks(gameweeks, chips),
-                num_free_transfers=num_free_transfers,
+                n_free_transfers=n_free_transfers,
                 constraints=constraints,
                 scoring=scoring,
                 squad_optimizer=squad_optimizer,

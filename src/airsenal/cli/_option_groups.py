@@ -48,12 +48,12 @@ class TransferOptions(OptionGroup):
 
     transfer_optimizer: options.TransferOptimizer = DEFAULT_TRANSFER_OPTIMIZER
     squad_optimizer: options.SquadOptimizer = DEFAULT_SQUAD_OPTIMIZER
-    num_thread: options.NumThread = None
-    num_iterations: options.NumIterations = None
+    n_threads: options.NThreads = None
+    n_iterations: options.NIterations = None
     max_expansions: options.MaxExpansions = None
-    num_generations: options.NumGenerations = None
+    n_generations: options.NGenerations = None
     population_size: options.PopulationSize = None
-    num_free_transfers: options.NumFreeTransfers = None
+    n_free_transfers: options.NFreeTransfers = None
     max_transfers: options.MaxTransfers = DEFAULT_MAX_OPT_TRANSFERS
     max_hit: options.MaxHit = DEFAULT_MAX_TOTAL_HIT
     allow_unused: options.AllowUnused = False

@@ -29,8 +29,8 @@ class GeneticTransferStrategy:
     def __init__(self, config: GeneticAlgorithmConfig | None = None) -> None:
         self.config = config if config is not None else GeneticAlgorithmConfig()
 
-    def num_increments(self, request: TransferRequest) -> int:
-        return self.config.scaled(request.num_iterations).generations
+    def n_increments(self, request: TransferRequest) -> int:
+        return self.config.scaled(request.n_iterations).n_generations
 
     def propose(self, request: TransferRequest) -> Proposal:
         squad = request.squad
@@ -46,7 +46,7 @@ class GeneticTransferStrategy:
             max_transfers=request.move.n_transfers,
         )
         best_individual, _ = opt.optimize(
-            self.config.scaled(request.num_iterations),
+            self.config.scaled(request.n_iterations),
             on_generation=lambda _best_score: request.advance_progress(),
         )
         new_squad = opt.build_squad(best_individual)

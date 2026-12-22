@@ -14,7 +14,7 @@ from airsenal.cli._option_groups import (
 from airsenal.pipeline import DatabaseSettings, PipelineSettings
 from airsenal.pipeline.settings import (
     DEFAULT_N_GAMEWEEKS,
-    DEFAULT_N_PREVIOUS,
+    DEFAULT_N_PREVIOUS_SEASONS,
     StaleDatabase,
 )
 
@@ -57,7 +57,7 @@ def run(
     gameweek_start: options.GameweekStart = None,
     # --- database ---
     clean: options.Clean = False,
-    n_previous: options.NPrevious = DEFAULT_N_PREVIOUS,
+    n_previous_seasons: options.NPreviousSeasons = DEFAULT_N_PREVIOUS_SEASONS,
     current_season: options.CurrentSeason = True,
     refresh_database: RefreshDatabase = True,
     on_stale: OnStale = StaleDatabase.ASK,
@@ -75,7 +75,7 @@ def run(
             gameweek_start=gameweek_start,
             database=DatabaseSettings(
                 clean=clean,
-                n_previous=n_previous,
+                n_previous_seasons=n_previous_seasons,
                 include_current_season=current_season,
             ),
             refresh_database=refresh_database,

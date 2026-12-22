@@ -120,7 +120,7 @@ def squad(pipeline_db, prediction_tag):
         season=SEASON,
         scoring=SquadScoringConfig(budget=BUDGET, sub_weights=SubWeights()),
         ga_config=GeneticAlgorithmConfig(
-            population_size=20, generations=5, random_state=0, verbose=False
+            population_size=20, n_generations=5, random_state=0, verbose=False
         ),
         dbsession=pipeline_db,
     )
@@ -161,7 +161,7 @@ def test_squad_has_no_duplicates(squad):
 # tests/optimization/ and test_transfer_search.py.
 
 
-def _request(move, squad, prediction_tag, num_iterations=100):
+def _request(move, squad, prediction_tag, n_iterations=100):
     return TransferRequest(
         move=move,
         squad=squad,
@@ -169,7 +169,7 @@ def _request(move, squad, prediction_tag, num_iterations=100):
         gameweeks=FUTURE_GAMEWEEKS[:2],
         root_gameweek=FUTURE_GAMEWEEKS[0],
         season=SEASON,
-        num_iterations=num_iterations,
+        n_iterations=n_iterations,
     )
 
 

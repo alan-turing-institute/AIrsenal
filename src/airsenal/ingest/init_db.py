@@ -64,7 +64,7 @@ def fill_database(
 def create_database(
     fpl_team_id: int | None,
     clean: bool,
-    n_previous: int,
+    n_previous_seasons: int,
     include_current_season: bool = True,
 ) -> None:
     """Create the database, including historical and current-season data."""
@@ -73,7 +73,7 @@ def create_database(
     with session_scope() as dbsession:
         continue_setup = check_clean_db(clean, dbsession)
         if continue_setup:
-            past = get_past_seasons(n_previous)
+            past = get_past_seasons(n_previous_seasons)
             seasons = [CURRENT_SEASON, *past] if include_current_season else past
             fill_database(fpl_team_id, seasons, dbsession)
         else:

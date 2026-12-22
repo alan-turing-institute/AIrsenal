@@ -23,8 +23,8 @@ DEFAULT_TRANSFER_OPTIMIZER = "auto"
 
 def _tree_search(
     *,
-    num_thread: int | None = None,
-    num_iterations: int | None = None,
+    n_threads: int | None = None,
+    n_iterations: int | None = None,
     max_expansions: int | None = None,
     profile: bool = False,
 ) -> TreeSearchOptimizer:
@@ -32,17 +32,17 @@ def _tree_search(
         msg = "--max-expansions is the MCTS budget: the tree search makes every node"
         raise ConfigError(msg)
     config = TreeSearchConfig(profile=profile)
-    if num_thread is not None:
-        config = replace(config, num_thread=num_thread)
-    if num_iterations is not None:
-        config = replace(config, num_iterations=num_iterations)
+    if n_threads is not None:
+        config = replace(config, n_threads=n_threads)
+    if n_iterations is not None:
+        config = replace(config, n_iterations=n_iterations)
     return TreeSearchOptimizer(config)
 
 
 def _mcts(
     *,
-    num_thread: int | None = None,
-    num_iterations: int | None = None,
+    n_threads: int | None = None,
+    n_iterations: int | None = None,
     max_expansions: int | None = None,
     profile: bool = False,
 ) -> MCTSOptimizer:
@@ -50,10 +50,10 @@ def _mcts(
         msg = "--profile only profiles the tree search's workers"
         raise ConfigError(msg)
     config = MCTSConfig()
-    if num_thread is not None:
-        config = replace(config, num_thread=num_thread)
-    if num_iterations is not None:
-        config = replace(config, num_iterations=num_iterations)
+    if n_threads is not None:
+        config = replace(config, n_threads=n_threads)
+    if n_iterations is not None:
+        config = replace(config, n_iterations=n_iterations)
     if max_expansions is not None:
         config = replace(config, max_expansions=max_expansions)
     return MCTSOptimizer(config)
@@ -61,19 +61,19 @@ def _mcts(
 
 def _auto(
     *,
-    num_thread: int | None = None,
-    num_iterations: int | None = None,
+    n_threads: int | None = None,
+    n_iterations: int | None = None,
     max_expansions: int | None = None,
     profile: bool = False,
 ) -> AutoOptimizer:
     """Pass each flag to whichever of the two searches uses it."""
     return AutoOptimizer(
         tree_search=_tree_search(
-            num_thread=num_thread, num_iterations=num_iterations, profile=profile
+            n_threads=n_threads, n_iterations=n_iterations, profile=profile
         ),
         mcts=_mcts(
-            num_thread=num_thread,
-            num_iterations=num_iterations,
+            n_threads=n_threads,
+            n_iterations=n_iterations,
             max_expansions=max_expansions,
         ),
     )
@@ -89,15 +89,15 @@ TRANSFER_OPTIMIZERS: dict[str, Callable[..., TransferOptimizer]] = {
 def build_transfer_optimizer(
     name: str = DEFAULT_TRANSFER_OPTIMIZER,
     *,
-    num_thread: int | None = None,
-    num_iterations: int | None = None,
+    n_threads: int | None = None,
+    n_iterations: int | None = None,
     max_expansions: int | None = None,
     profile: bool = False,
 ) -> TransferOptimizer:
     """The named transfer search, configured with the CLI flags for it."""
     return lookup(TRANSFER_OPTIMIZERS, name, "transfer optimizer")(
-        num_thread=num_thread,
-        num_iterations=num_iterations,
+        n_threads=n_threads,
+        n_iterations=n_iterations,
         max_expansions=max_expansions,
         profile=profile,
     )

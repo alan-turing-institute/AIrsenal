@@ -77,7 +77,7 @@ class Squad:
         self.players: list[SquadPlayer] = []
         self.budget = budget
         self.season = season
-        self.num_position: dict[str, int] = dict.fromkeys(Position, 0)
+        self.n_per_position: dict[str, int] = dict.fromkeys(Position, 0)
         self.count_per_team: defaultdict[str, int] = defaultdict(int)
 
     def __repr__(self) -> str:
@@ -96,13 +96,13 @@ class Squad:
         new.players = [copy.copy(player) for player in self.players]
         new.budget = self.budget
         new.season = self.season
-        new.num_position = dict(self.num_position)
+        new.n_per_position = dict(self.n_per_position)
         new.count_per_team = defaultdict(int, self.count_per_team)
         return new
 
     def is_complete(self) -> bool:
         """Whether the squad has all fifteen players."""
-        return sum(self.num_position.values()) == SQUAD_SIZE
+        return sum(self.n_per_position.values()) == SQUAD_SIZE
 
     def add_player(
         self,
@@ -134,7 +134,7 @@ class Squad:
             return False
         self.players.append(player)
         self.count_per_team[player.team] += 1
-        self.num_position[player.position] += 1
+        self.n_per_position[player.position] += 1
         self.budget -= player.purchase_price
         return True
 
@@ -163,7 +163,7 @@ class Squad:
                         gameweek=gameweek,
                         dbsession=dbsession,
                     )
-                self.num_position[p.position] -= 1
+                self.n_per_position[p.position] -= 1
                 self.count_per_team[p.team] -= 1
                 self.players.remove(p)
                 return True
@@ -198,21 +198,21 @@ class Squad:
         """Whether `add_player` would add this player, without adding them."""
         return (
             self.check_no_duplicate_player(player)
-            and self.check_num_in_position(player)
+            and self.check_n_in_position(player)
             and (not check_budget or self.check_cost(player))
-            and (not check_team or self.check_num_per_team(player))
+            and (not check_team or self.check_n_per_team(player))
         )
 
     def check_no_duplicate_player(self, player: SquadPlayer) -> bool:
         """Whether the player is not already in the squad."""
         return all(p.player_id != player.player_id for p in self.players)
 
-    def check_num_in_position(self, player: SquadPlayer) -> bool:
+    def check_n_in_position(self, player: SquadPlayer) -> bool:
         """Whether the squad has room for another player in this position."""
         position = player.position
-        return self.num_position[position] < TOTAL_PER_POSITION[position]
+        return self.n_per_position[position] < TOTAL_PER_POSITION[position]
 
-    def check_num_per_team(self, player: SquadPlayer) -> bool:
+    def check_n_per_team(self, player: SquadPlayer) -> bool:
         """Whether adding this player would keep the squad within 3 per club."""
         return (
             self.count_per_team[player.team] < 3

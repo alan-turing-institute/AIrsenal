@@ -199,10 +199,10 @@ class TestModelSelection:
             (["replay"], "--player-model"),
             (["replay"], "--team-model"),
             (["replay"], "--epsilon"),
-            (["optimize", "squad"], "--num-generations"),
+            (["optimize", "squad"], "--n-generations"),
             (["optimize", "squad"], "--population-size"),
             (["optimize", "transfers"], "--save-plans"),
-            (["optimize", "transfers"], "--num-iterations"),
+            (["optimize", "transfers"], "--n-iterations"),
         ],
     )
     def test_option_is_offered(self, command, option):

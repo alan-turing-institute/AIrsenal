@@ -103,7 +103,7 @@ def make_optimum_single_transfer(
 class SingleTransferStrategy:
     """Try replacing each of the 15 players in turn and keep the best."""
 
-    def num_increments(self, request: TransferRequest) -> int:  # noqa: ARG002
+    def n_increments(self, request: TransferRequest) -> int:  # noqa: ARG002
         return SQUAD_SIZE
 
     def propose(self, request: TransferRequest) -> Proposal:

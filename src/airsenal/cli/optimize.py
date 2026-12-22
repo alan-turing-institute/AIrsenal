@@ -97,7 +97,7 @@ def squad(
     # --- optimisation ---
     squad_optimizer: options.SquadOptimizer = DEFAULT_SQUAD_OPTIMIZER,
     budget: Budget = 1000,
-    num_generations: options.NumGenerations = None,
+    n_generations: options.NGenerations = None,
     population_size: options.PopulationSize = None,
     subs: options.Subs = True,
     zero_points_players: ZeroPointsPlayers = False,
@@ -111,7 +111,7 @@ def squad(
         AIrsenalPipeline(
             squad_optimizer=build_squad_optimizer(
                 squad_optimizer,
-                num_generations=num_generations,
+                n_generations=n_generations,
                 population_size=population_size,
             ),
             scoring=squad_scoring(subs, budget),

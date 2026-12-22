@@ -258,7 +258,7 @@ def fill_playerscores_from_json(
             )
 
             if not fixture or not fixture.result:
-                logger.warning("Couldn't find result for %s in gw %s", player, gameweek)
+                logger.warning("Couldn't find result for %s in GW%s", player, gameweek)
                 continue
             _fill_score(
                 PlayerScore(),

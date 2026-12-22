@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from airsenal.db.models import Base, Fixture, Player, PlayerScore, Result
-from airsenal.ingest.checks import fixture_num_conceded, fixture_num_goals
+from airsenal.ingest.checks import fixture_n_conceded, fixture_n_goals
 
 SEASON = "2526"
 
@@ -79,9 +79,9 @@ def test_result_without_player_scores_is_logged(dbsession):
     dbsession.commit()
 
     # one per team, as neither has a player with 90 minutes to get goals conceded from
-    assert fixture_num_conceded([SEASON], dbsession) == 2
+    assert fixture_n_conceded([SEASON], dbsession) == 2
     # the goals check also continues
-    assert fixture_num_goals([SEASON], dbsession) == 1
+    assert fixture_n_goals([SEASON], dbsession) == 1
 
 
 def test_goals_conceded_match_result(dbsession):
@@ -90,7 +90,7 @@ def test_goals_conceded_match_result(dbsession):
     add_score(dbsession, fixture, "CHE", minutes=90, conceded=1, goals=2)
     dbsession.commit()
 
-    assert fixture_num_conceded([SEASON], dbsession) == 0
+    assert fixture_n_conceded([SEASON], dbsession) == 0
 
 
 def test_goals_conceded_do_not_match_result(dbsession):
@@ -99,7 +99,7 @@ def test_goals_conceded_do_not_match_result(dbsession):
     add_score(dbsession, fixture, "CHE", minutes=90, conceded=0, goals=2)
     dbsession.commit()
 
-    assert fixture_num_conceded([SEASON], dbsession) == 2
+    assert fixture_n_conceded([SEASON], dbsession) == 2
 
 
 def test_team_without_player_with_90_minutes(dbsession):
@@ -110,7 +110,7 @@ def test_team_without_player_with_90_minutes(dbsession):
     dbsession.commit()
 
     # the home team is correct, but the away team can't be checked
-    assert fixture_num_conceded([SEASON], dbsession) == 1
+    assert fixture_n_conceded([SEASON], dbsession) == 1
 
 
 def test_fixture_without_result_is_skipped(dbsession):
@@ -125,4 +125,4 @@ def test_fixture_without_result_is_skipped(dbsession):
     dbsession.add(fixture)
     dbsession.commit()
 
-    assert fixture_num_conceded([SEASON], dbsession) == 0
+    assert fixture_n_conceded([SEASON], dbsession) == 0

@@ -250,8 +250,8 @@ def test_double_transfer():
                 assert p.is_captain is False
 
 
-def test_progress_steps_match_num_increments():
-    """The number of progress steps in the search must match `num_increments`.
+def test_progress_steps_match_n_increments():
+    """The number of progress steps in the search must match `n_increments`.
 
     This is the total number of squads the strategy will consider. If it's wrong, a
     worker's progress bar won't reach the end, or will finish too early.
@@ -285,7 +285,7 @@ def test_progress_steps_match_num_increments():
             gameweeks=[1],
             root_gameweek=1,
             season="2526",
-            num_iterations=7,
+            n_iterations=7,
             progress=count_step,
         )
         with mock.patch(
@@ -294,7 +294,7 @@ def test_progress_steps_match_num_increments():
         ):
             strategy.propose(request)
 
-        assert steps == strategy.num_increments(request), move
+        assert steps == strategy.n_increments(request), move
 
 
 # --- prices of transfers ---
@@ -369,7 +369,7 @@ def test_random_search_without_valid_squad_returns_no_transfers():
         gameweeks=[1],
         root_gameweek=1,
         season="2526",
-        num_iterations=1,
+        n_iterations=1,
     )
     with mock.patch(
         "airsenal.optimization.transfer_strategies.random_search.get_predicted_points",
