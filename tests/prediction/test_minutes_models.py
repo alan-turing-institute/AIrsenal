@@ -114,8 +114,7 @@ class AbsentPlayer:
 
     player_id = 1
 
-    def is_injured_or_suspended(self, season, root_gameweek, fixture_gameweek):
-        del season, root_gameweek, fixture_gameweek
+    def is_injured_or_suspended(self, season, root_gameweek, fixture_gameweek):  # noqa: ARG002
         return True
 
 

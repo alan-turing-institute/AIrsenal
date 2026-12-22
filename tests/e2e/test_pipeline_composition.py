@@ -63,8 +63,7 @@ class RecordingTransferOptimizer:
 class LoggedOutFetcher:
     """An FPL API client whose login fails, so the entry's squad is unavailable."""
 
-    def get_current_picks(self, fpl_team_id=None):
-        del fpl_team_id
+    def get_current_picks(self, fpl_team_id=None):  # noqa: ARG002
         msg = "Failed to log in to the FPL API"
         raise RemoteConnectionError(msg)
 
@@ -260,7 +259,6 @@ class TestOneNewSquadDecision:
         """A run for the current season asks the API for the squad; refuse it."""
 
         def get_fetcher(fpl_team_id=None):
-            del fpl_team_id
             return LoggedOutFetcher()
 
         monkeypatch.setattr(

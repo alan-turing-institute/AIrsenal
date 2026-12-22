@@ -44,13 +44,15 @@ class FlatExpectedGoals:
         return self
 
     def add_new_team(self, team_name: str, **kwargs: Any) -> None:
-        del kwargs
         self.teams = sorted({*(self.teams or []), team_name})
 
     def predict_expected_goals(
-        self, team: str, opponent: str, home: bool = True, **kwargs: Any
+        self,
+        team: str,  # noqa: ARG002
+        opponent: str,  # noqa: ARG002
+        home: bool = True,
+        **kwargs: Any,
     ) -> float:
-        del team, opponent, kwargs
         return self.rate + (self.home_advantage if home else 0.0)
 
 

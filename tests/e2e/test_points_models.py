@@ -123,12 +123,10 @@ def test_a_model_that_reports_nothing_is_still_scored_on_its_total(pipeline_db):
     class FlatPointsModel:
         """Everyone scores two points, always."""
 
-        def fit(self, request):
-            del request
+        def fit(self, request):  # noqa: ARG002
             return self
 
-        def predict(self, request):
-            del request
+        def predict(self, request):  # noqa: ARG002
             return PointsPrediction(expected_points=2.0)
 
     score = score_prediction_breakdown(

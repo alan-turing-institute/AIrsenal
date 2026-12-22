@@ -12,10 +12,12 @@ class AppearanceComponent:
     name = "appearance"
 
     def fit(
-        self, gameweek: int, season: str, dbsession: Session
+        self,
+        gameweek: int,  # noqa: ARG002
+        season: str,  # noqa: ARG002
+        dbsession: Session,  # noqa: ARG002
     ) -> "AppearanceComponent":
         """Nothing to fit: appearance points are a rule, not an average."""
-        del gameweek, season, dbsession
         return self
 
     def expected_points(self, request: ComponentRequest) -> float:
