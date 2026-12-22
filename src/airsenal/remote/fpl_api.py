@@ -304,15 +304,14 @@ class FPLDataFetcher:
         This is a list, as players can have more than one match in a gameweek.
         """
         if player_api_id not in self.player_gameweek_data:
-            self.player_gameweek_data[player_api_id] = {}
             player_detail = self._get(
                 FPL_DETAIL_URL.format(player_api_id),
                 f"Error retrieving data for player {player_api_id}",
             )
+            by_gameweek: dict[int, list[dict[str, Any]]] = {}
             for game in player_detail["history"]:
-                self.player_gameweek_data[player_api_id].setdefault(
-                    game["round"], []
-                ).append(game)
+                by_gameweek.setdefault(game["round"], []).append(game)
+            self.player_gameweek_data[player_api_id] = by_gameweek
         if not gameweek:
             return self.player_gameweek_data[player_api_id]
 

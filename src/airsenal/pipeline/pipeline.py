@@ -222,6 +222,8 @@ class AIrsenalPipeline:
         try:
             update_tables(CURRENT_SEASON, attributes, fpl_team_id, dbsession)
         except RemoteError:
+            # Otherwise the rows added so far would be saved with the predictions.
+            dbsession.rollback()
             logger.warning("Database update failed.", exc_info=True)
         else:
             logger.info("[green]Database update complete![/green]")
