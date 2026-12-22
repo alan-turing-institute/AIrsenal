@@ -20,12 +20,12 @@ def predictions(*prices):
     return [(FakePlayer(f"p{i}", price), 1.0) for i, price in enumerate(prices)]
 
 
-def test_no_cap_keeps_everyone():
+def test_no_max_price_keeps_all_players():
     pts = predictions(50, 100, 150)
     assert within_price(pts, None, 1, "2526") == pts
 
 
-def test_consecutive_players_over_the_cap_are_all_dropped():
+def test_consecutive_players_over_max_price_are_removed():
     """Every player over the maximum price is removed, not just the first."""
     kept = within_price(
         predictions(150, 160, 50), max_price=100, gameweek=1, season="2526"
@@ -33,22 +33,22 @@ def test_consecutive_players_over_the_cap_are_all_dropped():
     assert [p.name for p, _ in kept] == ["p2"]
 
 
-def test_everyone_over_the_cap_is_dropped():
+def test_all_players_over_max_price():
     assert within_price(predictions(150, 160, 170), 100, 1, "2526") == []
 
 
-def test_a_player_exactly_on_the_cap_is_kept():
+def test_player_at_max_price_is_kept():
     kept = within_price(predictions(100), 100, 1, "2526")
     assert len(kept) == 1
 
 
-def test_a_player_with_no_price_is_kept():
+def test_player_without_price_is_kept():
     """Players are kept if we don't know their price."""
     kept = within_price(predictions(None, 150), 100, 1, "2526")
     assert [p.name for p, _ in kept] == ["p0"]
 
 
-def test_the_latest_predictions_are_those_for_the_season_asked_for(monkeypatch):
+def test_latest_predictions_are_from_given_season(monkeypatch):
     """If no tag is given, the latest one from that season is used."""
     dbsession = object()
     lookups = []

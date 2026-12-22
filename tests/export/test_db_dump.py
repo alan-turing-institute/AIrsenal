@@ -36,9 +36,7 @@ def _score(**kwargs):
     )
 
 
-def test_every_table_is_written_with_all_of_its_columns(
-    monkeypatch, tmp_path, dbsession
-):
+def test_every_table_is_saved_with_all_columns(monkeypatch, tmp_path, dbsession):
     """This includes any columns without data, which should be empty."""
     dbsession.add(_score(news="Knee injury", chance_of_playing=75))
     dbsession.commit()

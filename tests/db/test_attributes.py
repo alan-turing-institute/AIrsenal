@@ -158,7 +158,7 @@ def test_is_injured_or_suspended():
     assert player.is_injured_or_suspended(season, 6, 1) is True
 
 
-def test_availability_is_not_queried_once_per_fixture():
+def test_availability_is_only_queried_once():
     """
     A player's availability is only loaded from the database once.
 
@@ -227,7 +227,7 @@ def _scan(player, gameweek, season, before_and_after=False):
     return attr_after
 
 
-def test_the_attribute_index_finds_what_a_scan_of_every_row_found():
+def test_attribute_index_matches_checking_every_row():
     """
     The index gives the same results as checking every row.
 

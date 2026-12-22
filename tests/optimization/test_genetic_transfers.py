@@ -75,7 +75,7 @@ def _ids(squad):
 
 
 @pytest.mark.parametrize("max_transfers", [1, 3, 5])
-def test_the_result_is_within_the_transfer_limit(cheap_squad, dbsession, max_transfers):
+def test_result_is_within_transfer_limit(cheap_squad, dbsession, max_transfers):
     opt = _transfer_opt(cheap_squad, max_transfers, dbsession)
     best, _ = opt.optimize(CONFIG)
     squad = opt.build_squad(best)
@@ -86,14 +86,14 @@ def test_the_result_is_within_the_transfer_limit(cheap_squad, dbsession, max_tra
     assert 0 < len(_ids(squad) - _ids(cheap_squad)) <= max_transfers
 
 
-def test_no_transfers_allowed_keeps_the_squad(cheap_squad, dbsession):
+def test_squad_unchanged_with_zero_transfers(cheap_squad, dbsession):
     opt = _transfer_opt(cheap_squad, 0, dbsession)
     best, _ = opt.optimize(CONFIG)
 
     assert _ids(opt.build_squad(best)) == _ids(cheap_squad)
 
 
-def test_a_kept_player_keeps_what_was_paid_for_them(cheap_squad, dbsession):
+def test_kept_players_keep_purchase_price(cheap_squad, dbsession):
     """
     Players who aren't transferred keep their purchase price.
 
@@ -109,7 +109,7 @@ def test_a_kept_player_keeps_what_was_paid_for_them(cheap_squad, dbsession):
     assert all(p.purchase_price == paid[p.player_id] for p in kept)
 
 
-def test_sales_fund_the_purchases(cheap_squad, dbsession):
+def test_budget_after_transfers(cheap_squad, dbsession):
     opt = _transfer_opt(cheap_squad, 3, dbsession)
     best, _ = opt.optimize(CONFIG)
     squad = opt.build_squad(best)
@@ -126,7 +126,7 @@ def test_sales_fund_the_purchases(cheap_squad, dbsession):
     assert squad.budget == cheap_squad.budget + proceeds - spent
 
 
-def test_the_base_squad_itself_is_untouched(cheap_squad, dbsession):
+def test_original_squad_is_not_modified(cheap_squad, dbsession):
     before = (_ids(cheap_squad), cheap_squad.budget)
     opt = _transfer_opt(cheap_squad, 3, dbsession)
     opt.build_squad(opt.optimize(CONFIG)[0])
@@ -147,9 +147,7 @@ def departed(cheap_squad):
         yield forward.player_id
 
 
-def test_a_player_no_longer_listed_is_replaced_in_the_same_position(
-    cheap_squad, dbsession, departed
-):
+def test_unlisted_player_is_replaced_in_same_position(cheap_squad, dbsession, departed):
     random.seed(0)  # the stand-in in the seed individual is picked before optimize
     opt = _transfer_opt(cheap_squad, 1, dbsession)
     squad = opt.build_squad(opt.optimize(CONFIG)[0])
@@ -159,9 +157,7 @@ def test_a_player_no_longer_listed_is_replaced_in_the_same_position(
     assert bought.position == Position.FWD
 
 
-def test_no_legal_squad_within_the_transfer_limit_is_an_error(
-    cheap_squad, dbsession, departed
-):
+def test_no_valid_squad_within_transfer_limit_raises(cheap_squad, dbsession, departed):
     """The squad can't be kept if one of its players has left the league."""
     opt = _transfer_opt(cheap_squad, 0, dbsession)
 
@@ -169,7 +165,7 @@ def test_no_legal_squad_within_the_transfer_limit_is_an_error(
         opt.optimize(CONFIG)
 
 
-def test_a_transfer_limit_needs_a_squad_to_make_transfers_from():
+def test_transfer_limit_without_squad_raises():
     with pytest.raises(ValueError, match="together or not at all"):
         SquadOpt(
             [GAMEWEEK],
@@ -179,9 +175,7 @@ def test_a_transfer_limit_needs_a_squad_to_make_transfers_from():
         )
 
 
-def test_the_strategy_pairs_each_sale_with_a_replacement_in_its_position(
-    cheap_squad, dbsession
-):
+def test_players_in_and_out_have_matching_positions(cheap_squad, dbsession):
     """`transfer_rows` needs players_out and players_in to be in the same order."""
     request = TransferRequest(
         move=GameweekMove(4),
@@ -213,7 +207,7 @@ def _with_dbsession(dbsession):
     return init
 
 
-def test_the_progress_steps_counted_match_the_number_promised(cheap_squad, dbsession):
+def test_progress_steps_match_num_increments(cheap_squad, dbsession):
     """There is one step per generation, matching `num_increments`."""
     steps = []
     request = TransferRequest(
@@ -233,6 +227,6 @@ def test_the_progress_steps_counted_match_the_number_promised(cheap_squad, dbses
     assert len(steps) == strategy.num_increments(request) == 6
 
 
-def test_three_or_more_transfers_go_to_the_genetic_algorithm():
+def test_three_or_more_transfers_use_genetic_algorithm():
     assert DEFAULT_STRATEGIES.name_for(GameweekMove(3)) == "genetic"
     assert DEFAULT_STRATEGIES.name_for(GameweekMove(5)) == "genetic"

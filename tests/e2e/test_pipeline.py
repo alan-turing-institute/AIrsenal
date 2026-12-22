@@ -64,7 +64,7 @@ def prediction_tag(pipeline_db):
     )
 
 
-def test_prediction_writes_one_tag(pipeline_db, prediction_tag):
+def test_predictions_have_one_tag(pipeline_db, prediction_tag):
     """
     All the predictions from one run have the same tag.
 
@@ -102,7 +102,7 @@ def test_predicted_points_are_finite_and_non_negative(pipeline_db, prediction_ta
     assert all(p >= 0 for p in points)
 
 
-def test_predictions_are_readable_by_the_optimiser(pipeline_db, prediction_tag):
+def test_optimizer_can_get_predictions(pipeline_db, prediction_tag):
     # This is the query used by the optimiser
     points = get_predicted_points(
         FUTURE_GAMEWEEKS, tag=prediction_tag, season=SEASON, dbsession=pipeline_db
@@ -126,12 +126,12 @@ def squad(pipeline_db, prediction_tag):
     )
 
 
-def test_squad_is_legal(squad):
+def test_squad_is_complete(squad):
     assert squad is not None
     assert len(squad.players) == SQUAD_SIZE
 
 
-def test_squad_has_the_right_shape(squad):
+def test_squad_has_correct_positions(squad):
     counts = dict.fromkeys(Position, 0)
     for player in squad.players:
         counts[Position(player.position)] += 1
@@ -143,7 +143,7 @@ def test_squad_is_within_budget(squad):
     assert spent <= BUDGET
 
 
-def test_squad_respects_the_three_per_club_limit(squad):
+def test_squad_has_at_most_three_players_per_team(squad):
     per_team = dict.fromkeys(TEAMS, 0)
     for player in squad.players:
         per_team[player.team] += 1
@@ -183,17 +183,17 @@ def transfer_result(pipeline_db, prediction_tag, squad):
     return _best_transfers(_request(GameweekMove(1), squad, prediction_tag, 5))
 
 
-def test_transfers_are_balanced(transfer_result):
+def test_same_number_of_transfers_in_and_out(transfer_result):
     _, proposal, _ = transfer_result
     assert len(proposal.players_in) == len(proposal.players_out) == 1
 
 
-def test_no_player_is_transferred_both_in_and_out(transfer_result):
+def test_no_player_transferred_both_in_and_out(transfer_result):
     _, proposal, _ = transfer_result
     assert not set(proposal.players_in) & set(proposal.players_out)
 
 
-def test_resulting_squad_is_still_legal(transfer_result):
+def test_squad_after_transfer_has_correct_positions(transfer_result):
     new_squad, _, _ = transfer_result
     assert len(new_squad.players) == SQUAD_SIZE
     counts = dict.fromkeys(Position, 0)
@@ -208,7 +208,9 @@ def test_transfer_score_is_finite_and_positive(transfer_result):
     assert points > 0
 
 
-def test_a_transfer_is_not_worse_than_doing_nothing(pipeline_db, prediction_tag, squad):
+def test_best_transfer_at_least_as_good_as_no_transfers(
+    pipeline_db, prediction_tag, squad
+):
     """
     The best single transfer is at least as good as making no transfers.
 

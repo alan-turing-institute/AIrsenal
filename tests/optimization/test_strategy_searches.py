@@ -93,7 +93,7 @@ def predicted_point_mock_generator(point_dict):
     return mock_get_predicted_points
 
 
-def test_subs():
+def test_starting_eleven_with_zero_point_players():
     """The starting eleven is picked correctly when some players are predicted zero."""
     points_dict = {
         0: {1: 0},
@@ -246,7 +246,7 @@ def test_double_transfer():
                 assert p.is_captain is False
 
 
-def test_the_progress_steps_counted_match_the_number_promised():
+def test_progress_steps_match_num_increments():
     """The number of progress steps in the search must match `num_increments`.
 
     This is the total number of squads the strategy will consider. If it's wrong, a
@@ -325,7 +325,7 @@ def _record_pricing_gameweeks(monkeypatch):
     return seen
 
 
-def test_a_transfer_is_priced_at_the_root_gameweek(monkeypatch):
+def test_prices_are_from_root_gameweek(monkeypatch):
     """
     Prices are from the root gameweek, even for transfers later in the plan.
 
@@ -353,7 +353,7 @@ def test_a_transfer_is_priced_at_the_root_gameweek(monkeypatch):
     assert set(seen) == {ROOT_GAMEWEEK}
 
 
-def test_a_random_search_that_cannot_complete_a_squad_reports_no_transfers():
+def test_random_search_without_valid_squad_returns_no_transfers():
     """No transfers are returned if none of the random ones give a full squad."""
     squad = generate_dummy_squad()
     # There is only one player to transfer in, so a second transfer always fails.

@@ -36,7 +36,7 @@ def test_empty_strategy():
     assert strategy.label() == ""
 
 
-def test_extend_does_not_mutate_the_original():
+def test_extend_does_not_change_original():
     # The same strategy is used for every branch below it in the tree, so extending it
     # for one branch must not affect the others.
     root = Plan(root_gameweek=3)
@@ -61,7 +61,7 @@ def test_totals_and_labels():
     assert strategy.chips_played == (None, None, Chip.WILDCARD)
 
 
-def test_outcome_lookup_is_by_gameweek_number():
+def test_get_outcome_by_gameweek():
     strategy = Plan(root_gameweek=3).extend(outcome(4, points=7.0))
     assert strategy.outcome(4).points == 7.0
     # gameweek 3 is the root gameweek, but has no outcome
@@ -69,12 +69,12 @@ def test_outcome_lookup_is_by_gameweek_number():
         strategy.outcome(3)
 
 
-def test_undiscounted_points_backs_out_the_discount():
+def test_undiscounted_points():
     got = outcome(4, points=46.5, discount_factor=0.5)
     assert got.undiscounted_points == 93.0
 
 
-def test_undiscounted_points_survives_a_zero_discount():
+def test_undiscounted_points_with_zero_discount():
     assert outcome(4, points=0.0, discount_factor=0.0).undiscounted_points == 0.0
 
 
@@ -89,7 +89,7 @@ def test_undiscounted_points_survives_a_zero_discount():
         GameweekMove(0, Chip.TRIPLE_CAPTAIN),
     ],
 )
-def test_round_trip_through_json_shape(move):
+def test_round_trip_through_json(move):
     original = Plan(root_gameweek=3).extend(
         outcome(
             3,
@@ -109,7 +109,7 @@ def test_round_trip_through_json_shape(move):
     assert restored.outcome(3).move == move
 
 
-def test_round_trip_of_a_multi_gameweek_strategy():
+def test_round_trip_with_multiple_gameweeks():
     original = (
         Plan(root_gameweek=10)
         .extend(outcome(10, GameweekMove(1), players_in=(5,), players_out=(6,)))

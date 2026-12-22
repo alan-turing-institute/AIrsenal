@@ -30,7 +30,7 @@ def mp_context():
     return multiprocessing.get_context("fork")
 
 
-def test_returns_once_every_task_is_done(mp_context):
+def test_returns_when_all_tasks_are_done(mp_context):
     queue = CustomQueue()
     proc = mp_context.Process(target=_finish_properly, args=(queue,), daemon=True)
     proc.start()
@@ -41,7 +41,7 @@ def test_returns_once_every_task_is_done(mp_context):
         proc.join(timeout=5)
 
 
-def test_raises_instead_of_hanging_when_a_worker_dies(mp_context):
+def test_raises_if_worker_dies(mp_context):
     queue = CustomQueue()
     proc = mp_context.Process(target=_die_without_finishing, args=(queue,), daemon=True)
     proc.start()
@@ -53,7 +53,7 @@ def test_raises_instead_of_hanging_when_a_worker_dies(mp_context):
         proc.join(timeout=5)
 
 
-def test_the_error_says_how_to_get_the_real_traceback(mp_context):
+def test_error_suggests_single_thread(mp_context):
     queue = CustomQueue()
     proc = mp_context.Process(target=_die_without_finishing, args=(queue,), daemon=True)
     proc.start()
@@ -66,7 +66,7 @@ def test_the_error_says_how_to_get_the_real_traceback(mp_context):
 
 
 @pytest.mark.slow  # deliberately waits on a join that never returns
-def test_a_bare_join_would_hang(mp_context):
+def test_queue_join_hangs_if_worker_dies(mp_context):
     """
     A bare `queue.join()` never returns when a worker dies.
 

@@ -158,7 +158,7 @@ def test_card_component():
     assert component.expected_points(request(3, minutes=90)) == 0
 
 
-def test_a_component_that_has_not_been_fitted_says_so():
+def test_unfitted_component_raises():
     """
     There is an error if a component is used before it has been fitted.
 

@@ -97,21 +97,19 @@ def completed(pipeline_db):
     return pipeline
 
 
-def test_run_reaches_the_squad_optimizer_it_was_given(completed):
+def test_run_uses_given_squad_optimizer(completed):
     assert len(completed.squad_optimizer.requests) == 1
 
 
-def test_run_does_not_reach_the_transfer_optimizer_for_a_new_squad(completed):
+def test_new_squad_does_not_use_transfer_optimizer(completed):
     assert completed.transfer_optimizer.requests == []
 
 
-def test_the_optimizer_is_asked_for_the_gameweeks_the_run_covers(completed):
+def test_optimizer_gets_gameweeks(completed):
     assert completed.squad_optimizer.requests[0].gameweeks == FUTURE_GAMEWEEKS
 
 
-def test_the_optimizer_is_handed_the_tag_prediction_actually_wrote(
-    completed, pipeline_db
-):
+def test_optimizer_gets_prediction_tag(completed, pipeline_db):
     """
     The optimizer uses the tag from this run's predictions.
 
@@ -126,11 +124,11 @@ def test_the_optimizer_is_handed_the_tag_prediction_actually_wrote(
     assert predictions
 
 
-def test_the_optimizer_is_told_which_season(completed):
+def test_optimizer_gets_season(completed):
     assert completed.squad_optimizer.requests[0].season == SEASON
 
 
-def test_swapping_the_team_model_changes_the_predictions(pipeline_db):
+def test_changing_team_model_changes_predictions(pipeline_db):
     """
     The pipeline uses the team model it is given.
 
@@ -161,7 +159,7 @@ def test_swapping_the_team_model_changes_the_predictions(pipeline_db):
     assert points[0] != points[1]
 
 
-def test_a_pipeline_can_be_rebuilt_with_different_settings():
+def test_pipeline_settings_can_be_changed():
     pipeline = _pipeline()
     changed = pipeline.with_settings(n_gameweeks=9)
 
@@ -171,7 +169,7 @@ def test_a_pipeline_can_be_rebuilt_with_different_settings():
     assert changed.squad_optimizer is pipeline.squad_optimizer
 
 
-def test_a_component_the_tables_do_not_know_about_still_works():
+def test_custom_component_can_be_used():
     """
     A component doesn't need to be in the tables to be used.
 
@@ -185,7 +183,7 @@ def test_a_component_the_tables_do_not_know_about_still_works():
 
 
 @pytest.mark.usefixtures("pipeline_db")
-class TestOptimizeRefusesPredictionsItCannotUse:
+class TestOptimizeWithoutPredictions:
     """
     It is an error if a tag has no predictions for the requested gameweeks.
 
@@ -193,19 +191,19 @@ class TestOptimizeRefusesPredictionsItCannotUse:
     notebooks, not just the CLI.
     """
 
-    def test_a_tag_that_does_not_exist_is_refused(self):
+    def test_unknown_tag_raises(self):
         pipeline = _pipeline()
         with pytest.raises(ConfigError) as excinfo:
             pipeline.optimize(list(FUTURE_GAMEWEEKS), "no-such-tag", TEAM_ID)
         assert "no-such-tag" in str(excinfo.value)
 
-    def test_the_error_says_how_to_get_predictions(self):
+    def test_error_suggests_predict_command(self):
         pipeline = _pipeline()
         with pytest.raises(ConfigError) as excinfo:
             pipeline.optimize(list(FUTURE_GAMEWEEKS), "no-such-tag", TEAM_ID)
         assert "airsenal predict" in str(excinfo.value)
 
-    def test_the_optimizer_is_not_reached(self):
+    def test_optimizer_is_not_run(self):
         pipeline = _pipeline()
         with pytest.raises(ConfigError):
             pipeline.optimize(list(FUTURE_GAMEWEEKS), "no-such-tag", TEAM_ID)
@@ -213,18 +211,18 @@ class TestOptimizeRefusesPredictionsItCannotUse:
 
 
 @pytest.mark.usefixtures("pipeline_db")
-class TestOneWindowResolver:
+class TestPipelineGameweeks:
     """
     Every command chooses its gameweeks with `get_gameweeks_array`.
 
     So they all stop at the end of the season in the same way.
     """
 
-    def test_a_window_given_as_a_length(self):
+    def test_gameweeks_from_length(self):
         pipeline = _pipeline()
         assert pipeline.gameweeks() == list(FUTURE_GAMEWEEKS)
 
-    def test_a_window_given_as_both_ends(self):
+    def test_gameweeks_from_end(self):
         pipeline = _pipeline(
             gameweek_end=FUTURE_GAMEWEEKS[0] + 2,
             n_gameweeks=99,
@@ -233,14 +231,14 @@ class TestOneWindowResolver:
         # the number of gameweeks if both are given.
         assert pipeline.gameweeks() == list(FUTURE_GAMEWEEKS[:3])
 
-    def test_a_window_running_past_the_end_of_the_season_is_clamped(self):
+    def test_gameweeks_stop_at_end_of_season(self):
         pipeline = _pipeline(n_gameweeks=500)
         assert pipeline.gameweeks()[0] == FUTURE_GAMEWEEKS[0]
         assert len(pipeline.gameweeks()) < 500
 
 
 @pytest.mark.usefixtures("pipeline_db")
-class TestOneNewSquadDecision:
+class TestNewSquadTransactions:
     """
     Only the pipeline decides whether to build a new squad or make transfers.
 
@@ -274,7 +272,7 @@ class TestOneNewSquadDecision:
                 ).all()
             )
 
-    def test_a_replay_records_the_squad_it_built(self):
+    def test_replay_saves_new_squad(self):
         """
         `is_replay` must be passed on when building a new squad.
 
@@ -284,7 +282,7 @@ class TestOneNewSquadDecision:
         self._optimize(new_squad=False, is_replay=True)
         assert self._transaction_count() > before
 
-    def test_a_run_that_is_not_a_replay_records_nothing(self):
+    def test_normal_run_does_not_save_new_squad(self):
         """The real FPL entry's transactions come from the API."""
         before = self._transaction_count()
         self._optimize(new_squad=False, is_replay=False)

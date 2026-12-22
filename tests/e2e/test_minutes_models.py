@@ -26,7 +26,7 @@ SCORE_GAMEWEEKS = [7, 8]
 
 
 @pytest.mark.parametrize("name", sorted(MINUTES_MODELS))
-def test_every_minutes_model_predicts_a_usable_distribution(pipeline_db, name):
+def test_every_minutes_model_predicts_valid_distribution(pipeline_db, name):
     model = MINUTES_MODELS[name]()
     player = pipeline_db.scalars(select(Player)).first()
     distribution = model.predict(
@@ -64,7 +64,7 @@ def test_every_minutes_model_can_be_scored(pipeline_db, name):
     assert score.mean_log_probability <= 0
 
 
-def test_the_backtest_walks_the_season_forward(pipeline_db):
+def test_backtest_minutes_model(pipeline_db):
     score = backtest_minutes_model(
         MINUTES_MODELS["recent"],
         season=SEASON,
@@ -75,7 +75,7 @@ def test_the_backtest_walks_the_season_forward(pipeline_db):
     assert math.isfinite(score.mean_absolute_error)
 
 
-def test_a_player_who_always_plays_the_same_minutes_is_predicted_exactly(pipeline_db):
+def test_perfect_score_if_minutes_never_change(pipeline_db):
     """
     Some players always play the same minutes, so the score should be perfect.
 
@@ -100,7 +100,7 @@ def test_a_player_who_always_plays_the_same_minutes_is_predicted_exactly(pipelin
     assert score.band_accuracy == 1.0
 
 
-def test_an_empty_score_is_a_number_not_a_crash():
+def test_empty_score_is_zero():
     empty = MinutesScore()
     assert empty.mean_absolute_error == 0.0
     assert empty.band_accuracy == 0.0
@@ -108,7 +108,7 @@ def test_an_empty_score_is_a_number_not_a_crash():
     assert empty.impossible_fraction == 0.0
 
 
-def test_a_band_the_model_never_sampled_is_recorded_as_impossible(pipeline_db):
+def test_impossible_fraction_counts_zero_probability_outcomes(pipeline_db):
     """
     Count how often the model gave no chance to the minutes a player actually got.
 
@@ -132,7 +132,7 @@ def test_a_band_the_model_never_sampled_is_recorded_as_impossible(pipeline_db):
     assert result.impossible_fraction == 1.0
 
 
-def test_a_performance_with_no_gameweek_is_skipped(pipeline_db):
+def test_fixtures_without_gameweek_are_skipped(pipeline_db):
     """Fixtures with no gameweek can't be predicted."""
     score = pipeline_db.scalars(select(PlayerScore)).first()
     original = score.fixture.gameweek

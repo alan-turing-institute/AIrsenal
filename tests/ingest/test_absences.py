@@ -143,7 +143,7 @@ def _unavailable_gameweeks(player, gameweeks=tuple(GAMEWEEK_DATES)):
         ("2025-08-24", 3, "the day after, so gameweek 2 was played and 3 is missed"),
     ],
 )
-def test_the_first_gameweek_missed_is_the_first_one_kicking_off_after_it_began(
+def test_first_gameweek_missed_is_after_absence_starts(
     dbsession, tmp_path, date_from, expected_gameweek_from, why
 ):
     """
@@ -162,7 +162,7 @@ def test_the_first_gameweek_missed_is_the_first_one_kicking_off_after_it_began(
     assert _unavailable_gameweeks(player) == list(range(expected_gameweek_from, 4)), why
 
 
-def test_an_absence_beginning_on_the_last_matchday_covers_nothing(dbsession, tmp_path):
+def test_absence_starting_on_last_matchday_misses_no_gameweeks(dbsession, tmp_path):
     """
     There are no more matches for the player to miss.
 
@@ -178,7 +178,7 @@ def test_an_absence_beginning_on_the_last_matchday_covers_nothing(dbsession, tmp
     assert _unavailable_gameweeks(player) == []
 
 
-def test_an_absence_ending_after_the_season_covers_the_rest_of_it(dbsession, tmp_path):
+def test_absence_ending_after_season_misses_rest_of_season(dbsession, tmp_path):
     """
     A player who returns after the last fixture misses the rest of the season.
 
@@ -198,7 +198,7 @@ def test_an_absence_ending_after_the_season_covers_the_rest_of_it(dbsession, tmp
     assert attributes.return_gameweek == 5
 
 
-def test_an_absence_with_no_end_date_lasts_the_rest_of_the_season(dbsession, tmp_path):
+def test_absence_without_end_date_misses_rest_of_season(dbsession, tmp_path):
     """
     A blank end date means the player did not return that season.
 
@@ -213,7 +213,7 @@ def test_an_absence_with_no_end_date_lasts_the_rest_of_the_season(dbsession, tmp
     assert _unavailable_gameweeks(player) == [2, 3, 4]
 
 
-def test_a_player_is_found_under_a_differently_spelled_name(dbsession, tmp_path):
+def test_finds_player_with_different_spelling(dbsession, tmp_path):
     """For example, the FPL API includes family names that Transfermarkt doesn't."""
     player = _add_player(dbsession, 1, "Matheus Santos Carneiro da Cunha")
     dbsession.commit()
@@ -226,7 +226,7 @@ def test_a_player_is_found_under_a_differently_spelled_name(dbsession, tmp_path)
     assert _unavailable_gameweeks(player) == [2, 3]
 
 
-def test_a_name_that_fits_two_players_is_not_guessed_at(dbsession, tmp_path):
+def test_ambiguous_name_is_skipped(dbsession, tmp_path):
     """It is better to skip an absence than give it to the wrong player."""
     ward = _add_player(dbsession, 1, "Danny Ward")
     daniel = _add_player(dbsession, 2, "Daniel Ward")
@@ -241,11 +241,11 @@ def test_a_name_that_fits_two_players_is_not_guessed_at(dbsession, tmp_path):
     assert _unavailable_gameweeks(daniel) == []
 
 
-def test_the_importer_resolves_the_packaged_path():
+def test_absences_file():
     assert absences_file(TEST_SEASON).name == f"absences_{TEST_SEASON}.csv"
 
 
-def test_overlapping_absences_keep_the_one_that_lasts_longest(dbsession, tmp_path):
+def test_overlapping_absences_use_latest_return(dbsession, tmp_path):
     """If two absences overlap, the player is out until the later return date."""
     _add_player(dbsession, 1, "Bob")
     dbsession.commit()
@@ -275,7 +275,7 @@ def test_overlapping_absences_keep_the_one_that_lasts_longest(dbsession, tmp_pat
     )
 
 
-def test_a_missing_absences_file_is_not_an_error(dbsession, tmp_path):
+def test_missing_absences_file(dbsession, tmp_path):
     """There is only a file for seasons that have been scraped."""
     assert (
         get_availability_from_absences(TEST_SEASON, dbsession, tmp_path / "nope.csv")
@@ -310,7 +310,7 @@ def absence_db(dbsession):
     return dbsession
 
 
-def test_a_player_is_absent_from_the_first_gameweek_they_miss(absence_db):
+def test_player_is_absent_from_first_gameweek_missed(absence_db):
     """
     A player is unavailable from the first gameweek they miss.
 
@@ -327,7 +327,7 @@ def test_a_player_is_absent_from_the_first_gameweek_they_miss(absence_db):
     assert not player.is_injured_or_suspended(TEST_SEASON, 4, 4)
 
 
-def test_an_absence_ending_the_week_it_began_covers_nothing(absence_db):
+def test_absence_within_one_gameweek_misses_no_gameweeks(absence_db):
     """
     An absence that starts and ends in the same gameweek doesn't miss any matches.
 
@@ -339,7 +339,7 @@ def test_an_absence_ending_the_week_it_began_covers_nothing(absence_db):
     assert not player.is_injured_or_suspended(TEST_SEASON, 2, 2)
 
 
-def test_an_absence_that_has_not_begun_is_not_known_yet(absence_db):
+def test_future_absence_is_not_known(absence_db):
     """
     A replay should not know about injuries that haven't happened yet.
 
@@ -353,7 +353,7 @@ def test_an_absence_that_has_not_begun_is_not_known_yet(absence_db):
     assert not player.is_injured_or_suspended(TEST_SEASON, 1, 3)
 
 
-def test_an_absence_already_under_way_rules_out_the_gameweeks_it_covers(absence_db):
+def test_current_absence_until_return_gameweek(absence_db):
     """An injured player is unavailable until the gameweek they return."""
     _set_absent(absence_db, 1, gameweek_from=2, gameweek_until=4)
     player = absence_db.get(Player, 1)
@@ -364,7 +364,7 @@ def test_an_absence_already_under_way_rules_out_the_gameweeks_it_covers(absence_
     assert not player.is_injured_or_suspended(TEST_SEASON, 2, 4)
 
 
-def test_an_absence_already_over_rules_out_nothing(absence_db):
+def test_past_absence_is_ignored(absence_db):
     """The player came back before the gameweek being planned from."""
     _set_absent(absence_db, 1, gameweek_from=1, gameweek_until=3)
     player = absence_db.get(Player, 1)
@@ -372,7 +372,7 @@ def test_an_absence_already_over_rules_out_nothing(absence_db):
     assert not player.is_injured_or_suspended(TEST_SEASON, 4, 4)
 
 
-def test_a_gameweek_with_no_attributes_row_gets_one(dbsession):
+def test_missing_attributes_row_is_added(dbsession):
     """
     A new row is added if the player has no attributes for the first gameweek missed.
 
@@ -397,7 +397,7 @@ def test_a_gameweek_with_no_attributes_row_gets_one(dbsession):
     assert not player.is_injured_or_suspended(TEST_SEASON, 3, 3)
 
 
-def test_a_player_with_no_attributes_at_all_is_skipped(dbsession):
+def test_player_without_attributes_is_skipped(dbsession):
     """A row can't be added as there is no price, team or position to copy."""
     player = Player()
     player.player_id = 1

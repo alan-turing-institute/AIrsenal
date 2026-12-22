@@ -31,7 +31,7 @@ class FakeResponse:
             raise requests.exceptions.HTTPError(msg)
 
 
-def test_a_request_is_given_a_timeout(monkeypatch):
+def test_request_has_timeout(monkeypatch):
     """
     `requests` has no timeout by default, so we need to set one.
 
@@ -50,7 +50,7 @@ def test_a_request_is_given_a_timeout(monkeypatch):
     assert calls["timeout"] == TIMEOUT_SECONDS
 
 
-def test_an_unreachable_site_is_a_remote_connection_error(monkeypatch):
+def test_connection_error(monkeypatch):
     def fake_get(url, **kwargs):
         msg = "timed out"
         raise requests.exceptions.ConnectTimeout(msg)
@@ -60,7 +60,7 @@ def test_an_unreachable_site_is_a_remote_connection_error(monkeypatch):
         _get("https://www.transfermarkt.co.uk/anything")
 
 
-def test_an_error_page_is_a_remote_http_error_carrying_the_status(monkeypatch):
+def test_http_error_has_status_code(monkeypatch):
     monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse(503))
     with pytest.raises(RemoteHTTPError) as excinfo:
         _get("https://www.transfermarkt.co.uk/anything")
@@ -68,7 +68,7 @@ def test_an_error_page_is_a_remote_http_error_carrying_the_status(monkeypatch):
     assert excinfo.value.status_code == 503
 
 
-def test_a_timeout_is_retried(monkeypatch):
+def test_timeout_is_retried(monkeypatch):
     """
     Requests to Transfermarkt sometimes time out when scraping the whole league.
 
@@ -90,7 +90,7 @@ def test_a_timeout_is_retried(monkeypatch):
     assert len(attempts) == 3
 
 
-def test_being_asked_to_slow_down_is_retried(monkeypatch):
+def test_too_many_requests_is_retried(monkeypatch):
     attempts = []
 
     def rate_limited(url, **kwargs):
@@ -103,7 +103,7 @@ def test_being_asked_to_slow_down_is_retried(monkeypatch):
     assert len(attempts) == 2
 
 
-def test_a_missing_page_is_not_retried(monkeypatch):
+def test_missing_page_is_not_retried(monkeypatch):
     """Trying again won't help if the page doesn't exist."""
     attempts = []
 
@@ -118,7 +118,7 @@ def test_a_missing_page_is_not_retried(monkeypatch):
     assert len(attempts) == 1
 
 
-def test_requests_are_paced(monkeypatch):
+def test_delay_between_requests(monkeypatch):
     """
     There must be a delay between requests, or Transfermarkt starts to block them.
 

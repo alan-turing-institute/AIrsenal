@@ -28,7 +28,7 @@ def performance(
     )
 
 
-def test_an_empty_score_is_a_number_not_a_crash():
+def test_empty_score_is_zero():
     empty = PointsScore()
     assert empty.mean_absolute_error == 0.0
     assert empty.mean_absolute_error_played == 0.0
@@ -36,7 +36,7 @@ def test_an_empty_score_is_a_number_not_a_crash():
     assert empty.mean_rank_correlation == 0.0
 
 
-def test_scores_add():
+def test_scores_can_be_added():
     """Backtests add up the scores from each gameweek."""
     first = PointsScore(
         total_absolute_error=6.0,
@@ -66,7 +66,7 @@ def test_scores_add():
     assert total.mean_rank_correlation == pytest.approx(0.75)
 
 
-def test_a_perfect_prediction_has_no_error():
+def test_perfect_prediction_has_no_error():
     predictions = [prediction(i, 1, float(i)) for i in range(1, 4)]
     performances = [performance(i, 1, i) for i in range(1, 4)]
     score = score_points_predictions(predictions, performances)
@@ -76,7 +76,7 @@ def test_a_perfect_prediction_has_no_error():
     assert score.mean_rank_correlation == pytest.approx(1.0)
 
 
-def test_the_error_is_the_gap_between_prediction_and_outcome():
+def test_error_is_predicted_minus_actual_points():
     """Predicting 5, 2 and 8 when they scored 3, 6 and 9 gives errors of 2, -4, -1."""
     predictions = [prediction(1, 1, 5.0), prediction(2, 1, 2.0), prediction(3, 1, 8.0)]
     performances = [performance(1, 1, 3), performance(2, 1, 6), performance(3, 1, 9)]
@@ -88,7 +88,7 @@ def test_the_error_is_the_gap_between_prediction_and_outcome():
     assert score.root_mean_squared_error == pytest.approx(math.sqrt(7.0))
 
 
-def test_a_double_gameweek_is_two_observations():
+def test_double_gameweek_is_two_observations():
     """Each fixture is scored separately, rather than adding them together."""
     predictions = [prediction(1, 1, 4.0), prediction(1, 2, 4.0)]
     performances = [performance(1, 1, 2), performance(1, 2, 10)]
@@ -97,7 +97,7 @@ def test_a_double_gameweek_is_two_observations():
     assert score.total_absolute_error == pytest.approx(8.0)
 
 
-def test_a_prediction_with_no_performance_is_skipped_not_guessed():
+def test_prediction_without_performance_is_skipped():
     """The fixture may not have been played yet."""
     predictions = [prediction(1, 1, 5.0), prediction(2, 1, 6.0)]
     performances = [performance(1, 1, 5)]
@@ -107,7 +107,7 @@ def test_a_prediction_with_no_performance_is_skipped_not_guessed():
     assert score.total_absolute_error == 0.0
 
 
-def test_a_performance_nothing_predicted_is_skipped_too():
+def test_performance_without_prediction_is_skipped():
     """Players without a prediction don't affect the score, but are counted."""
     predictions = [prediction(1, 1, 5.0)]
     performances = [performance(1, 1, 5), performance(2, 1, 9)]
@@ -116,7 +116,7 @@ def test_a_performance_nothing_predicted_is_skipped_too():
     assert score.n_skipped == 1
 
 
-def test_a_prediction_for_the_wrong_fixture_is_not_scored():
+def test_prediction_for_different_fixture_is_skipped():
     """Predictions must match both the player and the fixture."""
     score = score_points_predictions([prediction(1, 1, 5.0)], [performance(1, 2, 5)])
     assert score.n_observations == 0
@@ -127,7 +127,7 @@ def test_a_prediction_for_the_wrong_fixture_is_not_scored():
     ("predicted", "expected"),
     [([1.0, 2.0, 3.0], 1.0), ([3.0, 2.0, 1.0], -1.0), ([2.0, 1.0, 3.0], 0.5)],
 )
-def test_the_rank_correlation_measures_the_order_not_the_level(predicted, expected):
+def test_rank_correlation_only_depends_on_order(predicted, expected):
     """Predicting ten times too many points is perfect if the order is right."""
     predictions = [prediction(i, 1, p * 10) for i, p in enumerate(predicted, 1)]
     performances = [performance(i, 1, i) for i in range(1, 4)]
@@ -136,7 +136,7 @@ def test_the_rank_correlation_measures_the_order_not_the_level(predicted, expect
     assert score.mean_rank_correlation == pytest.approx(expected)
 
 
-def test_a_run_that_predicts_the_same_for_everyone_is_not_ranked():
+def test_no_rank_correlation_if_predictions_are_equal():
     """There is no correlation, as the players aren't in any order."""
     predictions = [prediction(i, 1, 4.0) for i in range(1, 4)]
     performances = [performance(i, 1, i) for i in range(1, 4)]
@@ -146,7 +146,7 @@ def test_a_run_that_predicts_the_same_for_everyone_is_not_ranked():
     assert score.mean_rank_correlation == 0.0
 
 
-def test_too_few_players_to_rank_are_still_scored_for_error():
+def test_no_rank_correlation_with_too_few_players():
     """Two players aren't enough for a rank correlation, but still have an error."""
     score = score_points_predictions(
         [prediction(1, 1, 5.0), prediction(2, 1, 1.0)],
@@ -157,7 +157,7 @@ def test_too_few_players_to_rank_are_still_scored_for_error():
     assert score.n_ranked == 0
 
 
-def test_scoring_needs_only_a_number_per_player_and_fixture():
+def test_any_points_predictions_can_be_scored():
     """
     Any model that predicts points can be scored.
 
@@ -172,7 +172,7 @@ def test_scoring_needs_only_a_number_per_player_and_fixture():
     assert score.mean_rank_correlation == pytest.approx(-1.0)
 
 
-def test_a_player_who_did_not_play_and_was_predicted_zero_costs_nothing():
+def test_no_error_if_predicted_zero_and_did_not_play():
     """
     Most players who don't play are predicted zero points, so have no error.
 
@@ -190,7 +190,7 @@ def test_a_player_who_did_not_play_and_was_predicted_zero_costs_nothing():
     assert score.mean_absolute_error_played == pytest.approx(4.0)
 
 
-def test_a_benched_player_who_was_predicted_points_is_an_error():
+def test_error_if_predicted_points_and_did_not_play():
     """A player who doesn't play has an error if they were predicted any points."""
     score = score_points_predictions(
         [prediction(1, 1, 3.0)], [performance(1, 1, 0, minutes=0)]

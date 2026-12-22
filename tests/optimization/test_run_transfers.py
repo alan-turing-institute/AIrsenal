@@ -41,7 +41,7 @@ def _outcome(gameweek, move, players_out, players_in):
     )
 
 
-def test_transfer_rows_reverts_a_free_hit(fill_players):
+def test_transfer_rows_after_free_hit(fill_players):
     """
     The squad goes back to how it was in the gameweek after a free hit.
 
@@ -71,7 +71,7 @@ def test_transfer_rows_reverts_a_free_hit(fill_players):
     assert rows[-1].sale_price is not None
 
 
-def test_transfer_rows_carries_a_wildcard_forward(fill_players):
+def test_transfer_rows_after_wildcard(fill_players):
     """The next gameweek's transfers are made from the wildcard squad."""
     with session_scope() as ts:
         plan = Plan(
@@ -94,7 +94,7 @@ def test_transfer_rows_carries_a_wildcard_forward(fill_players):
     assert rows[-1].gameweek == 2
 
 
-def test_transfer_rows_replays_a_partial_wildcard(fill_players):
+def test_transfer_rows_with_partial_wildcard(fill_players):
     """The players in and out on a wildcard may be in a different position order."""
     with session_scope() as ts:
         plan = Plan(
@@ -147,9 +147,7 @@ def _stub_reporting(monkeypatch, posted, dbsession):
 
 
 @pytest.mark.parametrize(("is_replay", "n_posts"), [(False, 1), (True, 0)])
-def test_only_a_real_run_posts_to_discord(
-    monkeypatch, fill_players, is_replay, n_posts
-):
+def test_replay_does_not_post_to_discord(monkeypatch, fill_players, is_replay, n_posts):
     """
     Replays don't post their transfers to Discord.
 
@@ -171,7 +169,7 @@ def test_only_a_real_run_posts_to_discord(
     assert len(posted) == n_posts
 
 
-def test_the_search_plays_the_chips_the_heuristic_decides(monkeypatch, fill_players):
+def test_search_uses_chips_from_heuristic(monkeypatch, fill_players):
     """The search must play the heuristic's chips, and knows which have been used."""
     decided = []
 
@@ -220,7 +218,7 @@ class _RecordingSquad:
         return True
 
 
-def test_the_resulting_squad_is_priced_at_the_gameweek_of_the_move(monkeypatch):
+def test_new_squad_uses_prices_from_transfer_gameweek(monkeypatch):
     """
     Prices are from the gameweek of the transfer, not the current gameweek.
 
@@ -237,7 +235,7 @@ def test_the_resulting_squad_is_priced_at_the_gameweek_of_the_move(monkeypatch):
     assert recorder.added_in == [7]
 
 
-def test_the_resulting_squad_sells_at_the_live_price_when_using_the_api(monkeypatch):
+def test_new_squad_uses_selling_prices_from_api(monkeypatch):
     """Selling prices for the current squad are from the API, as in the search."""
     sold_with_api = []
 
@@ -254,7 +252,7 @@ def test_the_resulting_squad_sells_at_the_live_price_when_using_the_api(monkeypa
     assert sold_with_api == [True]
 
 
-def test_a_player_the_squad_cannot_take_fails_loudly(monkeypatch):
+def test_player_who_cannot_be_added_raises(monkeypatch):
     """
     There is an error if a player can't be added to the squad.
 

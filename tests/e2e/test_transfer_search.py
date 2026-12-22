@@ -103,31 +103,31 @@ def result(tag, starting_squad):
     return TransferSearchResult.from_plans(grow_tree(request, config))
 
 
-def test_the_tree_produces_finished_strategies(result):
+def test_best_plan_is_complete(result):
     assert isinstance(result.best, Plan)
     assert len(result.best) == len(SEARCH_GAMEWEEKS)
 
 
-def test_the_tree_branches(result):
+def test_search_considers_multiple_plans(result):
     # there should be more than one plan, as several moves are possible each gameweek
     assert len(result.considered) > 1
 
 
-def test_every_strategy_covers_every_gameweek(result):
+def test_every_plan_has_every_gameweek(result):
     for strategy in result.considered:
         assert [o.gameweek for o in strategy.outcomes] == SEARCH_GAMEWEEKS
 
 
-def test_the_baseline_is_among_them(result):
+def test_baseline_is_included(result):
     assert result.baseline is not None
     assert result.baseline.is_baseline
 
 
-def test_the_best_is_the_best_considered(result):
+def test_best_plan_has_highest_score(result):
     assert result.best.total_score == max(s.total_score for s in result.considered)
 
 
-def test_the_best_is_at_least_as_good_as_doing_nothing(result):
+def test_best_plan_at_least_as_good_as_baseline(result):
     assert result.best.total_score >= result.baseline_score
 
 
@@ -135,13 +135,13 @@ def test_scores_are_finite(result):
     assert all(math.isfinite(s.total_score) for s in result.considered)
 
 
-def test_the_constraint_on_transfers_per_gameweek_is_respected(result):
+def test_max_transfers_per_gameweek(result):
     for strategy in result.considered:
         for outcome in strategy.outcomes:
             assert outcome.move.n_transfers <= 1
 
 
-def test_no_strategy_goes_into_the_red(result):
+def test_bank_is_never_negative(result):
     for strategy in result.considered:
         assert all(outcome.bank >= 0 for outcome in strategy.outcomes)
 
@@ -163,9 +163,7 @@ class RecordingSquadOptimizer:
         return self._real.optimize(request)
 
 
-def test_the_squad_optimizer_on_the_request_rebuilds_a_wildcard_squad(
-    tag, starting_squad
-):
+def test_wildcard_uses_squad_optimizer_from_request(tag, starting_squad):
     """
     Wildcards use the squad optimizer from the request.
 
@@ -196,9 +194,7 @@ def test_the_squad_optimizer_on_the_request_rebuilds_a_wildcard_squad(
 
 
 @pytest.mark.parametrize("chip", [None, Chip.WILDCARD])
-def test_the_bench_weighting_on_the_request_reaches_the_search(
-    tag, starting_squad, chip
-):
+def test_search_uses_bench_weights_from_request(tag, starting_squad, chip):
     """
     The transfer search uses the bench weighting, not just the squad builder.
 

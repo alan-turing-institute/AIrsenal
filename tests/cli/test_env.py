@@ -4,7 +4,7 @@ import os
 from airsenal.cli.env import print_env
 
 
-def test_print_env_does_not_echo_secrets(caplog):
+def test_print_env_hides_secrets(caplog):
     """Printing all settings shows that credentials are set, but not their values."""
     os.environ["FPL_PASSWORD"] = "hunter2"
     os.environ["DISCORD_WEBHOOK"] = "https://discord.com/api/webhooks/secret"

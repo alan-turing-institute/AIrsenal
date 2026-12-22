@@ -13,7 +13,7 @@ from airsenal.prediction.points_models import ComponentPointsModel
 from airsenal.prediction.run import make_predictedscore_table
 
 
-def test_everything_is_predicted_by_default():
+def test_all_components_are_included_by_default():
     """Every component is predicted if no options are set."""
     config = PointsConfig()
     assert (config.bonus, config.cards, config.saves, config.def_con) == (
@@ -24,13 +24,13 @@ def test_everything_is_predicted_by_default():
     )
 
 
-def test_the_config_is_immutable():
+def test_config_is_immutable():
     with pytest.raises(AttributeError):
         PointsConfig().bonus = False
 
 
 @pytest.mark.parametrize("component", ["bonus", "cards", "saves", "def_con"])
-def test_each_component_reaches_the_prediction(monkeypatch, component):
+def test_component_settings_are_passed_to_prediction(monkeypatch, component):
     """
     The pipeline passes on the setting for each component.
 
@@ -58,13 +58,13 @@ def test_each_component_reaches_the_prediction(monkeypatch, component):
     )
 
 
-def test_a_config_and_a_list_of_components_are_not_both_accepted():
+def test_both_config_and_components_raises():
     """It is an error to give both, rather than ignoring the config."""
     with pytest.raises(ValueError, match="not both"):
         ComponentPointsModel(points=PointsConfig(), components=[])
 
 
-def test_a_window_must_be_given():
+def test_gameweeks_are_required():
     """
     `make_predictedscore_table` has no default gameweeks.
 

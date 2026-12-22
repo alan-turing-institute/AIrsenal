@@ -62,24 +62,24 @@ def test_genetic_algorithm_defaults():
     assert config.random_state is None
 
 
-def test_scaled_sets_population_and_generations_together():
+def test_scaled_sets_population_and_generations():
     """The transfer search only has one setting, which is used for both."""
     scaled = GeneticAlgorithmConfig().scaled(7)
     assert scaled.population_size == 7
     assert scaled.generations == 7
 
 
-def test_scaled_leaves_everything_else_alone():
+def test_scaled_keeps_other_settings():
     base = GeneticAlgorithmConfig(tournament_size=5, random_state=1)
     assert base.scaled(9) == replace(base, population_size=9, generations=9)
 
 
-def test_increments_are_the_generations_the_search_will_run():
+def test_num_increments_is_number_of_generations():
     config = GeneticAlgorithmConfig(generations=30)
     assert GeneticSquadOptimizer(config).num_increments() == 30
 
 
-def test_an_effort_budget_resizes_the_search_without_mutating_the_optimizer():
+def test_effort_changes_search_but_not_optimizer():
     """
     The size of the search can be set with the request's `effort`.
 
@@ -95,7 +95,7 @@ def test_an_effort_budget_resizes_the_search_without_mutating_the_optimizer():
     assert optimizer.config.population_size == 100
 
 
-def test_an_effort_budget_keeps_the_settings_it_does_not_size():
+def test_effort_keeps_other_settings():
     optimizer = GeneticSquadOptimizer(
         GeneticAlgorithmConfig(tournament_size=5, random_state=1)
     )
@@ -107,7 +107,7 @@ def test_an_effort_budget_keeps_the_settings_it_does_not_size():
     assert sized.random_state == 1
 
 
-def test_a_request_defaults_to_the_standard_scoring():
+def test_request_default_scoring():
     """The usual budget and bench weights are used if no scoring is given."""
     request = SquadRequest(gameweeks=[1], tag="t", season="2526")
 
@@ -118,7 +118,7 @@ def test_a_request_defaults_to_the_standard_scoring():
     )
 
 
-def test_progress_is_only_reported_when_something_is_watching():
+def test_progress_callback_is_optional():
     # SquadOpt.optimize only reports progress if it is given a function to do it
     SquadRequest(gameweeks=[1], tag="t", season="2526").advance_progress(1.0)
 
@@ -141,13 +141,13 @@ def _rebuild_request(squad_optimizer=None, num_iterations=100):
     )
 
 
-def test_the_registered_full_squad_strategy_defaults_to_genetic():
+def test_full_squad_uses_genetic_algorithm_by_default():
     """The genetic algorithm is used if the request has no optimizer."""
     strategy = TRANSFER_STRATEGIES["full_squad"]()
     assert isinstance(strategy._optimizer(_rebuild_request()), GeneticSquadOptimizer)
 
 
-def test_full_squad_sizes_the_default_optimizer_from_the_iteration_count():
+def test_full_squad_uses_num_iterations():
     """
     Wildcards and free hits use the transfer search's number of iterations.
 
@@ -157,7 +157,7 @@ def test_full_squad_sizes_the_default_optimizer_from_the_iteration_count():
     assert strategy.num_increments(_rebuild_request(num_iterations=9)) == 9
 
 
-def test_full_squad_sizes_its_cost_from_the_optimizer_on_the_request():
+def test_full_squad_num_increments_from_request_optimizer():
     """The number of steps is from the optimizer, for the effort in the request."""
     strategy = FullSquadStrategy()
     stub = StubSquadOptimizer(increments=42)
@@ -165,7 +165,7 @@ def test_full_squad_sizes_its_cost_from_the_optimizer_on_the_request():
     assert strategy.num_increments(_rebuild_request(stub, num_iterations=15)) == 57
 
 
-def test_the_optimizer_on_the_request_is_the_one_that_rebuilds_the_squad():
+def test_full_squad_uses_optimizer_from_request():
     """
     Strategies get their settings from the request.
 
@@ -185,13 +185,13 @@ def test_the_optimizer_on_the_request_is_the_one_that_rebuilds_the_squad():
     assert stub.requests[0].effort == request.num_iterations
 
 
-def test_scoring_config_carries_the_budget_the_optimizer_must_respect():
+def test_request_budget_is_from_scoring_config():
     scoring = SquadScoringConfig(budget=825)
     request = SquadRequest(gameweeks=[1], tag="t", season="2526", scoring=scoring)
     assert request.scoring.budget == 825
 
 
-def test_a_rebuild_buys_at_the_prices_of_the_search_root():
+def test_full_squad_uses_prices_from_root_gameweek():
     """
     A wildcard later in a plan uses prices from the plan's root gameweek.
 

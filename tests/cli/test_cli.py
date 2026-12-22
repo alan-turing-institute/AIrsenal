@@ -152,7 +152,7 @@ class TestFlagSpelling:
     """
 
     @pytest.mark.parametrize("command", ALL_COMMANDS, ids=" ".join)
-    def test_no_option_is_a_double_negative(self, command):
+    def test_no_double_negative_options(self, command):
         result = runner.invoke(app, [*command, "--help"])
         assert result.exit_code == 0
         assert "no-no-" not in _flatten(result.stdout)
@@ -170,25 +170,25 @@ class TestFlagSpelling:
             (["optimize", "transfers"], "--subs"),
         ],
     )
-    def test_the_positive_and_its_negation_are_both_offered(self, command, positive):
+    def test_positive_and_negative_options_are_offered(self, command, positive):
         result = runner.invoke(app, [*command, "--help"])
         text = _flatten(result.stdout)
         assert positive in text
         assert f"--no-{positive.removeprefix('--')}" in text
 
-    def test_apply_asks_before_acting_unless_told_not_to(self):
+    def test_apply_asks_for_confirmation_by_default(self):
         """The confirmation can only be skipped with `--yes`."""
         text = _flatten(runner.invoke(app, ["apply", "transfers", "--help"]).stdout)
         assert "--yes" in text
         assert "--confirm" not in text
 
-    def test_an_unattended_run_can_apply_without_a_prompt(self):
+    def test_run_can_apply_transfers_without_prompt(self):
         """Otherwise `run --apply-transfers` would wait for an answer forever."""
         text = _flatten(runner.invoke(app, ["run", "--help"]).stdout)
         assert "--apply-transfers" in text
         assert "--yes" in text
 
-    def test_the_internal_persistence_mode_is_not_offered(self):
+    def test_is_replay_is_not_an_option(self):
         """`is_replay` is only used internally by `replay`."""
         for command in (["optimize", "transfers"], ["optimize", "squad"]):
             text = _flatten(runner.invoke(app, [*command, "--help"]).stdout)

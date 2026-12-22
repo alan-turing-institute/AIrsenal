@@ -43,7 +43,7 @@ def add_run(
     dbsession.commit()
 
 
-def test_a_second_entrys_run_does_not_hide_the_first(dbsession):
+def test_suggestions_are_separate_for_each_entry(dbsession):
     """Each entry gets its own latest run, even when another entry's is newer."""
     add_run(dbsession, "2026-08-31 10:00:00.000000", fpl_team_id=111, player_ids=(1,))
     add_run(dbsession, "2026-08-31 10:00:01.000000", fpl_team_id=222, player_ids=(2,))
@@ -55,7 +55,7 @@ def test_a_second_entrys_run_does_not_hide_the_first(dbsession):
         assert [row.player_id for row in rows] == [expected]
 
 
-def test_a_replay_does_not_hide_the_season_being_played(dbsession):
+def test_suggestions_are_separate_for_each_season(dbsession):
     """
     Suggestions for the current season can still be found after replaying a past one.
 
@@ -77,7 +77,7 @@ def test_a_replay_does_not_hide_the_season_being_played(dbsession):
     assert [row.player_id for row in rows] == [1, 2]
 
 
-def test_a_superseded_plan_is_not_offered_for_a_gameweek_the_latest_one_missed(
+def test_only_latest_suggestions_are_used(
     dbsession,
 ):
     """
@@ -105,7 +105,7 @@ def test_a_superseded_plan_is_not_offered_for_a_gameweek_the_latest_one_missed(
     )
 
 
-def test_no_suggestions_at_all_is_not_an_error(dbsession):
+def test_no_suggestions_returns_empty_list(dbsession):
     assert (
         get_transfer_suggestions(
             gameweek=5, season=SEASON, fpl_team_id=111, dbsession=dbsession

@@ -74,7 +74,7 @@ def test_get_fitted_team_model():
         assert model_team.epsilon == DEFAULT_TEAM_EPSILON
 
 
-def test_the_default_model_needs_a_season_with_expected_goals():
+def test_default_model_needs_expected_goals():
     """
     The default model can't be fitted to seasons without expected goals.
 

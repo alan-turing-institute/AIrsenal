@@ -12,7 +12,7 @@ from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.update import update_db
 
 
-def test_updating_a_past_season_is_refused():
+def test_updating_past_season_raises():
     """
     Otherwise this season's data would be saved as if it was from a past season.
 
@@ -22,12 +22,12 @@ def test_updating_a_past_season_is_refused():
         update_db("2223", True, 123, None)
 
 
-def test_the_message_says_how_to_rebuild_a_past_season_instead():
+def test_past_season_error_suggests_db_create():
     with pytest.raises(ValueError, match="airsenal db create"):
         update_db("2223", True, 123, None)
 
 
-def test_db_update_does_not_offer_a_season():
+def test_db_update_has_no_season_option():
     """There is no season option, as it can only be the current one."""
     result = CliRunner().invoke(app, ["db", "update", "--help"])
 
@@ -36,13 +36,13 @@ def test_db_update_does_not_offer_a_season():
     assert "--attributes" in result.stdout
 
 
-def test_db_update_rejects_a_season_argument():
+def test_db_update_with_season_fails():
     result = CliRunner().invoke(app, ["db", "update", "--season", "2223"])
 
     assert result.exit_code != 0
 
 
-def test_the_current_season_runs(monkeypatch):
+def test_updating_current_season(monkeypatch):
     """The current season can be updated."""
     ran = []
     for name, result in (

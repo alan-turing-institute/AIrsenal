@@ -17,24 +17,24 @@ def _fetcher_with_events(finished: dict[int, bool]) -> FPLDataFetcher:
     return fetcher
 
 
-def test_last_finished_gameweek_is_the_last_one_marked_finished():
+def test_last_finished_gameweek():
     fetcher = _fetcher_with_events({1: True, 2: True, 3: False})
     assert fetcher.get_last_finished_gameweek() == 2
 
 
-def test_last_finished_gameweek_is_zero_before_the_season_starts():
+def test_last_finished_gameweek_before_season_starts():
     fetcher = _fetcher_with_events({1: False, 2: False})
     assert fetcher.get_last_finished_gameweek() == 0
 
 
-def test_a_stray_finished_flag_after_a_gap_does_not_pull_the_answer_forward():
+def test_last_finished_gameweek_stops_at_first_unfinished():
     # With postponed fixtures a later gameweek can be marked as finished first, so we
     # stop at the first unfinished gameweek rather than using the maximum.
     fetcher = _fetcher_with_events({1: True, 2: False, 3: True, 4: True})
     assert fetcher.get_last_finished_gameweek() == 1
 
 
-def test_all_finished_returns_the_last_gameweek():
+def test_last_finished_gameweek_after_season_ends():
     fetcher = _fetcher_with_events({1: True, 2: True, 3: True})
     assert fetcher.get_last_finished_gameweek() == 3
 
@@ -47,7 +47,7 @@ def _fetcher_with_history(rounds: list[int]) -> FPLDataFetcher:
     return fetcher
 
 
-def test_region_names_are_keyed_by_id_and_fetched_once():
+def test_region_names_are_cached():
     fetcher = FPLDataFetcher()
     calls = []
 
@@ -61,7 +61,7 @@ def test_region_names_are_keyed_by_id_and_fetched_once():
     assert len(calls) == 1
 
 
-def test_a_players_whole_history_comes_back_keyed_by_gameweek():
+def test_player_data_for_every_gameweek():
     """
     Every gameweek is returned if none is given, not only the last one.
 
@@ -75,14 +75,14 @@ def test_a_players_whole_history_comes_back_keyed_by_gameweek():
     }
 
 
-def test_asking_for_one_gameweek_returns_just_that_gameweeks_matches():
+def test_player_data_for_one_gameweek():
     fetcher = _fetcher_with_history([1, 2, 3])
     assert fetcher.get_gameweek_data_for_player(123, 2) == [
         {"round": 2, "total_points": 2}
     ]
 
 
-def test_a_double_gameweek_keeps_both_matches():
+def test_player_data_for_double_gameweek():
     """Each gameweek has a list, as a player can have more than one match."""
     fetcher = _fetcher_with_history([1, 2, 2])
     assert fetcher.get_gameweek_data_for_player(123, 2) == [
@@ -91,7 +91,7 @@ def test_a_double_gameweek_keeps_both_matches():
     ]
 
 
-def test_a_gameweek_the_player_did_not_play_in_is_empty():
+def test_player_data_for_missing_gameweek_is_empty():
     fetcher = _fetcher_with_history([1, 2])
     assert fetcher.get_gameweek_data_for_player(123, 5) == []
 
@@ -108,7 +108,7 @@ class _LoginBoom:
         raise requests.exceptions.ConnectionError(msg)
 
 
-def test_login_transport_failure_is_a_remote_error():
+def test_login_connection_error():
     # `login` doesn't use _get_request, so has to convert curl_cffi errors itself.
     # squad/ and pipeline/ only catch RemoteError, so otherwise an offline run would
     # crash instead of using the database.
@@ -119,7 +119,7 @@ def test_login_transport_failure_is_a_remote_error():
         auth.login()
 
 
-def test_the_fetcher_logs_in_through_its_auth():
+def test_fetcher_uses_auth_to_log_in():
     """The fetcher uses its `FPLAuth` to log in."""
     auth = FPLAuth(_LoginBoom())
     auth.FPL_LOGIN = "someone@example.com"

@@ -97,7 +97,7 @@ def score(prediction, performances):
     )
 
 
-def test_a_model_that_reports_only_a_total_is_scored_only_on_it():
+def test_model_with_only_total_points():
     """
     A model can predict total points directly, without any of the other parts.
 
@@ -111,7 +111,7 @@ def test_a_model_that_reports_only_a_total_is_scored_only_on_it():
     assert result.components is None
 
 
-def test_reported_minutes_are_scored_against_what_was_played():
+def test_minutes_are_scored():
     result = score(
         PointsPrediction(expected_points=2.0, expected_minutes=70.0),
         [Performance(minutes=45)],
@@ -120,7 +120,7 @@ def test_reported_minutes_are_scored_against_what_was_played():
     assert result.minutes.mean_absolute_error == pytest.approx(25.0)
 
 
-def test_reported_shares_are_scored_at_the_minutes_actually_played():
+def test_goal_shares_are_scored_with_actual_minutes():
     """
     Shares are scored with a player's actual minutes, not their predicted minutes.
 
@@ -139,7 +139,7 @@ def test_reported_shares_are_scored_at_the_minutes_actually_played():
     assert result.involvement.mean_absolute_error_goals == pytest.approx(0.0)
 
 
-def test_each_reported_component_is_scored_against_its_own_outcome():
+def test_each_component_is_scored():
     """Three appearance points were predicted instead of two, so the error is one."""
     result = score(
         PointsPrediction(
@@ -154,7 +154,7 @@ def test_each_reported_component_is_scored_against_its_own_outcome():
     assert result.components["attacking"].mean_absolute_error == pytest.approx(2.0)
 
 
-def test_a_component_the_outcome_has_no_view_on_is_left_alone():
+def test_component_without_actual_points_is_not_scored():
     """`def_con` can't be scored before 25/26, as there is no data for it."""
     result = score(
         PointsPrediction(expected_points=2.0, components={"def_con": 1.0}),
@@ -163,7 +163,7 @@ def test_a_component_the_outcome_has_no_view_on_is_left_alone():
     assert result.components == {}
 
 
-def test_scores_add_across_performances():
+def test_scores_can_be_added():
     result = score(
         PointsPrediction(expected_points=4.0, expected_minutes=90.0),
         [Performance(points=2, conceded=1), Performance(points=6, conceded=1)],
@@ -174,7 +174,7 @@ def test_scores_add_across_performances():
     assert result.minutes.n_observations == 2
 
 
-def test_adding_a_reported_part_to_an_unreported_one_keeps_it():
+def test_adding_score_with_missing_part():
     """Scores can be added if only one of them includes minutes."""
     reported = BreakdownScore(minutes=ErrorScore(10.0, 1))
     unreported = BreakdownScore()
@@ -183,11 +183,11 @@ def test_adding_a_reported_part_to_an_unreported_one_keeps_it():
     assert (unreported + unreported).minutes is None
 
 
-def test_an_empty_error_score_is_a_number_not_a_crash():
+def test_empty_error_score_is_zero():
     assert ErrorScore().mean_absolute_error == 0.0
 
 
-def test_a_fixture_with_no_gameweek_is_skipped():
+def test_fixture_without_gameweek_is_skipped():
     scores = [Performance()]
     scores[0].fixture.gameweek = None
     result = score(PointsPrediction(expected_points=1.0), scores)

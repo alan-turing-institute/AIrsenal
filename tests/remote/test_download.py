@@ -50,7 +50,7 @@ def session(monkeypatch):
     return install
 
 
-def test_a_connection_failure_is_retried_not_raised(tmp_path, session):
+def test_connection_error_is_retried(tmp_path, session):
     """Connection errors are retried, like any other error."""
     s = session(ExplodingSession(failures=2))
     dest = tmp_path / "file.csv"
@@ -60,7 +60,7 @@ def test_a_connection_failure_is_retried_not_raised(tmp_path, session):
     assert dest.read_bytes() == b"ok"
 
 
-def test_every_attempt_failing_raises_remote_error(tmp_path, session):
+def test_raises_remote_error_if_every_attempt_fails(tmp_path, session):
     """The error is a RemoteError, rather than one from the requests library."""
     s = session(ExplodingSession(failures=99))
     dest = tmp_path / "file.csv"

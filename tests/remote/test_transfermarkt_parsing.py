@@ -76,7 +76,7 @@ def recorded(monkeypatch):
     monkeypatch.setattr(transfermarkt, "_get", fake_get)
 
 
-def test_the_teams_carry_the_club_id_the_rest_of_the_site_uses(recorded):
+def test_teams_have_club_id(recorded):
     teams = get_teams_for_season(2025)
 
     assert len(teams) == 20
@@ -86,7 +86,7 @@ def test_the_teams_carry_the_club_id_the_rest_of_the_site_uses(recorded):
     assert all(t.club_id for t in teams)
 
 
-def test_injuries_are_read_with_their_dates_and_games_missed(recorded):
+def test_get_injuries(recorded):
     injuries = get_player_injuries(PLAYER)
 
     assert set(injuries["reason"]) == {"injury"}
@@ -98,7 +98,7 @@ def test_injuries_are_read_with_their_dates_and_games_missed(recorded):
     assert broken_arm["games"] == 3
 
 
-def test_suspensions_and_other_absences_are_read(recorded):
+def test_get_suspensions_and_other_absences(recorded):
     """
     Suspensions and other absences are included, with their duration.
 
@@ -120,7 +120,7 @@ def test_suspensions_and_other_absences_are_read(recorded):
     assert "No eligibility" in set(absences["details"])
 
 
-def test_an_absence_keeps_the_competition_it_cost_games_in(recorded):
+def test_absences_have_competition(recorded):
     """`get_season_absences` uses this to only keep league absences."""
     absences = get_player_suspensions(PLAYER)
 
@@ -128,7 +128,7 @@ def test_an_absence_keeps_the_competition_it_cost_games_in(recorded):
     assert "Premier League" in set(absences["competition"])
 
 
-def test_a_page_with_no_absence_table_is_empty_rather_than_an_error(monkeypatch):
+def test_page_without_absences_is_empty(monkeypatch):
     """
     A player who has never been injured is not an error.
 
@@ -145,7 +145,7 @@ def test_a_page_with_no_absence_table_is_empty_rather_than_an_error(monkeypatch)
     assert get_player_suspensions(PLAYER).empty
 
 
-def test_transfers_are_read_from_the_endpoint_the_page_calls(recorded):
+def test_get_transfers(recorded):
     """
     The transfer table is not in the HTML.
 
@@ -165,7 +165,7 @@ def test_transfers_are_read_from_the_endpoint_the_page_calls(recorded):
     assert to_burnley["new_TM"] == "1132"
 
 
-def test_the_most_recent_transfer_is_included(recorded):
+def test_latest_transfer_is_included(recorded):
     """Every completed transfer is kept, including the latest."""
     transfers = get_player_transfers(PLAYER)
 
@@ -187,13 +187,13 @@ def test_the_most_recent_transfer_is_included(recorded):
         ("", "", False),
     ],
 )
-def test_which_clubs_count_as_premier_league(recorded, club_id, club_url, expected):
+def test_played_in_premier_league(recorded, club_id, club_url, expected):
     teams = get_teams_for_season(2025)
 
     assert played_in_premier_league(club_id, club_url, teams) is expected
 
 
-def test_a_club_is_matched_by_id_not_by_name():
+def test_clubs_are_matched_by_id():
     """
     Clubs are matched by id, as their names can be different.
 
@@ -206,7 +206,7 @@ def test_a_club_is_matched_by_id_not_by_name():
 
 
 @pytest.mark.parametrize("duration", ["8 days", "8 Tage", "8"])
-def test_a_duration_is_read_whatever_unit_it_is_written_in(duration):
+def test_duration_in_different_languages(duration):
     """The unit can be in English or German, or missing."""
     df = tidy_df(
         pd.DataFrame(
@@ -226,7 +226,7 @@ def test_a_duration_is_read_whatever_unit_it_is_written_in(duration):
     assert df.iloc[0]["games"] == 1
 
 
-def test_an_unknown_duration_is_missing_rather_than_zero():
+def test_unknown_duration_is_missing():
     df = tidy_df(
         pd.DataFrame(
             {
@@ -245,7 +245,7 @@ def test_an_unknown_duration_is_missing_rather_than_zero():
     assert pd.isna(df.iloc[0]["games"])
 
 
-def test_all_three_kinds_of_absence_end_up_in_one_season(monkeypatch):
+def test_season_includes_all_types_of_absence(monkeypatch):
     """
     A season's file should have injuries, suspensions and transfers.
 
@@ -295,7 +295,7 @@ def test_all_three_kinds_of_absence_end_up_in_one_season(monkeypatch):
     assert set(absences["player"]) == {"Kyle Walker"}
 
 
-def test_a_page_that_cannot_be_parsed_is_reported(monkeypatch, caplog):
+def test_pages_that_cannot_be_parsed_are_logged(monkeypatch, caplog):
     """
     The number of pages that can't be parsed is logged for each type of absence.
 
@@ -340,7 +340,7 @@ def test_a_page_that_cannot_be_parsed_is_reported(monkeypatch, caplog):
     assert "Failed to read transfers for 1 of 1 players" in caplog.text
 
 
-def test_a_season_with_nothing_at_all_is_an_error(monkeypatch):
+def test_season_without_absences_raises(monkeypatch):
     """An error is better than replacing a good csv with an empty one."""
     monkeypatch.setattr(
         transfermarkt,
@@ -374,11 +374,11 @@ def test_a_season_with_nothing_at_all_is_an_error(monkeypatch):
         ("25/26", "0001"),
     ],
 )
-def test_where_a_team_history_starts(first_transfer_season, expected):
+def test_first_season_to_walk(first_transfer_season, expected):
     assert first_season_to_walk(first_transfer_season, "2526") == expected
 
 
-def test_a_career_that_began_last_century_is_walked():
+def test_team_history_with_transfer_before_2000():
     """
     Players whose first transfer was before 2000 still have a team history.
 
@@ -431,7 +431,7 @@ def _absence_rows(competitions):
     )
 
 
-def test_a_national_team_call_up_is_kept(recorded):
+def test_international_call_ups_are_included(recorded):
     """
     International call-ups have the player's club instead of a competition.
 
@@ -447,7 +447,7 @@ def test_a_national_team_call_up_is_kept(recorded):
     assert "competition" not in kept.columns
 
 
-def test_another_competition_is_still_dropped(recorded):
+def test_other_competitions_are_removed(recorded):
     """Absences from cup matches are not included."""
     teams = get_teams_for_season(2025)
     kept = premier_league_absences(
@@ -458,7 +458,7 @@ def test_another_competition_is_still_dropped(recorded):
     assert len(kept) == 0
 
 
-def test_a_call_up_from_a_club_outside_the_league_is_dropped(recorded):
+def test_call_ups_from_other_leagues_are_removed(recorded):
     """The player didn't miss any Premier League matches."""
     teams = get_teams_for_season(2025)
     kept = premier_league_absences(_absence_rows(["AC Milan"]), teams)
