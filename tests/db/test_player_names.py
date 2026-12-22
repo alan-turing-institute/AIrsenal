@@ -100,7 +100,7 @@ def test_name_tokens_splits_on_punctuation():
         ),
     ],
 )
-def test_a_player_is_found_under_another_spelling(named, on_file, asked_for, why):
+def test_finds_player_with_different_spelling(named, on_file, asked_for, why):
     dbsession, add = named
     player = add(on_file)
 
@@ -108,7 +108,7 @@ def test_a_player_is_found_under_another_spelling(named, on_file, asked_for, why
     assert get_player_by_similar_name(asked_for, dbsession=dbsession) is player, why
 
 
-def test_the_closest_match_wins(named):
+def test_closest_match_is_used(named):
     """Both match "Rodrigo Gomes", but one of them has an extra word."""
     dbsession, add = named
     add("Rodrigo Martins Gomes")
@@ -119,7 +119,7 @@ def test_the_closest_match_wins(named):
     )
 
 
-def test_a_name_that_fits_two_players_equally_well_matches_neither(named):
+def test_ambiguous_name_has_no_match(named):
     """Guessing could give a player someone else's absence."""
     dbsession, add = named
     add("Danny Ward")
@@ -128,7 +128,7 @@ def test_a_name_that_fits_two_players_equally_well_matches_neither(named):
     assert get_player_by_similar_name("Dan Ward", dbsession=dbsession) is None
 
 
-def test_a_short_given_name_does_not_stand_in_for_a_longer_one(named):
+def test_short_first_name_does_not_match_longer_name(named):
     """Otherwise "Jo" would match every name starting with Jo."""
     dbsession, add = named
     add("Joseph Willock")
@@ -136,7 +136,7 @@ def test_a_short_given_name_does_not_stand_in_for_a_longer_one(named):
     assert get_player_by_similar_name("Jo Willock", dbsession=dbsession) is None
 
 
-def test_a_surname_on_its_own_is_not_enough(named):
+def test_surname_alone_does_not_match(named):
     """All the words must match, not just the surname."""
     dbsession, add = named
     add("Kieffer Moore")
@@ -144,7 +144,7 @@ def test_a_surname_on_its_own_is_not_enough(named):
     assert get_player_by_similar_name("Kobei Moore", dbsession=dbsession) is None
 
 
-def test_display_names_and_alternative_names_are_searched_too(named):
+def test_display_and_alternative_names_are_searched(named):
     dbsession, add = named
     player = add("Carlos Henrique Casimiro", "Casemiro", "Casemiro da Silva")
 

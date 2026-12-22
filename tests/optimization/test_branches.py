@@ -635,7 +635,7 @@ def test_count_expected_play_free_hit_no_unused():
     assert (count, baseline_excluded) == (4, True)
 
 
-def test_next_gameweek_transfers_offers_nothing_when_no_move_is_legal():
+def test_next_gameweek_transfers_no_legal_moves():
     """
     There are no legal moves with the most free transfers and --max-transfers 0.
 
@@ -653,7 +653,7 @@ def test_next_gameweek_transfers_offers_nothing_when_no_move_is_legal():
     )
 
 
-def test_count_expected_outputs_with_no_legal_move_is_the_baseline_alone():
+def test_count_expected_outputs_no_legal_moves():
     """
     Making no transfers is still a plan, so the count is one.
 
@@ -685,7 +685,7 @@ def test_count_expected_outputs_with_no_legal_move_is_the_baseline_alone():
         (0, 0, 5, [0, 1, 2]),
     ],
 )
-def test_only_the_likely_transfer_counts(free_transfers, fewest, most, expected):
+def test_transfer_counts(free_transfers, fewest, most, expected):
     assert (
         transfer_counts(free_transfers, fewest, most, every_transfer_count=False)
         == expected
@@ -694,14 +694,14 @@ def test_only_the_likely_transfer_counts(free_transfers, fewest, most, expected)
 
 @pytest.mark.parametrize("free_transfers", range(6))
 @pytest.mark.parametrize("fewest", [0, 1])
-def test_up_to_two_transfers_every_count_is_a_likely_one(free_transfers, fewest):
+def test_transfer_counts_same_with_max_two_transfers(free_transfers, fewest):
     """So this makes no difference with the default --max-transfers of 2."""
     assert transfer_counts(
         free_transfers, fewest, 2, every_transfer_count=False
     ) == transfer_counts(free_transfers, fewest, 2)
 
 
-def test_the_tree_offers_only_the_likely_counts_when_asked():
+def test_next_gameweek_transfers_without_every_transfer_count():
     actual = as_labels(
         next_gameweek_transfers(
             4,
@@ -716,7 +716,7 @@ def test_the_tree_offers_only_the_likely_counts_when_asked():
     assert [label for label, *_ in actual] == ["0", "1", "2", "4"]
 
 
-def test_the_tree_is_counted_the_way_it_is_searched():
+def test_count_expected_outputs_matches_search():
     """The count must match the number of plans in the search."""
     count, _ = count_expected_outputs(
         2,
@@ -732,7 +732,7 @@ def test_the_tree_is_counted_the_way_it_is_searched():
     assert count == 3 * 3
 
 
-def test_the_tree_search_branches_on_the_likely_counts_by_default():
+def test_every_transfer_count_is_false_by_default():
     assert TreeSearchConfig().every_transfer_count is False
 
 
@@ -740,7 +740,7 @@ def test_the_tree_search_branches_on_the_likely_counts_by_default():
 
 
 @pytest.mark.parametrize("season", ["2425", "2526"])
-def test_a_wildcard_played_before_the_split_is_offered_again_after_it(season):
+def test_wildcard_available_again_in_second_half(season):
     """
     In every season you get a wildcard for each half.
 
@@ -761,7 +761,7 @@ def test_a_wildcard_played_before_the_split_is_offered_again_after_it(season):
 
 
 @pytest.mark.parametrize(("season", "expected"), [("2526", 4), ("2425", 3)])
-def test_a_bench_boost_comes_back_after_the_split_from_2025_26(season, expected):
+def test_bench_boost_available_again_in_second_half_from_2526(season, expected):
     """(0, 0), (0, B0) and (B0, 0), and also (B0, B0) if there are two."""
     count, _ = count_expected_outputs(
         2,
@@ -776,7 +776,7 @@ def test_a_bench_boost_comes_back_after_the_split_from_2025_26(season, expected)
     assert count == expected
 
 
-def test_within_one_half_a_chip_is_played_once():
+def test_chip_can_only_be_played_once_per_half():
     count, _ = count_expected_outputs(
         2,
         free_transfers=1,
@@ -800,7 +800,7 @@ def test_within_one_half_a_chip_is_played_once():
         (18, 20, 2),
     ],
 )
-def test_a_chip_played_before_the_window_counts(played_in, window_start, expected):
+def test_chip_already_played_is_not_available(played_in, window_start, expected):
     """For one gameweek with --max-transfers 0, the plans are (0) and maybe (W)."""
     count, _ = count_expected_outputs(
         1,

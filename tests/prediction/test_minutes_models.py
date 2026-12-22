@@ -19,13 +19,13 @@ from airsenal.prediction.minutes_models import (
 from airsenal.prediction.protocols import MinutesDistribution, MinutesRequest
 
 
-def test_a_uniform_distribution_weights_every_value_equally():
+def test_uniform_distribution_has_equal_weights():
     distribution = MinutesDistribution.uniform([90.0, 45.0, 0.0])
     assert distribution.weights == (1 / 3, 1 / 3, 1 / 3)
     assert distribution.expected_minutes == pytest.approx(45.0)
 
 
-def test_the_expectation_is_the_weighted_average():
+def test_expectation_is_weighted_average():
     """This is how expected points are calculated from a distribution."""
     distribution = MinutesDistribution(minutes=(0.0, 90.0), weights=(0.25, 0.75))
     assert distribution.expectation(lambda minutes: minutes) == pytest.approx(67.5)
@@ -35,7 +35,7 @@ def test_the_expectation_is_the_weighted_average():
     ) == pytest.approx(1.5)
 
 
-def test_a_uniform_expectation_is_the_average_over_recent_minutes():
+def test_uniform_expectation_is_simple_average():
     """Uniform weights give a simple average over recent appearances."""
     recent = [90.0, 62.0, 13.0]
     distribution = MinutesDistribution.uniform(recent)
@@ -58,7 +58,7 @@ def test_a_uniform_expectation_is_the_average_over_recent_minutes():
         ((90.0, 45.0), (1.5, -0.5)),
     ],
 )
-def test_an_impossible_distribution_is_refused(minutes, weights):
+def test_invalid_distribution_raises(minutes, weights):
     """
     Creating an invalid distribution is an error.
 
@@ -68,7 +68,7 @@ def test_an_impossible_distribution_is_refused(minutes, weights):
         MinutesDistribution(minutes=minutes, weights=weights)
 
 
-def test_probability_between_reads_the_weight_in_a_band():
+def test_probability_between():
     distribution = MinutesDistribution(
         minutes=(0.0, 30.0, 90.0), weights=(0.5, 0.2, 0.3)
     )
@@ -80,24 +80,24 @@ def test_probability_between_reads_the_weight_in_a_band():
 @pytest.mark.parametrize(
     ("minutes", "band"), [(0.0, 0), (1.0, 1), (59.0, 1), (60.0, 2), (90.0, 2)]
 )
-def test_the_bands_are_the_ones_the_scoring_rules_use(minutes, band):
+def test_minutes_bands_match_scoring_rules(minutes, band):
     """No points for not playing, one for playing, and two for 60 minutes or more."""
     assert minutes_band(minutes) == band
 
 
-def test_the_bands_cover_every_possible_number_of_minutes():
+def test_minutes_bands_have_no_gaps():
     assert MINUTES_BANDS[0][0] == 0.0
     assert MINUTES_BANDS[-1][1] == math.inf
     for (_, high), (low, _) in pairwise(MINUTES_BANDS):
         assert high == low
 
 
-def test_the_table_builds_the_default_model():
+def test_default_minutes_model():
     assert isinstance(build_minutes_model(), RecentMinutesModel)
     assert set(MINUTES_MODELS) == {"recent"}
 
 
-def test_the_lookback_is_the_models_own_business():
+def test_number_of_recent_matches_is_set_in_config():
     """The number of matches to look back is set in the model's config."""
     assert RecentMinutesConfig().min_fixtures_behind == 3
     assert (
@@ -117,7 +117,7 @@ class AbsentPlayer:
         return True
 
 
-def test_a_player_who_is_not_available_plays_no_minutes():
+def test_unavailable_player_has_zero_minutes():
     """
     Injuries and suspensions are handled by the minutes model.
 

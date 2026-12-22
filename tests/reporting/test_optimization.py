@@ -37,7 +37,7 @@ def transfer_row(gw, out_name, in_name):
 # --------------------------- the discord payload ---------------------------
 
 
-def test_transfers_are_grouped_by_the_gameweek_they_are_made_in():
+def test_discord_transfers_are_grouped_by_gameweek():
     payload = discord_payload(
         [gameweek_row(3), gameweek_row(4)],
         [
@@ -54,7 +54,7 @@ def test_transfers_are_grouped_by_the_gameweek_they_are_made_in():
     assert by_name["GW4 transfers in:"] == "in-four"
 
 
-def test_a_gameweek_with_no_transfers_still_gets_a_field():
+def test_discord_fields_without_transfers():
     payload = discord_payload([gameweek_row(3)], [], ["a lineup"])
     fields = payload["embeds"][0]["fields"]
     assert {f["name"] for f in fields} == {
@@ -65,14 +65,14 @@ def test_a_gameweek_with_no_transfers_still_gets_a_field():
     assert all(f["value"].strip() in ("", "Chips played:  None") for f in fields)
 
 
-def test_the_description_names_every_gameweek_in_the_plan():
+def test_discord_description_has_every_gameweek():
     payload = discord_payload(
         [gameweek_row(3), gameweek_row(4), gameweek_row(5)], [], []
     )
     assert "3,4,5" in payload["embeds"][0]["description"]
 
 
-def test_the_lineup_is_the_message_body():
+def test_discord_content_is_lineup():
     payload = discord_payload([], [], ["first", "second"])
     assert payload["content"] == "first\nsecond"
     assert payload["username"] == "AIrsenal"
@@ -83,7 +83,7 @@ def test_the_lineup_is_the_message_body():
 # both the transfer and squad optimizations.
 
 
-def test_the_result_panel_omits_the_comparison_when_there_is_no_baseline(capsys):
+def test_result_panel_without_baseline(capsys):
     """There is no baseline to compare to when building a new squad."""
     print_result_panel(gameweeks=[1, 2], fpl_team_id=1, optimised_score=60.0)
     out = capsys.readouterr().out
@@ -92,7 +92,7 @@ def test_the_result_panel_omits_the_comparison_when_there_is_no_baseline(capsys)
     assert "Points Gained" not in out
 
 
-def test_the_result_panel_shows_the_gain_when_there_is_a_baseline(capsys):
+def test_result_panel_with_baseline(capsys):
     print_result_panel(
         gameweeks=[3],
         fpl_team_id=1,
@@ -108,12 +108,12 @@ def test_the_result_panel_shows_the_gain_when_there_is_a_baseline(capsys):
     assert "wildcard" in out
 
 
-def test_an_empty_transfer_table_says_so_rather_than_printing_a_header(capsys):
+def test_transfer_table_without_transfers(capsys):
     print_transfer_table([])
     assert "no transfers made" in capsys.readouterr().out
 
 
-def test_a_gameweek_with_no_chip_renders_a_dash(capsys):
+def test_transfer_table_shows_dash_without_chip(capsys):
     print_plan_table([gameweek_row(3), gameweek_row(4, chip="wildcard")])
     out = capsys.readouterr().out
     assert "wildcard" in out

@@ -104,14 +104,14 @@ def import_guard():
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-def test_importing_airsenal_performs_no_io(import_guard):
+def test_imports_do_not_use_network_or_database(import_guard):
     violations = import_guard["violations"]
     assert not violations, "modules performing I/O at import time:\n" + "\n".join(
         f"  {name}: {reason}" for name, reason in sorted(violations.items())
     )
 
 
-def test_no_module_fails_to_import_for_unexpected_reasons(import_guard):
+def test_every_module_can_be_imported(import_guard):
     """
     Every module in the package can be imported.
 
@@ -163,7 +163,7 @@ def _cached_functions_with_session_params():
     return offenders
 
 
-def test_no_cache_is_keyed_on_a_database_session():
+def test_no_caches_use_database_session():
     offenders = _cached_functions_with_session_params()
     assert not offenders, "cached functions taking a session:\n" + "\n".join(
         f"  {o}" for o in offenders

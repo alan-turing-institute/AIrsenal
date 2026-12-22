@@ -86,7 +86,7 @@ def test_calc_points_hit(n_transfers, free_transfers, chip):
     )
 
 
-def test_gameweek_chips_rejects_allowing_and_forcing_at_once():
+def test_gameweek_chips_rejects_both_allowed_and_forced_chips():
     with pytest.raises(ValueError, match="Cannot allow"):
         GameweekChips(Chip.WILDCARD, (Chip.FREE_HIT,))
 
@@ -130,7 +130,7 @@ def test_chip_schedule_accepts_chip_names_as_strings():
     assert schedule.for_gameweek(2) == GameweekChips(Chip.WILDCARD)
 
 
-def test_playing_a_chip_is_remembered_and_nothing_else_changes():
+def test_playing_a_chip_only_changes_chips_played():
     chips = ChipGameweeks(wildcard=0, bench_boost=12)
 
     after = chips.after_playing(Chip.WILDCARD, 7).after_playing(Chip.FREE_HIT, 9)

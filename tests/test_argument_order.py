@@ -61,7 +61,7 @@ def out_of_order(path):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_arguments_are_in_the_documented_order(path):
+def test_argument_order(path):
     """Every function takes its arguments in the documented order."""
     correct = " -> ".join(ARGUMENT_ORDER)
     offenders = [

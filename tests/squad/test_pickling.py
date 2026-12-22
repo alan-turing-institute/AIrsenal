@@ -35,17 +35,17 @@ def _session_attributes(obj, seen=None, path="squad"):
     return found
 
 
-def test_empty_squad_is_picklable():
+def test_empty_squad_can_be_pickled():
     squad = Squad()
     assert pickle.loads(pickle.dumps(squad)).budget == squad.budget
 
 
-def test_empty_squad_survives_fastcopy():
+def test_empty_squad_can_be_copied():
     squad = Squad()
     assert fastcopy(squad).budget == squad.budget
 
 
-def test_squad_with_players_is_picklable(fill_players):
+def test_squad_with_players_can_be_pickled(fill_players):
     """
     There must not be a Session in a Squad or its players.
 
@@ -61,7 +61,7 @@ def test_squad_with_players_is_picklable(fill_players):
         assert _session_attributes(restored) == []
 
 
-def test_candidate_player_built_with_a_session_is_still_picklable(fill_players):
+def test_candidate_player_with_session_can_be_pickled(fill_players):
     """
     A CandidatePlayer with a Session can still be pickled.
 
@@ -79,7 +79,7 @@ def test_candidate_player_built_with_a_session_is_still_picklable(fill_players):
         assert _session_attributes(restored) == []
 
 
-def test_add_player_does_not_put_a_session_in_the_squad(fill_players):
+def test_squad_has_no_session_after_add_player(fill_players):
     """
     A Squad must not have a session after it is pickled.
 

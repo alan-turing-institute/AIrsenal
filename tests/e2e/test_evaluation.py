@@ -41,12 +41,12 @@ FIT_GAMEWEEK = 6
 SCORE_GAMEWEEKS = [7, 8]
 
 
-def test_an_empty_score_is_a_number_not_a_crash():
+def test_empty_score_is_zero():
     empty = ModelScore()
     assert empty.mean_log_probability == 0.0
 
 
-def test_scores_add():
+def test_scores_can_be_added():
     total = ModelScore(-4.0, 2) + ModelScore(-6.0, 4, n_skipped=1)
     assert total == ModelScore(-10.0, 6, 1)
     assert total.mean_log_probability == pytest.approx(-10.0 / 6)
@@ -68,7 +68,7 @@ def test_every_team_model_can_be_scored(pipeline_db, name):
     assert score.total_log_probability <= 0
 
 
-def test_a_fitted_model_beats_the_constant_one(pipeline_db):
+def test_fitted_model_beats_constant_model(pipeline_db):
     """
     A fitted model should beat one that predicts the same for every team.
 
@@ -86,7 +86,7 @@ def test_a_fitted_model_beats_the_constant_one(pipeline_db):
     assert scores["extended"] > scores["constant"]
 
 
-def test_fixtures_without_a_result_are_skipped_not_scored(pipeline_db):
+def test_fixtures_without_result_are_skipped(pipeline_db):
     """Future gameweeks have no results to compare with."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, SEASON, pipeline_db, model=build_team_model("constant")
@@ -99,7 +99,7 @@ def test_fixtures_without_a_result_are_skipped_not_scored(pipeline_db):
     assert score.n_skipped == len(future)
 
 
-def test_backtest_walks_the_season_forward(pipeline_db):
+def test_backtest_team_model(pipeline_db):
     """A `TEAM_MODELS` entry can be used to create a new model for each gameweek."""
     score = backtest_team_model(
         TEAM_MODELS["constant"],
@@ -127,7 +127,7 @@ def test_every_player_model_can_be_scored(pipeline_db, name):
     assert score.total_log_probability <= 0
 
 
-def test_a_player_who_did_not_play_says_nothing_about_the_model():
+def test_outcome_probability_is_one_if_player_did_not_play():
     assert (
         player_outcome_probability(
             goals=0, assists=0, team_goals=2, minutes=0, probabilities=[0.1, 0.1, 0.8]
@@ -136,7 +136,7 @@ def test_a_player_who_did_not_play_says_nothing_about_the_model():
     )
 
 
-def test_a_goalless_match_says_nothing_about_the_model():
+def test_outcome_probability_is_one_if_team_did_not_score():
     assert (
         player_outcome_probability(
             goals=0, assists=0, team_goals=0, minutes=90, probabilities=[0.1, 0.1, 0.8]
@@ -145,7 +145,7 @@ def test_a_goalless_match_says_nothing_about_the_model():
     )
 
 
-def test_scoring_a_goal_is_likelier_for_a_better_scorer():
+def test_goal_is_more_likely_for_better_scorer():
     """The score is better if the player more likely to score is the one who did."""
     likely = player_outcome_probability(
         goals=1, assists=0, team_goals=1, minutes=90, probabilities=[0.5, 0.1, 0.4]
@@ -156,7 +156,7 @@ def test_scoring_a_goal_is_likelier_for_a_better_scorer():
     assert likely > unlikely
 
 
-def test_more_goals_than_the_team_scored_is_not_scored():
+def test_outcome_probability_is_one_if_more_goals_than_team():
     """'neither' would be negative, which the model can't predict."""
     assert (
         player_outcome_probability(
@@ -174,7 +174,7 @@ def _constant_points_model():
     )
 
 
-def test_backtest_points_scores_the_whole_calculation(pipeline_db):
+def test_backtest_points(pipeline_db):
     """
     `backtest_points` scores the predicted points, rather than a single model.
 
@@ -197,7 +197,7 @@ def test_backtest_points_scores_the_whole_calculation(pipeline_db):
     assert score.mean_absolute_error_played == pytest.approx(score.mean_absolute_error)
 
 
-def test_a_backtest_leaves_its_predictions_behind_under_a_named_tag(pipeline_db):
+def test_backtest_points_saves_predictions(pipeline_db):
     """Unlike the other backtests, this one saves its predictions to the database."""
     backtest_points(
         _constant_points_model,

@@ -26,20 +26,20 @@ BUILDERS = {
 
 
 @pytest.mark.parametrize("kind", BUILDERS)
-def test_every_kind_builds_from_no_arguments_at_all(kind):
+def test_default_components(kind):
     """The default component is created if no name is given."""
     assert BUILDERS[kind]() is not None
 
 
 @pytest.mark.parametrize("kind", BUILDERS)
-def test_an_unknown_name_lists_the_known_ones(kind):
+def test_unknown_name_lists_valid_names(kind):
     with pytest.raises(ConfigError) as excinfo:
         BUILDERS[kind]("nope")
     assert "nope" in str(excinfo.value)
     assert "Choose from" in str(excinfo.value)
 
 
-def test_the_tree_search_flags_reach_the_tree_search():
+def test_tree_search_options():
     optimizer = build_transfer_optimizer(
         "tree_search", num_thread=3, num_iterations=7, profile=True
     )
@@ -48,12 +48,12 @@ def test_the_tree_search_flags_reach_the_tree_search():
     assert optimizer.config.profile is True
 
 
-def test_an_unset_tree_search_flag_leaves_the_default_alone():
+def test_tree_search_default_options():
     optimizer = build_transfer_optimizer("tree_search", num_thread=3)
     assert optimizer.config.num_iterations == TreeSearchConfig().num_iterations
 
 
-def test_the_mcts_flags_reach_the_mcts():
+def test_mcts_options():
     optimizer = build_transfer_optimizer(
         "mcts", num_thread=3, num_iterations=7, max_expansions=11
     )
@@ -62,16 +62,16 @@ def test_the_mcts_flags_reach_the_mcts():
     assert optimizer.config.max_expansions == 11
 
 
-def test_an_unset_mcts_flag_leaves_the_default_alone():
+def test_mcts_default_options():
     optimizer = build_transfer_optimizer("mcts", num_thread=3)
     assert optimizer.config.max_expansions == MCTSConfig().max_expansions
 
 
-def test_the_default_transfer_optimizer_chooses_between_the_two():
+def test_default_transfer_optimizer_is_auto():
     assert isinstance(build_transfer_optimizer(), AutoOptimizer)
 
 
-def test_each_flag_reaches_whichever_search_the_automatic_one_has_it():
+def test_auto_optimizer_options():
     optimizer = build_transfer_optimizer(
         "auto", num_thread=3, num_iterations=7, max_expansions=11, profile=True
     )
@@ -88,12 +88,12 @@ def test_each_flag_reaches_whichever_search_the_automatic_one_has_it():
     [("tree_search", {"max_expansions": 11}), ("mcts", {"profile": True})],
     ids=["a budget for the tree search", "profiling the mcts"],
 )
-def test_a_flag_the_transfer_optimizer_has_no_use_for_is_an_error(name, flag):
+def test_unused_transfer_optimizer_option_raises(name, flag):
     with pytest.raises(ConfigError):
         build_transfer_optimizer(name, **flag)
 
 
-def test_the_genetic_algorithm_flags_reach_the_genetic_algorithm():
+def test_genetic_algorithm_options():
     optimizer = build_squad_optimizer(
         DEFAULT_SQUAD_OPTIMIZER, num_generations=11, population_size=13
     )
@@ -101,6 +101,6 @@ def test_the_genetic_algorithm_flags_reach_the_genetic_algorithm():
     assert optimizer.config.population_size == 13
 
 
-def test_an_unset_genetic_algorithm_flag_leaves_the_default_alone():
+def test_genetic_algorithm_default_options():
     optimizer = build_squad_optimizer(DEFAULT_SQUAD_OPTIMIZER, num_generations=11)
     assert optimizer.config.population_size == GeneticAlgorithmConfig().population_size

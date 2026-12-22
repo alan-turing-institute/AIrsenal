@@ -35,13 +35,13 @@ def test_invalid_webhook_urls_do_not_match(url):
 
 
 @pytest.mark.parametrize("url", ["", None])
-def test_no_webhook_configured_posts_nothing(url):
+def test_no_post_without_webhook(url):
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         assert post_webhook({"a": 1}, url) is False
     post.assert_not_called()
 
 
-def test_malformed_webhook_posts_nothing():
+def test_no_post_with_invalid_webhook():
     # Don't send requests to URLs that aren't Discord webhooks.
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         assert post_webhook({"a": 1}, "https://example.com/hook") is False
@@ -55,14 +55,14 @@ def test_successful_post():
     post.assert_called_once_with(VALID_URLS[0], json={"a": 1})
 
 
-def test_failed_post_is_reported_but_does_not_raise():
+def test_failed_post_returns_false():
     # The optimization result should not be lost if the Discord post fails.
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         post.return_value = mock.Mock(status_code=500, text="boom")
         assert post_webhook({"a": 1}, VALID_URLS[0]) is False
 
 
-def test_unreachable_discord_does_not_raise():
+def test_connection_error_returns_false():
     # The optimization result should not be lost if Discord can't be reached.
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         post.side_effect = requests.exceptions.ConnectionError("down")

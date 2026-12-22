@@ -34,7 +34,7 @@ def test_scale_goals_by_minutes():
     assert (scaled_goals == np.array([[1, 2, 3], [1, 1, 1]])).all()
 
 
-def test_a_player_in_no_goalless_match_scales_to_nothing():
+def test_scale_goals_by_minutes_player_with_no_team_goals():
     """
     A player who was never on the pitch for a goal has zero for all their counts.
 

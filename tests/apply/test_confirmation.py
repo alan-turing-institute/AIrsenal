@@ -12,31 +12,31 @@ from airsenal.core.console import confirm
 
 
 @pytest.mark.parametrize("answer", ["y", "yes", "Y", "YES", " yes "])
-def test_an_explicit_yes_proceeds(monkeypatch, answer):
+def test_confirm_accepts_yes(monkeypatch, answer):
     monkeypatch.setattr("builtins.input", lambda _: answer)
     assert confirm("go?", default=False) is True
 
 
 @pytest.mark.parametrize("answer", ["", "n", "no", "maybe", "Ye", "1"])
-def test_anything_else_does_not(monkeypatch, answer):
+def test_confirm_treats_other_answers_as_no(monkeypatch, answer):
     """Any answer that isn't recognised is treated as a no."""
     monkeypatch.setattr("builtins.input", lambda _: answer)
     assert confirm("go?", default=False) is False
 
 
-def test_the_yes_biased_default_is_still_available(monkeypatch):
+def test_confirm_empty_answer_uses_default(monkeypatch):
     """An empty answer is a yes if set as the default, as in `airsenal run`."""
     monkeypatch.setattr("builtins.input", lambda _: "")
     assert confirm("continue?") is True
     assert confirm("continue?", default=True) is True
 
 
-def test_transfers_are_not_applied_without_a_yes(monkeypatch):
+def test_transfers_not_applied_without_confirmation(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _: "no")
     assert transfers_module.check_proceed(1) is False
 
 
-def test_a_hit_taking_transfer_is_confirmed_twice(monkeypatch):
+def test_more_than_two_transfers_confirmed_twice(monkeypatch):
     """More than two transfers means a points hit unless a chip is played."""
     answers = iter(["yes", "no"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
@@ -47,7 +47,7 @@ def test_a_hit_taking_transfer_is_confirmed_twice(monkeypatch):
     assert transfers_module.check_proceed(3) is True
 
 
-def test_two_transfers_are_confirmed_once(monkeypatch):
+def test_two_transfers_confirmed_once(monkeypatch):
     asked = []
 
     def record(prompt):
@@ -59,13 +59,13 @@ def test_two_transfers_are_confirmed_once(monkeypatch):
     assert len(asked) == 1
 
 
-def test_the_lineup_is_not_applied_without_a_yes(monkeypatch):
+def test_lineup_not_applied_without_confirmation(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda _: "")
     monkeypatch.setattr(lineup_module, "formation_table", lambda *a, **k: "")
     assert lineup_module.check_proceed(squad=None, gameweek=1, tag="t") is False
 
 
-def test_a_library_function_does_not_read_stdin_for_a_team_id():
+def test_missing_team_id_raises_without_prompting():
     """A missing team ID raises an error, rather than asking the user for one."""
 
     class NoTeamId:

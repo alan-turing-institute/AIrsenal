@@ -50,7 +50,7 @@ def round_robin(strength):
     ]
 
 
-def test_the_ratings_average_one():
+def test_mean_rating_is_one():
     """
     The ratings are relative to the league average.
 
@@ -63,14 +63,14 @@ def test_the_ratings_average_one():
     assert np.mean(list(model.defence.values())) == pytest.approx(1.0)
 
 
-def test_a_team_that_creates_more_has_a_better_attack():
+def test_attack_rating_increases_with_expected_goals():
     strength = {"AAA": 3.0, "BBB": 2.0, "CCC": 1.0, "DDD": 0.5}
     model = XGTeamModel().fit(training_data(round_robin(strength)))
     ratings = [model.attack[team] for team in strength]
     assert ratings == sorted(ratings, reverse=True)
 
 
-def test_home_advantage_is_the_league_average_not_a_team_rating():
+def test_home_advantage_does_not_change_ratings():
     """Every team has a higher xG at home here, so their ratings should be equal."""
     model = XGTeamModel().fit(training_data(round_robin(dict.fromkeys(TEAMS, 1.5))))
     assert model.home_mean > model.away_mean
@@ -79,7 +79,7 @@ def test_home_advantage_is_the_league_average_not_a_team_rating():
     )
 
 
-def test_an_easy_schedule_is_not_a_good_attack():
+def test_ratings_account_for_opponents():
     """
     A team's attack rating depends on the defences they have played against.
 
@@ -102,13 +102,13 @@ def test_an_easy_schedule_is_not_a_good_attack():
     assert model.defence["DDD"] > model.defence["CCC"]
 
 
-def test_a_prediction_is_the_venue_the_attack_and_the_defence():
+def test_predict_expected_goals():
     model = XGTeamModel().fit(training_data(round_robin(dict.fromkeys(TEAMS, 1.5))))
     expected = model.home_mean * model.attack["AAA"] * model.defence["BBB"]
     assert model.predict_expected_goals("AAA", "BBB") == pytest.approx(expected)
 
 
-def test_a_new_team_is_the_league_average_until_it_plays():
+def test_new_team_has_average_ratings():
     model = XGTeamModel().fit(training_data(round_robin(dict.fromkeys(TEAMS, 1.5))))
     model.add_new_team("NEW")
     assert "NEW" in model.teams
@@ -118,7 +118,7 @@ def test_a_new_team_is_the_league_average_until_it_plays():
     )
 
 
-def test_shrinkage_pulls_a_short_record_towards_the_average():
+def test_ratings_shrink_to_average_with_few_matches():
     """One very good match should not make a team the best in the league."""
     matches = [
         ("AAA", "BBB", 6.0, 0.1),
@@ -130,7 +130,7 @@ def test_shrinkage_pulls_a_short_record_towards_the_average():
     assert light.attack["AAA"] > heavy.attack["AAA"]
 
 
-def test_training_data_without_expected_goals_is_refused():
+def test_no_expected_goals_raises():
     """There is an error, rather than fitting to goals instead."""
     with pytest.raises(ValueError, match="expected goals"):
         XGTeamModel().fit(
@@ -140,7 +140,7 @@ def test_training_data_without_expected_goals_is_refused():
         )
 
 
-def test_training_data_where_nothing_was_recorded_is_refused():
+def test_all_missing_expected_goals_raises():
     """
     The error should suggest a different model to use.
 
@@ -155,7 +155,7 @@ def test_training_data_where_nothing_was_recorded_is_refused():
     assert "extended" in str(excinfo.value)
 
 
-def test_matches_with_no_expected_goals_are_dropped_not_zeroed():
+def test_matches_with_missing_expected_goals_are_removed():
     """Matches with missing data are different to matches without any chances."""
     matches = round_robin(dict.fromkeys(TEAMS, 1.5))
     data = training_data(matches)
@@ -164,12 +164,12 @@ def test_matches_with_no_expected_goals_are_dropped_not_zeroed():
     assert model.home_mean == pytest.approx(1.8)
 
 
-def test_an_unfitted_model_says_so():
+def test_unfitted_model_raises():
     with pytest.raises(RuntimeError, match="not been fitted"):
         XGTeamModel().predict_expected_goals("AAA", "BBB")
 
 
-def test_a_team_nobody_has_heard_of_is_predicted_as_a_promoted_one():
+def test_unknown_team_has_promoted_team_ratings():
     """This is the same as for teams added with `add_new_team`."""
     model = XGTeamModel(XGTeamConfig(promoted_like_bottom=2)).fit(
         training_data(round_robin({t: 1.0 + i for i, t in enumerate(TEAMS)}))
@@ -179,7 +179,7 @@ def test_a_team_nobody_has_heard_of_is_predicted_as_a_promoted_one():
     )
 
 
-def test_by_default_a_team_with_no_record_is_an_average_one():
+def test_promoted_teams_have_average_ratings_by_default():
     """
     Teams without any data, such as promoted teams, have average ratings by default.
 
@@ -197,7 +197,7 @@ def test_by_default_a_team_with_no_record_is_an_average_one():
     assert model.attack["NEW"] == 1.0
 
 
-def test_the_table_entry_wraps_it_so_it_has_scorelines():
+def test_build_team_model_adds_scorelines():
     """
     It predicts expected goals, but we need the probability of each scoreline.
 
@@ -210,13 +210,13 @@ def test_the_table_entry_wraps_it_so_it_has_scorelines():
     assert isinstance(built.model, XGTeamModel)
 
 
-def test_the_table_entry_passes_epsilon_to_the_model():
+def test_build_team_model_sets_epsilon():
     """`--epsilon` sets the time weighting, which this model uses."""
     assert build_team_model("xg").model.config.epsilon == DEFAULT_XG_EPSILON
     assert build_team_model("xg", 0.25).model.config.epsilon == 0.25
 
 
-def test_time_weighting_prefers_what_happened_recently():
+def test_time_weighting_favours_recent_matches():
     """
     If a team gets worse, its rating should be mostly based on recent matches.
 
@@ -241,7 +241,7 @@ def test_time_weighting_prefers_what_happened_recently():
         assert weighted.attack[team] > flat.attack[team]
 
 
-def test_a_promoted_team_is_rated_like_the_teams_it_replaced():
+def test_promoted_like_bottom():
     """
     Promoted teams can be given similar ratings to the worst teams in the league.
 
@@ -263,7 +263,7 @@ def test_a_promoted_team_is_rated_like_the_teams_it_replaced():
     )
 
 
-def test_the_ratings_do_not_depend_on_how_far_ahead_the_target_is():
+def test_ratings_do_not_depend_on_target_gameweek():
     """
     `time_diff` is the time from each match to the gameweek being predicted.
 
@@ -286,7 +286,7 @@ def test_the_ratings_do_not_depend_on_how_far_ahead_the_target_is():
         assert fitted_far.defence[team] == pytest.approx(fitted_near.defence[team])
 
 
-def test_the_weights_sum_to_the_number_of_matches():
+def test_weights_sum_to_number_of_matches():
     """
     So `prior_matches` is always equivalent to that number of matches.
 
@@ -306,7 +306,7 @@ def test_the_weights_sum_to_the_number_of_matches():
     assert weights.min() < weights.max()
 
 
-def test_the_fit_stops_when_the_ratings_stop_moving():
+def test_fit_stops_when_converged():
     """
     The fit runs until it converges, rather than for a fixed number of iterations.
 
@@ -321,7 +321,7 @@ def test_the_fit_stops_when_the_ratings_stop_moving():
         assert settled.defence[team] == pytest.approx(plenty.defence[team], abs=1e-12)
 
 
-def test_a_badly_connected_schedule_still_reaches_its_fixed_point():
+def test_fit_converges_with_few_shared_opponents():
     """
     The fit is slower to converge if AAA only plays CCC, and BBB only plays DDD.
 
@@ -343,7 +343,7 @@ def test_a_badly_connected_schedule_still_reaches_its_fixed_point():
     assert full.attack["AAA"] == pytest.approx(plenty.attack["AAA"], abs=1e-12)
 
 
-def test_a_cap_of_one_pass_is_honoured():
+def test_fit_stops_at_max_iterations():
     """The fit stops at the maximum number of iterations, even if not converged."""
     matches = round_robin({"AAA": 2.4, "BBB": 1.6, "CCC": 1.2, "DDD": 0.7})
     once = XGTeamModel(XGTeamConfig(max_iterations=1)).fit(training_data(matches))

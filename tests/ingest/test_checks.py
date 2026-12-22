@@ -69,7 +69,7 @@ def add_score(dbsession, fixture, team, minutes, conceded, goals=0):
     dbsession.flush()
 
 
-def test_a_result_without_player_scores_is_reported_not_raised(dbsession):
+def test_result_without_player_scores_is_logged(dbsession):
     """
     A fixture with a result but no player scores is logged, and the checks continue.
 
@@ -84,7 +84,7 @@ def test_a_result_without_player_scores_is_reported_not_raised(dbsession):
     assert fixture_num_goals([SEASON], dbsession) == 1
 
 
-def test_conceded_matching_the_opponents_score_is_no_error(dbsession):
+def test_goals_conceded_match_result(dbsession):
     fixture = add_fixture(dbsession, home_score=1, away_score=2)
     add_score(dbsession, fixture, "ARS", minutes=90, conceded=2, goals=1)
     add_score(dbsession, fixture, "CHE", minutes=90, conceded=1, goals=2)
@@ -93,7 +93,7 @@ def test_conceded_matching_the_opponents_score_is_no_error(dbsession):
     assert fixture_num_conceded([SEASON], dbsession) == 0
 
 
-def test_conceded_disagreeing_with_the_result_is_one_error_per_team(dbsession):
+def test_goals_conceded_do_not_match_result(dbsession):
     fixture = add_fixture(dbsession, home_score=1, away_score=2)
     add_score(dbsession, fixture, "ARS", minutes=90, conceded=0, goals=1)
     add_score(dbsession, fixture, "CHE", minutes=90, conceded=0, goals=2)
@@ -102,7 +102,7 @@ def test_conceded_disagreeing_with_the_result_is_one_error_per_team(dbsession):
     assert fixture_num_conceded([SEASON], dbsession) == 2
 
 
-def test_a_team_with_no_full_ninety_is_reported_on_its_own(dbsession):
+def test_team_without_player_with_90_minutes(dbsession):
     """If one team has no player with 90 minutes, the other is still checked."""
     fixture = add_fixture(dbsession, home_score=1, away_score=2)
     add_score(dbsession, fixture, "ARS", minutes=90, conceded=2, goals=1)
@@ -113,7 +113,7 @@ def test_a_team_with_no_full_ninety_is_reported_on_its_own(dbsession):
     assert fixture_num_conceded([SEASON], dbsession) == 1
 
 
-def test_a_fixture_with_no_result_is_skipped(dbsession):
+def test_fixture_without_result_is_skipped(dbsession):
     fixture = Fixture(
         date="2026-05-16T14:00:00Z",
         gameweek=38,

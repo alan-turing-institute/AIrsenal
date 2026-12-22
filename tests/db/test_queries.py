@@ -44,34 +44,34 @@ def test_get_player(fill_players):
         assert p.player_id == 1
 
 
-def test_require_player_returns_the_same_player_as_get_player(fill_players):
+def test_require_player_matches_get_player(fill_players):
     with session_scope() as tsession:
         assert require_player("Bob", tsession) == get_player("Bob", tsession)
 
 
-def test_require_player_raises_where_get_player_returns_none(fill_players):
+def test_require_player_raises_if_not_found(fill_players):
     """Requests to the FPL API can't be made without a player."""
     with session_scope() as tsession, pytest.raises(ValueError, match="not found"):
         require_player("Nobody", tsession)
 
 
-def test_require_player_from_api_id_finds_the_player(fill_players):
+def test_require_player_from_api_id(fill_players):
     """The dummy database gives each player an fpl_api_id equal to its player_id."""
     with session_scope() as tsession:
         assert require_player_from_api_id(1, tsession).player_id == 1
 
 
-def test_require_player_from_api_id_raises_for_an_unknown_id(fill_players):
+def test_require_player_from_api_id_raises_if_not_found(fill_players):
     with session_scope() as tsession, pytest.raises(ValueError, match="not found"):
         require_player_from_api_id(999999, tsession)
 
 
-def test_require_api_id_returns_the_api_id(fill_players):
+def test_require_api_id(fill_players):
     with session_scope() as tsession:
         assert require_api_id(require_player("Bob", tsession)) == 1
 
 
-def test_require_api_id_raises_for_a_player_the_api_never_listed(fill_players):
+def test_require_api_id_raises_if_player_has_no_api_id(fill_players):
     """Players who are only in past seasons have no FPL API id."""
     with session_scope() as tsession:
         player = require_player("Bob", tsession)
@@ -108,7 +108,7 @@ def test_get_last_complete_gameweek_in_db():
         assert gw == 5
 
 
-def test_player_scores_have_their_own_high_water_mark():
+def test_last_gameweek_with_player_scores_can_be_before_results():
     """
     Player scores can be less up to date than results.
 
@@ -128,7 +128,7 @@ def test_player_scores_have_their_own_high_water_mark():
         )
 
 
-def test_player_scores_high_water_mark_matches_results_when_complete():
+def test_last_gameweek_with_player_scores_matches_results_if_complete():
     """If no scores are missing, the last gameweek is the same as for results."""
     with past_data_session_scope() as ts:
         assert get_last_complete_gameweek_of_player_scores_in_db(
@@ -136,27 +136,27 @@ def test_player_scores_high_water_mark_matches_results_when_complete():
         ) == get_last_complete_gameweek_in_db(season="1718", dbsession=ts)
 
 
-class TestGetGameweeksArrayIsToldTheWindow:
+class TestGetGameweeksArray:
     """
     Either the number of gameweeks or the last gameweek must be given.
 
     There is no default, as this should be decided by the run's settings.
     """
 
-    def test_a_window_with_neither_a_length_nor_an_end_is_refused(self):
+    def test_no_length_or_end_raises(self):
         with (
             past_data_session_scope() as ts,
             pytest.raises(RuntimeError, match="Specify"),
         ):
             get_gameweeks_array(gameweek_start=1, season=TEST_PAST_SEASON, dbsession=ts)
 
-    def test_a_length_is_enough(self):
+    def test_with_length(self):
         with past_data_session_scope() as ts:
             assert get_gameweeks_array(
                 n_gameweeks=3, gameweek_start=1, season=TEST_PAST_SEASON, dbsession=ts
             ) == [1, 2, 3]
 
-    def test_an_end_is_enough(self):
+    def test_with_end(self):
         """The last gameweek is included, as for `--gameweek-end`."""
         with past_data_session_scope() as ts:
             assert get_gameweeks_array(
@@ -166,7 +166,7 @@ class TestGetGameweeksArrayIsToldTheWindow:
                 dbsession=ts,
             ) == [1, 2, 3, 4]
 
-    def test_a_length_and_the_same_window_named_by_its_ends_agree(self):
+    def test_length_and_end_give_same_gameweeks(self):
         """
         Three gameweeks from gameweek 1 is the same as gameweeks 1 to 3.
 
@@ -184,7 +184,7 @@ class TestGetGameweeksArrayIsToldTheWindow:
             )
         assert by_length == by_ends == [1, 2, 3]
 
-    def test_both_at_once_is_still_refused(self):
+    def test_both_length_and_end_raises(self):
         with (
             past_data_session_scope() as ts,
             pytest.raises(RuntimeError, match="Only one"),
@@ -216,7 +216,7 @@ def _fixture_session(dates):
     return dbsession
 
 
-def test_a_gameweek_starts_on_its_earliest_fixture():
+def test_gameweek_start_date_is_first_fixture():
     """A gameweek's start is the day of its first match."""
     dbsession = _fixture_session(
         [(1, "2024-08-17T14:00:00Z"), (1, "2024-08-16T20:00:00Z")]
@@ -228,7 +228,7 @@ def test_a_gameweek_starts_on_its_earliest_fixture():
     assert get_gameweek_start_date(1, "2425", dbsession) == date(2024, 8, 16)
 
 
-def test_a_gameweek_with_no_fixtures_has_no_start_date():
+def test_gameweek_start_date_without_fixtures():
     dbsession = _fixture_session([(1, "2024-08-17T14:00:00Z")])
 
     assert get_gameweek_start_date(38, "2425", dbsession) is None

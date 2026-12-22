@@ -27,7 +27,7 @@ def involvement(prob_score=0.2, prob_assist=0.3, player_ids=(1,)):
     )
 
 
-def test_the_shares_have_to_sum_to_one():
+def test_probabilities_must_sum_to_one():
     """For each goal a player either scores, assists or does neither."""
     with pytest.raises(ValueError, match="sum to"):
         PlayerInvolvement(
@@ -38,7 +38,7 @@ def test_the_shares_have_to_sum_to_one():
         )
 
 
-def test_mismatched_lengths_are_refused():
+def test_mismatched_lengths_raise():
     with pytest.raises(ValueError, match="Mismatched lengths"):
         PlayerInvolvement(
             player_ids=np.array([1, 2]),
@@ -48,7 +48,7 @@ def test_mismatched_lengths_are_refused():
         )
 
 
-def test_an_empty_involvement_is_allowed():
+def test_empty_involvement_is_valid():
     """A position with no players is not an error."""
     empty = PlayerInvolvement(
         player_ids=np.array([]),
@@ -59,7 +59,7 @@ def test_an_empty_involvement_is_allowed():
     assert len(empty.as_dict()["player_id"]) == 0
 
 
-def test_a_fitted_model_returns_the_typed_object():
+def test_model_returns_player_involvement():
     model = ConstantPlayerModel().fit(
         {
             "player_ids": np.array([1, 2, 3]),
@@ -101,7 +101,7 @@ class Performance:
         self.result = type("R", (), {"away_score": team_goals, "home_score": 0})()
 
 
-def test_a_perfect_share_has_no_error():
+def test_perfect_prediction_has_no_error():
     """A player predicted to score a third of the goals scores one out of three."""
     score = score_involvement_error(
         frame(prob_score=1 / 3, prob_assist=0.0),
@@ -111,7 +111,7 @@ def test_a_perfect_share_has_no_error():
     assert score.mean_absolute_error_goals == pytest.approx(0.0)
 
 
-def test_the_error_is_conditioned_on_the_minutes_actually_played():
+def test_error_uses_actual_minutes():
     """
     The error doesn't depend on the predicted minutes.
 
@@ -125,7 +125,7 @@ def test_the_error_is_conditioned_on_the_minutes_actually_played():
     assert score.mean_absolute_error_goals == pytest.approx(0.0)
 
 
-def test_assists_are_scored_separately_from_goals():
+def test_goals_and_assists_are_scored_separately():
     score = score_involvement_error(
         frame(prob_score=0.0, prob_assist=0.5),
         [Performance(goals=0, assists=0, minutes=90, team_goals=2)],
@@ -138,9 +138,7 @@ def test_assists_are_scored_separately_from_goals():
     ("goals", "assists", "minutes", "team_goals"),
     [(0, 0, 90, 0), (0, 0, 0, 2)],
 )
-def test_a_performance_the_model_says_nothing_about_is_skipped(
-    goals, assists, minutes, team_goals
-):
+def test_skipped_if_no_team_goals_or_no_minutes(goals, assists, minutes, team_goals):
     """Either the team didn't score, or the player didn't play."""
     score = score_involvement_error(
         frame(prob_score=0.5, prob_assist=0.0),
@@ -150,7 +148,7 @@ def test_a_performance_the_model_says_nothing_about_is_skipped(
     assert score.n_skipped == 1
 
 
-def test_a_player_the_model_was_not_fitted_for_is_skipped():
+def test_unknown_player_is_skipped():
     score = score_involvement_error(
         frame(prob_score=0.5, prob_assist=0.0, player_id=1),
         [Performance(goals=1, assists=0, minutes=90, team_goals=1, player_id=999)],
@@ -159,7 +157,7 @@ def test_a_player_the_model_was_not_fitted_for_is_skipped():
     assert score.n_skipped == 1
 
 
-def test_scores_add():
+def test_scores_can_be_added():
     total = InvolvementScore(1.0, 2.0, 1, 0) + InvolvementScore(3.0, 4.0, 3, 2)
     assert total.n_observations == 4
     assert total.n_skipped == 2
@@ -167,7 +165,7 @@ def test_scores_add():
     assert total.mean_absolute_error_assists == pytest.approx(1.5)
 
 
-def test_an_empty_score_is_a_number_not_a_crash():
+def test_empty_score_is_zero():
     empty = InvolvementScore()
     assert empty.mean_absolute_error_goals == 0.0
     assert empty.mean_absolute_error_assists == 0.0

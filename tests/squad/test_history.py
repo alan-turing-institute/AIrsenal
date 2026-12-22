@@ -84,7 +84,7 @@ def recorded(monkeypatch):
     return calls
 
 
-def test_the_chip_played_is_read_for_the_entry_being_updated(asked_about, recorded):
+def test_chip_played_is_for_given_entry(asked_about, recorded):
     history.update_squad(fpl_team_id=OTHER_ENTRY, dbsession=_Session())
 
     assert asked_about == [OTHER_ENTRY]
@@ -102,7 +102,7 @@ def test_the_chip_played_is_read_for_the_entry_being_updated(asked_about, record
     ],
     indirect=["asked_about"],
 )
-def test_only_a_squad_chip_makes_a_gameweeks_transfers_free(
+def test_transfers_not_counted_on_wildcard_or_free_hit(
     asked_about, recorded, counts, free_hit
 ):
     """

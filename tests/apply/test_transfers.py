@@ -37,30 +37,30 @@ def priced(element_out, selling_price, element_in, purchase_price):
 # ------------------------------------------------------------------- money ---
 
 
-def test_selling_above_the_purchase_price_adds_to_the_bank():
+def test_bank_increases_if_player_in_is_cheaper():
     transfers = [priced(1, 75, 2, 70)]
     assert bank_after_transfers(10, transfers) == 15
 
 
-def test_selling_below_the_purchase_price_takes_from_the_bank():
+def test_bank_decreases_if_player_in_is_more_expensive():
     transfers = [priced(1, 60, 2, 70)]
     assert bank_after_transfers(10, transfers) == 0
 
 
-def test_the_bank_is_the_net_of_every_transfer():
+def test_bank_includes_every_transfer():
     transfers = [priced(1, 75, 2, 70), priced(3, 50, 4, 65), priced(5, 100, 6, 90)]
     # +5, -15, +10
     assert bank_after_transfers(20, transfers) == 20
 
 
-def test_no_transfers_leaves_the_bank_alone():
+def test_bank_unchanged_without_transfers():
     assert bank_after_transfers(37, []) == 37
 
 
 # -------------------------------------------------------------- duplicates ---
 
 
-def test_a_player_on_both_sides_is_dropped_from_both():
+def test_remove_duplicates_removes_player_both_in_and_out():
     """Otherwise we would try to buy and sell the same player."""
     transfers_in = [{"element_in": 1}, {"element_in": 2}]
     transfers_out = [{"element_out": 2}, {"element_out": 3}]
@@ -69,7 +69,7 @@ def test_a_player_on_both_sides_is_dropped_from_both():
     assert result_out == [{"element_out": 3}]
 
 
-def test_nothing_is_dropped_when_the_sides_are_disjoint():
+def test_remove_duplicates_keeps_different_players():
     transfers_in = [{"element_in": 1}]
     transfers_out = [{"element_out": 2}]
     assert remove_duplicates(transfers_in, transfers_out) == (
@@ -78,7 +78,7 @@ def test_nothing_is_dropped_when_the_sides_are_disjoint():
     )
 
 
-def test_every_player_on_both_sides_leaves_nothing():
+def test_remove_duplicates_with_all_players_the_same():
     same = [{"element_in": 1}, {"element_in": 2}]
     out = [{"element_out": 1}, {"element_out": 2}]
     assert remove_duplicates(same, out) == ([], [])
@@ -87,7 +87,7 @@ def test_every_player_on_both_sides_leaves_nothing():
 # ------------------------------------------------------------------ halves ---
 
 
-def test_the_two_halves_keep_their_own_prices():
+def test_split_transfers_keep_prices():
     transfers = [priced(1, 75, 2, 70), priced(3, 50, 4, 65)]
     outs, ins = separate_transfers_in_or_out(transfers)
     assert outs == [
@@ -100,7 +100,7 @@ def test_the_two_halves_keep_their_own_prices():
     ]
 
 
-def test_the_halves_stay_in_step():
+def test_split_transfers_keep_order():
     """The API pairs up players by their order, so the lists must match."""
     transfers = [priced(i, 50 + i, 100 + i, 40 + i) for i in range(5)]
     outs, ins = separate_transfers_in_or_out(transfers)
@@ -113,19 +113,19 @@ def test_the_halves_stay_in_step():
 # ----------------------------------------------------------------- payload ---
 
 
-def test_the_payload_is_not_confirmed():
+def test_payload_is_not_confirmed():
     """`confirmed: False` means the API treats this as a proposal."""
     payload = build_transfer_payload([], None, 7, FakeFetcher())
     assert payload["confirmed"] is False
 
 
-def test_the_payload_names_the_entry_and_the_gameweek():
+def test_payload_has_entry_and_gameweek():
     payload = build_transfer_payload([], None, 7, FakeFetcher(team_id=456))
     assert payload["entry"] == 456
     assert payload["event"] == 7
 
 
-def test_no_chip_leaves_both_chip_flags_off():
+def test_payload_without_chip():
     payload = build_transfer_payload([], None, 7, FakeFetcher())
     assert payload["wildcard"] is False
     assert payload["freehit"] is False
@@ -134,14 +134,14 @@ def test_no_chip_leaves_both_chip_flags_off():
 @pytest.mark.parametrize(
     ("chip", "field"), [("wildcard", "wildcard"), ("free_hit", "freehit")]
 )
-def test_a_chip_sets_its_own_flag(chip, field):
+def test_payload_with_wildcard_or_free_hit(chip, field):
     """The API uses "freehit" rather than "free_hit"."""
     payload = build_transfer_payload([], chip, 7, FakeFetcher())
     assert payload[field] is True
 
 
 @pytest.mark.parametrize("chip", ["bench_boost", "triple_captain"])
-def test_a_lineup_chip_adds_nothing_to_the_transfer_payload(chip):
+def test_payload_ignores_lineup_chips(chip):
     """
     Only the wildcard and free hit are played with transfers.
 
@@ -160,7 +160,7 @@ def test_a_lineup_chip_adds_nothing_to_the_transfer_payload(chip):
     }
 
 
-def test_the_transfers_are_carried_through_untouched():
+def test_payload_transfers_unchanged():
     transfers = [priced(1, 75, 2, 70)]
     payload = build_transfer_payload(transfers, None, 7, FakeFetcher())
     assert payload["transfers"] == transfers
@@ -202,7 +202,7 @@ def priced_world(monkeypatch):
     return PricingFetcher({102: 70, 103: 70, 104: 80})
 
 
-def test_price_transfers_pairs_each_player_out_with_a_player_in(priced_world):
+def test_price_transfers_pairs_players_out_and_in(priced_world):
     result = price_transfers([1, 3], [2, 4], priced_world)
     assert result == [
         {
@@ -220,7 +220,7 @@ def test_price_transfers_pairs_each_player_out_with_a_player_in(priced_world):
     ]
 
 
-def test_the_sale_price_is_not_the_current_price(priced_world):
+def test_price_transfers_uses_selling_price_not_current_price(priced_world):
     """
     You only get half of any increase in a player's price when you sell them.
 
@@ -231,7 +231,7 @@ def test_the_sale_price_is_not_the_current_price(priced_world):
     assert transfer["purchase_price"] == 70
 
 
-def test_price_transfers_refuses_without_a_team_id(priced_world):
+def test_price_transfers_without_team_id_raises(priced_world):
     priced_world.FPL_TEAM_ID = None
     with pytest.raises(RuntimeError, match="FPL team ID not set"):
         price_transfers([1], [3], priced_world)
@@ -254,9 +254,7 @@ class PicksFetcher(PricingFetcher):
         }
 
 
-def test_the_initial_squad_is_built_from_this_entrys_own_suggestions(
-    monkeypatch, priced_world
-):
+def test_initial_squad_uses_suggestions_for_entry(monkeypatch, priced_world):
     """
     Only suggestions for this entry and the current season are used.
 
@@ -299,7 +297,7 @@ class RecordingSquad:
         return 55
 
 
-def test_a_sale_is_priced_as_the_api_prices_it(monkeypatch):
+def test_selling_price_matches_api(monkeypatch):
     """
     Selling prices sent to the API must match its own prices.
 
@@ -315,7 +313,7 @@ def test_a_sale_is_priced_as_the_api_prices_it(monkeypatch):
     assert squad.calls == [{"player": 7, "use_api": True, "fetcher": fetcher}]
 
 
-def test_pricing_a_sale_uses_this_entrys_own_client(monkeypatch):
+def test_selling_price_uses_fetcher_for_entry(monkeypatch):
     """Selling prices are different for each entry."""
     seen = {}
     squad = RecordingSquad(player_id=7)

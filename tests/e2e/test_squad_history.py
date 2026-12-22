@@ -70,13 +70,13 @@ def fill_squad(session, gameweek=1, price=50):
     session.commit()
 
 
-def test_the_initial_squad_is_rebuilt(session):
+def test_initial_squad(session):
     fill_squad(session)
     squad = get_squad_from_transactions(GAMEWEEK, SEASON, TEAM_ID, session)
     assert {p.player_id for p in squad.players} == set(SQUAD_IDS)
 
 
-def test_a_sold_player_is_gone_and_the_bought_one_is_there(session):
+def test_squad_after_transfer(session):
     fill_squad(session)
     sell(session, 42, 3, 55)
     buy(session, 43, 3, 60)
@@ -89,7 +89,7 @@ def test_a_sold_player_is_gone_and_the_bought_one_is_there(session):
     assert len(squad.players) == len(SQUAD_IDS)
 
 
-def test_transactions_at_or_after_the_gameweek_are_ignored(session):
+def test_transactions_from_gameweek_onwards_are_ignored(session):
     """
     The squad should be the one *before* the gameweek being optimised.
 
@@ -119,7 +119,7 @@ def test_free_hit_transfers_are_skipped(session):
     assert 43 not in ids
 
 
-def test_another_entrys_transactions_are_not_mixed_in(session):
+def test_transactions_for_other_entries_are_ignored(session):
     fill_squad(session)
     buy(session, 44, 2, 60, team_id=TEAM_ID - 1)
     session.commit()
@@ -128,7 +128,7 @@ def test_another_entrys_transactions_are_not_mixed_in(session):
     assert 44 not in {p.player_id for p in squad.players}
 
 
-def test_the_purchase_price_is_carried_onto_the_player(session):
+def test_players_have_purchase_price(session):
     """The purchase price is needed to calculate the player's selling price."""
     fill_squad(session, price=50)
     sell(session, 42, 3, 55)
@@ -140,12 +140,12 @@ def test_the_purchase_price_is_carried_onto_the_player(session):
     assert bought.purchase_price == 71
 
 
-def test_no_transactions_at_all_is_an_error_not_an_empty_squad(session):
+def test_no_transactions_raises(session):
     with pytest.raises(ValueError, match="No transactions in database"):
         get_squad_from_transactions(GAMEWEEK, SEASON, TEAM_ID, session)
 
 
-def test_the_rebuilt_squad_has_a_legal_shape(session):
+def test_squad_has_correct_positions(session):
     fill_squad(session)
     squad = get_squad_from_transactions(GAMEWEEK, SEASON, TEAM_ID, session)
     counts = dict.fromkeys(Position, 0)

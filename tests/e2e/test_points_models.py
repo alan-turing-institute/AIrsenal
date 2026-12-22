@@ -56,13 +56,13 @@ def a_request(pipeline_db):
     )
 
 
-def test_every_points_model_predicts_a_finite_number(fitted, pipeline_db):
+def test_every_points_model_predicts_finite_points(fitted, pipeline_db):
     prediction = fitted.predict(a_request(pipeline_db))
     assert isinstance(prediction, PointsPrediction)
     assert math.isfinite(prediction.expected_points)
 
 
-def test_a_breakdown_adds_up_to_the_number_it_came_from(fitted, pipeline_db):
+def test_breakdown_adds_up_to_expected_points(fitted, pipeline_db):
     """
     A model's points breakdown must add up to its predicted points.
 
@@ -77,13 +77,13 @@ def test_a_breakdown_adds_up_to_the_number_it_came_from(fitted, pipeline_db):
     )
 
 
-def test_an_unfitted_model_says_so(pipeline_db):
+def test_unfitted_model_raises(pipeline_db):
     model = build_points_model()
     with pytest.raises(RuntimeError, match="not been fitted"):
         model.predict(a_request(pipeline_db))
 
 
-def test_the_breakdown_is_scored_part_by_part(fitted, pipeline_db):
+def test_each_part_of_breakdown_is_scored(fitted, pipeline_db):
     """All four evaluations are done for a model that has predictions for them."""
     score = score_prediction_breakdown(
         fitted,
@@ -109,7 +109,7 @@ def test_the_breakdown_is_scored_part_by_part(fitted, pipeline_db):
         assert math.isfinite(component.mean_absolute_error), name
 
 
-def test_a_model_that_reports_nothing_is_still_scored_on_its_total(pipeline_db):
+def test_model_without_breakdown_is_scored_on_total(pipeline_db):
     """
     A model that only predicts total points can still be scored.
 
@@ -138,7 +138,7 @@ def test_a_model_that_reports_nothing_is_still_scored_on_its_total(pipeline_db):
     assert score.components is None
 
 
-def test_the_backtest_walks_the_season_forward(pipeline_db):
+def test_backtest_does_not_save_predictions(pipeline_db):
     """Unlike `backtest_points`, this doesn't save anything to the database."""
     score = backtest_breakdown(
         season=SEASON, dbsession=pipeline_db, gameweeks=GAMEWEEKS

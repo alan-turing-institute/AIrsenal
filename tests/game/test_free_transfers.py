@@ -30,11 +30,11 @@ from airsenal.squad.state import get_free_transfers
         (5, 1, 1),  # always have at least one
     ],
 )
-def test_free_transfers_accrue_to_the_cap(n_transfers, previous, expected):
+def test_free_transfers_after(n_transfers, previous, expected):
     assert free_transfers_after(n_transfers, previous) == expected
 
 
-def test_idle_weeks_reach_the_documented_maximum():
+def test_free_transfers_reach_maximum_without_transfers():
     """You have MAX_FREE_TRANSFERS after four gameweeks without any transfers."""
     free_transfers = 1
     for _ in range(4):
@@ -43,7 +43,7 @@ def test_idle_weeks_reach_the_documented_maximum():
 
 
 @pytest.mark.parametrize("chip", [Chip.WILDCARD, Chip.FREE_HIT])
-def test_rebuilding_the_squad_leaves_the_count_alone(chip):
+def test_wildcard_and_free_hit_keep_free_transfers(chip):
     # Since 24/25 you keep your free transfers after a wildcard or free hit
     assert free_transfers_after(15, 3, rebuilds_squad=True) == 3
     assert calc_free_transfers(GameweekMove(chip=chip), 3) == 3
@@ -52,7 +52,7 @@ def test_rebuilding_the_squad_leaves_the_count_alone(chip):
 @pytest.mark.parametrize("max_free_transfers", [2, 5])
 @pytest.mark.parametrize("n_transfers", range(6))
 @pytest.mark.parametrize("prev_free_transfers", range(6))
-def test_the_count_stays_between_one_and_the_cap(
+def test_free_transfers_between_one_and_maximum(
     max_free_transfers, n_transfers, prev_free_transfers
 ):
     """You always have at least one free transfer, and never more than the maximum."""
@@ -62,7 +62,7 @@ def test_the_count_stays_between_one_and_the_cap(
     assert 1 <= got <= max_free_transfers
 
 
-def test_the_move_shaped_wrapper_agrees_with_the_rule():
+def test_calc_free_transfers_matches_free_transfers_after():
     """`calc_free_transfers` gives the same result as `free_transfers_after`."""
     for n_transfers in range(4):
         for previous in range(1, MAX_FREE_TRANSFERS + 1):
@@ -127,7 +127,7 @@ def _free_transfers(dbsession, gameweek, season="2223"):
     )
 
 
-def test_only_this_seasons_transfers_are_counted(transaction_db):
+def test_other_seasons_are_not_counted(transaction_db):
     """
     Transactions from another season with the same dummy fpl_team_id are not counted.
 
@@ -152,7 +152,7 @@ def test_only_this_seasons_transfers_are_counted(transaction_db):
     )
 
 
-def test_a_transfer_every_gameweek_never_banks_one(transaction_db):
+def test_one_transfer_every_gameweek(transaction_db):
     """If you make one transfer every gameweek you always have one free transfer."""
     _initial_squad(transaction_db, "2223")
     for gameweek in range(2, 6):
@@ -171,7 +171,7 @@ def test_a_transfer_every_gameweek_never_banks_one(transaction_db):
     )
 
 
-def test_a_wildcard_leaves_the_count_where_it_was(transaction_db):
+def test_free_transfers_unchanged_by_wildcard(transaction_db):
     """
     A wildcard doesn't use any free transfers, and you don't gain one either.
 
@@ -185,7 +185,7 @@ def test_a_wildcard_leaves_the_count_where_it_was(transaction_db):
     assert _free_transfers(transaction_db, gameweek=5) == 3
 
 
-def test_the_read_back_agrees_with_the_search_across_a_wildcard(transaction_db):
+def test_database_and_search_agree_after_wildcard(transaction_db):
     """Both functions should give the same number after a wildcard."""
     _initial_squad(transaction_db, "2223")
     _rebuilt_squad(transaction_db, "2223", gameweek=3)
@@ -197,7 +197,7 @@ def test_the_read_back_agrees_with_the_search_across_a_wildcard(transaction_db):
     )
 
 
-def test_the_opening_fifteen_cost_no_free_transfers(transaction_db):
+def test_initial_squad_uses_no_free_transfers(transaction_db):
     """An entry has one free transfer for its second gameweek."""
     _initial_squad(transaction_db, "2223")
     transaction_db.commit()
@@ -205,7 +205,7 @@ def test_the_opening_fifteen_cost_no_free_transfers(transaction_db):
     assert _free_transfers(transaction_db, gameweek=2) == 1
 
 
-def test_an_ordinary_transfer_still_costs_one(transaction_db):
+def test_normal_transfer_uses_free_transfer(transaction_db):
     """Normal transfers are still counted."""
     _initial_squad(transaction_db, "2223")
     _bought(transaction_db, "2223", 2, 101)
@@ -272,9 +272,7 @@ def _api_free_transfers(fetcher, gameweek, dbsession):
     )
 
 
-def test_the_logged_in_count_wins_for_the_gameweek_being_played(
-    live_season, transaction_db
-):
+def test_api_free_transfers_used_for_next_gameweek(live_season, transaction_db):
     """Use the actual number from the API, rather than an estimate, if we can."""
     live_season(1)
     fetcher = StubFetcher(played=dict.fromkeys(range(1, 10), 0), live_count=3)
@@ -282,9 +280,7 @@ def test_the_logged_in_count_wins_for_the_gameweek_being_played(
     assert _api_free_transfers(fetcher, gameweek=10, dbsession=transaction_db) == 3
 
 
-def test_the_logged_in_count_is_not_used_for_a_later_gameweek(
-    live_season, transaction_db
-):
+def test_api_free_transfers_not_used_for_later_gameweeks(live_season, transaction_db):
     """
     The number from the API is only for the next gameweek.
 
@@ -300,7 +296,7 @@ def test_the_logged_in_count_is_not_used_for_a_later_gameweek(
     assert got != fetcher.live_count
 
 
-def test_the_estimate_freezes_the_count_across_a_wildcard(live_season, transaction_db):
+def test_estimate_unchanged_by_wildcard(live_season, transaction_db):
     """
     A wildcard doesn't use any free transfers, and you don't gain one either.
 
@@ -315,9 +311,7 @@ def test_the_estimate_freezes_the_count_across_a_wildcard(live_season, transacti
     assert _api_free_transfers(fetcher, gameweek=5, dbsession=transaction_db) == 3
 
 
-def test_the_estimate_starts_from_the_gameweek_the_entry_joined(
-    live_season, transaction_db
-):
+def test_estimate_starts_from_entry_start_gameweek(live_season, transaction_db):
     """An entry joining in GW5 has one free transfer in GW6, not five."""
     live_season(5)
     fetcher = StubFetcher(played={5: 15, 6: 0, 7: 0}, live_count=None)

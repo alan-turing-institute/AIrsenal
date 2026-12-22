@@ -17,7 +17,7 @@ from airsenal.core.concurrency import (
 )
 
 
-def test_dump_names_the_worker_and_shows_its_stack(tmp_path) -> None:
+def test_dump_includes_worker_and_stack_trace(tmp_path) -> None:
     watchdog = StallWatchdog("worker-7", seconds=1, directory=tmp_path / "stalls")
     path = watchdog.dump()
 
@@ -26,10 +26,10 @@ def test_dump_names_the_worker_and_shows_its_stack(tmp_path) -> None:
     assert "worker-7" in text
     assert "on a single task" in text
     # the traceback includes this test
-    assert "test_dump_names_the_worker_and_shows_its_stack" in text
+    assert "test_dump_includes_worker_and_stack_trace" in text
 
 
-def test_dumps_once_a_task_takes_too_long(tmp_path) -> None:
+def test_dumps_if_task_takes_too_long(tmp_path) -> None:
     directory = tmp_path / "stalls"
     watchdog = StallWatchdog("worker-0", seconds=1, directory=directory)
     watchdog.start()
@@ -42,7 +42,7 @@ def test_dumps_once_a_task_takes_too_long(tmp_path) -> None:
     assert list(directory.glob("*.txt")), "watchdog never dumped"
 
 
-def test_stays_quiet_while_tasks_keep_finishing(tmp_path) -> None:
+def test_no_dump_if_tasks_are_finishing(tmp_path) -> None:
     directory = tmp_path / "stalls"
     watchdog = StallWatchdog("worker-1", seconds=2, directory=directory)
     watchdog.start()
@@ -54,7 +54,7 @@ def test_stays_quiet_while_tasks_keep_finishing(tmp_path) -> None:
     assert not directory.exists() or not list(directory.glob("*.txt"))
 
 
-def test_dumps_again_only_after_the_next_task(tmp_path) -> None:
+def test_each_stalled_task_is_dumped_once(tmp_path) -> None:
     """Each stalled task is only reported once."""
     watchdog = StallWatchdog("worker-2", seconds=0, directory=tmp_path / "stalls")
     watchdog.busy()
@@ -64,7 +64,7 @@ def test_dumps_again_only_after_the_next_task(tmp_path) -> None:
     assert watchdog._should_dump()
 
 
-def test_waiting_for_work_is_not_a_stall(tmp_path) -> None:
+def test_no_dump_if_worker_is_idle(tmp_path) -> None:
     """A worker with nothing left to do at the end of a run is not reported."""
     directory = tmp_path / "stalls"
     watchdog = StallWatchdog("worker-4", seconds=0, directory=directory)
@@ -83,11 +83,11 @@ def test_threshold_is_configurable(monkeypatch) -> None:
     assert stall_seconds() == 7
 
 
-def test_dumps_land_under_airsenal_home() -> None:
+def test_dumps_are_saved_in_airsenal_home() -> None:
     assert stall_dump_dir().name == "stalls"
 
 
-def test_marking_is_safe_from_another_thread(tmp_path) -> None:
+def test_watchdog_is_thread_safe(tmp_path) -> None:
     watchdog = StallWatchdog("worker-3", seconds=60, directory=tmp_path)
     threads = [threading.Thread(target=watchdog.busy) for _ in range(8)]
     for thread in threads:

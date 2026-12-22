@@ -75,7 +75,7 @@ def shares(model):
     return involvement.prob_score, involvement.prob_assist
 
 
-def test_a_share_is_of_the_teams_expected_goals():
+def test_share_of_team_expected_goals():
     """
     One of the two players has a quarter of their team's expected goals.
 
@@ -90,7 +90,7 @@ def test_a_share_is_of_the_teams_expected_goals():
     assert prob_score == pytest.approx([0.25, 0.25])
 
 
-def test_a_goalless_match_is_still_evidence():
+def test_goalless_matches_are_used():
     """
     Matches where the team doesn't score are still used by the model.
 
@@ -111,7 +111,7 @@ def test_a_goalless_match_is_still_evidence():
     assert prob_score[0] == pytest.approx(prob_score[1])
 
 
-def test_a_bigger_share_of_the_same_chances_rates_higher():
+def test_bigger_share_has_higher_probability():
     data = fit_data(
         expected_goals=np.array([[0.8] * 4, [0.4] * 4, [0.1] * 4]),
         expected_assists=np.zeros((3, 4)),
@@ -121,7 +121,7 @@ def test_a_bigger_share_of_the_same_chances_rates_higher():
     assert list(prob_score) == sorted(prob_score, reverse=True)
 
 
-def test_a_player_who_played_half_the_match_is_rated_per_ninety():
+def test_share_is_per_90_minutes():
     """
     A player's share is for a full match.
 
@@ -138,7 +138,7 @@ def test_a_player_who_played_half_the_match_is_rated_per_ninety():
     assert prob_score[1] == pytest.approx(2 * prob_score[0])
 
 
-def test_calibration_is_what_the_window_converted_its_chances_into():
+def test_calibration_matches_actual_goals_and_assists():
     """
     Players get more FPL assists than their expected assists, so we adjust for this.
 
@@ -172,7 +172,7 @@ def test_calibration_can_be_turned_off():
     assert prob_assist == pytest.approx([0.25, 0.25])
 
 
-def test_a_position_that_neither_scores_nor_is_expected_to_is_not_a_division_by_zero():
+def test_position_without_goals_or_expected_goals():
     """For example, goalkeepers may not have any expected goals."""
     data = fit_data(
         expected_goals=np.zeros((2, 4)),
@@ -186,7 +186,7 @@ def test_a_position_that_neither_scores_nor_is_expected_to_is_not_a_division_by_
     assert prob_assist == pytest.approx([0.0, 0.0])
 
 
-def test_blending_all_the_way_to_goals_is_fitting_to_goals():
+def test_goal_weight_of_one_only_uses_goals():
     """
     With a mixing weight of one, only goals are used and not expected goals.
 
@@ -204,7 +204,7 @@ def test_blending_all_the_way_to_goals_is_fitting_to_goals():
     assert prob_score == pytest.approx([1.0, 0.0])
 
 
-def test_the_prior_is_the_one_for_the_position_being_fitted():
+def test_prior_for_each_position():
     """
     Each position can have a different prior, using the position in the training data.
 
@@ -228,14 +228,14 @@ def test_the_prior_is_the_one_for_the_position_being_fitted():
     assert light[1] < heavy[1]
 
 
-def test_a_single_prior_is_still_a_single_prior():
+def test_same_prior_for_every_position():
     """The same prior can be used for every position, as in the tuning tools."""
     config = XGPlayerConfig(n_goals_prior=12)
     assert config.prior_for("MID") == 12
     assert config.prior_for(None) == 12
 
 
-def test_a_per_position_prior_needs_the_data_to_say_which_position():
+def test_prior_for_each_position_needs_position_in_data():
     """
     There is an error if the training data has no position.
 
@@ -251,7 +251,7 @@ def test_a_per_position_prior_needs_the_data_to_say_which_position():
         XGPlayerModel().fit(data)
 
 
-def test_a_position_the_prior_has_never_heard_of_is_refused():
+def test_position_without_prior_raises():
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
         expected_assists=np.zeros((2, 4)),
@@ -262,12 +262,12 @@ def test_a_position_the_prior_has_never_heard_of_is_refused():
         XGPlayerModel().fit(data)
 
 
-def test_a_mixing_weight_outside_zero_and_one_is_refused():
+def test_invalid_goal_weight_raises():
     with pytest.raises(ValueError, match=r"\[0, 1\]"):
         XGPlayerConfig(goal_weight=1.5)
 
 
-def test_time_weighting_prefers_the_recent_chances():
+def test_time_weighting_favours_recent_matches():
     """Recent matches matter more than ones from two years ago."""
     data = fit_data(
         expected_goals=np.array([[1.0, 0.0], [0.0, 1.0]]),
@@ -285,7 +285,7 @@ def test_time_weighting_prefers_the_recent_chances():
 @pytest.mark.parametrize(
     "dropped", ["expected_goals", "expected_assists", "team_expected_goals"]
 )
-def test_training_data_without_expected_goals_is_refused(dropped):
+def test_no_expected_goals_raises(dropped):
     """There is an error, rather than fitting to goals instead."""
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
@@ -297,7 +297,7 @@ def test_training_data_without_expected_goals_is_refused(dropped):
         XGPlayerModel().fit(data)
 
 
-def test_training_data_where_nothing_was_recorded_is_refused():
+def test_all_missing_expected_goals_raises():
     """
     The error should suggest a different model to use.
 
@@ -315,7 +315,7 @@ def test_training_data_where_nothing_was_recorded_is_refused():
     assert "conjugate" in str(excinfo.value)
 
 
-def test_matches_with_no_expected_goals_are_dropped_not_zeroed():
+def test_matches_with_missing_expected_goals_are_removed():
     """Matches with missing data are different to matches without any chances."""
     recorded = fit_data(
         expected_goals=np.full((2, 4), 0.5),
@@ -333,12 +333,12 @@ def test_matches_with_no_expected_goals_are_dropped_not_zeroed():
     )
 
 
-def test_an_unfitted_model_says_so():
+def test_unfitted_model_raises():
     with pytest.raises(RuntimeError, match="not been fitted"):
         XGPlayerModel().predict_involvement()
 
 
-def test_the_table_entry_builds_the_default_configuration():
+def test_default_config():
     model = build_player_model("xg")
     assert isinstance(model, XGPlayerModel)
     assert model.config == XGPlayerConfig()

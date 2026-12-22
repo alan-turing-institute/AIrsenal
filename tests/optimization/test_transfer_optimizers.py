@@ -46,7 +46,7 @@ def _strategy(*moves, points):
 # --------------------------- StrategySet ---------------------------
 
 
-def test_a_set_can_route_a_move_to_a_different_strategy():
+def test_strategy_for_move_can_be_changed():
     """The strategy used for a move can be changed."""
     strategies = StrategySet(rebuild="none")
     strategy = strategies.create(GameweekMove(chip=Chip.WILDCARD))
@@ -56,7 +56,7 @@ def test_a_set_can_route_a_move_to_a_different_strategy():
     assert DEFAULT_STRATEGIES.name_for(GameweekMove(chip=Chip.WILDCARD)) == "full_squad"
 
 
-def test_a_strategy_set_survives_a_pickle():
+def test_strategy_set_can_be_pickled():
     """
     It is passed to worker processes, which can involve pickling it.
 
@@ -74,7 +74,7 @@ def test_a_strategy_set_survives_a_pickle():
 # --------------------------- constraints ---------------------------
 
 
-def test_the_constraint_defaults():
+def test_constraint_defaults():
     constraints = TransferConstraints()
 
     assert constraints.max_total_hit == 8
@@ -84,7 +84,7 @@ def test_the_constraint_defaults():
     assert constraints.max_free_transfers == MAX_FREE_TRANSFERS
 
 
-def test_constraints_survive_a_pickle():
+def test_constraints_can_be_pickled():
     constraints = TransferConstraints(max_total_hit=8, max_free_transfers=3)
     assert pickle.loads(pickle.dumps(constraints)) == constraints
 
@@ -92,7 +92,7 @@ def test_constraints_survive_a_pickle():
 # --------------------------- results ---------------------------
 
 
-def test_the_best_plan_is_the_highest_scoring_one():
+def test_best_plan_has_highest_score():
     worse = _strategy(GameweekMove(n_transfers=1), points=10.0)
     better = _strategy(GameweekMove(n_transfers=2), points=20.0)
 
@@ -100,7 +100,7 @@ def test_the_best_plan_is_the_highest_scoring_one():
     assert result.best is better
 
 
-def test_the_baseline_is_the_strategy_that_does_nothing():
+def test_baseline_is_plan_without_transfers():
     baseline = _strategy(GameweekMove(), points=5.0)
     active = _strategy(GameweekMove(n_transfers=1), points=20.0)
 
@@ -109,7 +109,7 @@ def test_the_baseline_is_the_strategy_that_does_nothing():
     assert result.baseline_score == 5.0
 
 
-def test_a_missing_baseline_scores_zero_rather_than_failing():
+def test_missing_baseline_scores_zero():
     """There may be no baseline if unused transfers are not allowed."""
     result = TransferSearchResult.from_plans(
         [_strategy(GameweekMove(n_transfers=1), points=20.0)]
@@ -118,7 +118,7 @@ def test_a_missing_baseline_scores_zero_rather_than_failing():
     assert result.baseline_score == 0.0
 
 
-def test_every_strategy_considered_is_kept_for_the_dump():
+def test_all_plans_are_kept():
     strategies = [
         _strategy(GameweekMove(), points=5.0),
         _strategy(GameweekMove(n_transfers=1), points=20.0),
@@ -126,7 +126,7 @@ def test_every_strategy_considered_is_kept_for_the_dump():
     assert len(TransferSearchResult.from_plans(strategies).considered) == 2
 
 
-def test_the_baseline_on_its_own_is_a_valid_result():
+def test_only_baseline_is_valid():
     """
     Making no transfers is a valid result.
 
@@ -141,7 +141,7 @@ def test_the_baseline_on_its_own_is_a_valid_result():
     assert result.baseline_score == 5.0
 
 
-def test_finding_no_plan_at_all_is_an_error():
+def test_no_plans_raises():
     with pytest.raises(ValueError, match="Failed to find a plan"):
         TransferSearchResult.from_plans([])
 
@@ -149,10 +149,10 @@ def test_finding_no_plan_at_all_is_an_error():
 # --------------------------- the optimizer ---------------------------
 
 
-def test_the_config_reaches_the_optimizer():
+def test_optimizer_uses_config():
     optimizer = TreeSearchOptimizer(TreeSearchConfig(num_thread=2))
     assert optimizer.config.num_thread == 2
 
 
-def test_the_config_defaults_to_the_default_strategy_set():
+def test_config_default_strategies():
     assert TreeSearchConfig().strategies == DEFAULT_STRATEGIES

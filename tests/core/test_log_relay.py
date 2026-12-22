@@ -69,7 +69,7 @@ def _fork_and_wait(target, *args) -> None:
     assert child.exitcode == 0
 
 
-def test_a_child_forked_in_the_block_logs_through_the_parent(
+def test_child_logs_are_relayed_to_parent(
     recorder: _Recorder,
 ) -> None:
     with relay_child_logs():
@@ -78,7 +78,7 @@ def test_a_child_forked_in_the_block_logs_through_the_parent(
     assert [r.getMessage() for r in recorder.records] == ["from the worker"]
 
 
-def test_the_child_does_not_write_the_record_itself() -> None:
+def test_child_only_uses_relay_handler() -> None:
     configure_logging()
     queue = multiprocessing.get_context("fork").Queue()
 
@@ -87,7 +87,7 @@ def test_the_child_does_not_write_the_record_itself() -> None:
         assert queue.get(timeout=30) == ["_RelayHandler"]
 
 
-def test_a_child_forked_outside_the_block_keeps_its_own_handler() -> None:
+def test_child_handler_unchanged_without_relay() -> None:
     configure_logging()
     queue = multiprocessing.get_context("fork").Queue()
 
@@ -96,7 +96,7 @@ def test_a_child_forked_outside_the_block_keeps_its_own_handler() -> None:
     assert queue.get(timeout=30) == ["RichHandler"]
 
 
-def test_the_same_message_from_several_workers_is_emitted_once(
+def test_repeated_messages_are_logged_once(
     recorder: _Recorder,
 ) -> None:
     with relay_child_logs():
@@ -110,7 +110,7 @@ def test_the_same_message_from_several_workers_is_emitted_once(
     ]
 
 
-def test_a_full_relay_queue_drops_and_counts_rather_than_raising(capsys) -> None:
+def test_full_queue_counts_dropped_messages(capsys) -> None:
     queue = multiprocessing.get_context("fork").Queue(maxsize=1)
     dropped = multiprocessing.Value("i", 0)
     logger = logging.getLogger("airsenal.tests.full_relay")

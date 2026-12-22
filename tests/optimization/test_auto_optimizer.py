@@ -55,9 +55,7 @@ def _optimizer() -> AutoOptimizer:
     ],
     ids=["tiny", "at the threshold", "just past it", "huge"],
 )
-def test_the_tree_size_against_the_budget_chooses_the_search(
-    monkeypatch, searched, n_nodes, expected
-):
+def test_search_is_chosen_by_tree_size(monkeypatch, searched, n_nodes, expected):
     monkeypatch.setattr(auto, "count_tree_nodes", lambda *a, **k: n_nodes)
 
     _optimizer().search(request=None)  # ty: ignore[invalid-argument-type]
@@ -65,7 +63,7 @@ def test_the_tree_size_against_the_budget_chooses_the_search(
     assert searched == [expected]
 
 
-def test_the_tree_is_counted_as_the_tree_search_would_walk_it(monkeypatch, searched):
+def test_tree_size_uses_tree_search_transfer_counts(monkeypatch, searched):
     """The tree's size depends on which numbers of transfers it considers."""
     counted_with = []
 

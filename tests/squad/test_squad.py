@@ -102,7 +102,7 @@ def test_remove_player(fill_players):
         assert t.budget == 1000
 
 
-def test_empty_squad(fill_players):
+def test_empty_squad_raises(fill_players):
     """Getting the expected points of an empty squad is an error."""
     t = Squad()
     with pytest.raises(RuntimeError) as errmsg:
@@ -112,7 +112,7 @@ def test_empty_squad(fill_players):
     )
 
 
-def test_an_incomplete_squad_says_who_is_in_it_and_what_is_left(fill_players):
+def test_incomplete_squad_error_has_players_and_budget(fill_players):
     """This helps to find out what went wrong, such as running out of money."""
     with session_scope() as ts:
         t = Squad(season=TEST_SEASON)
@@ -253,14 +253,14 @@ class FakeFetcher:
         return self.picks
 
 
-def test_selling_price_comes_from_the_picks_for_a_player_we_own(squad_logs):
+def test_selling_price_from_api_picks(squad_logs):
     fetcher = FakeFetcher(picks={7: {"element": 7, "selling_price": 62}})
 
     assert selling_price_from_api(7, "Owned Player", fetcher=fetcher) == 62
     assert squad_logs == []
 
 
-def test_a_player_we_do_not_own_has_no_selling_price_and_is_not_a_failure(squad_logs):
+def test_no_selling_price_for_player_not_in_squad(squad_logs):
     """
     There is no selling price or warning for players the entry doesn't have.
 
@@ -273,7 +273,7 @@ def test_a_player_we_do_not_own_has_no_selling_price_and_is_not_a_failure(squad_
     assert [record.levelno for record in squad_logs] == [logging.DEBUG]
 
 
-def test_failing_to_reach_the_api_does_warn(squad_logs):
+def test_selling_price_warns_if_api_fails(squad_logs):
     """There is a warning if the selling price couldn't be checked."""
     fetcher = FakeFetcher(error=RuntimeError("not logged in"))
 
@@ -281,7 +281,7 @@ def test_failing_to_reach_the_api_does_warn(squad_logs):
     assert [record.levelno for record in squad_logs] == [logging.WARNING]
 
 
-def test_a_pick_without_a_usable_price_warns_rather_than_raising(squad_logs):
+def test_selling_price_warns_if_price_is_missing(squad_logs):
     fetcher = FakeFetcher(picks={7: {"element": 7}})
 
     assert selling_price_from_api(7, "Owned Player", fetcher=fetcher) is None

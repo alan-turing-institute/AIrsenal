@@ -102,12 +102,12 @@ def _chips(decisions):
     return [chip for _, chip, _ in decisions]
 
 
-def test_normal_gameweeks_early_in_a_half_play_nothing(fixtures):
+def test_no_chips_in_normal_gameweeks(fixtures):
     decisions = decide_chips(_squad(), ALL_CHIPS, [3, 4, 5], "tag", season="2526")
     assert _chips(decisions) == [None, None, None]
 
 
-def test_a_blank_that_breaks_the_eleven_is_a_free_hit(fixtures):
+def test_free_hit_if_blank_leaves_fewer_than_eleven(fixtures):
     # both goalkeepers have a blank
     fixtures[4] = _blank({CLUBS[0], CLUBS[1]})
 
@@ -116,7 +116,7 @@ def test_a_blank_that_breaks_the_eleven_is_a_free_hit(fixtures):
     assert _chips(decisions) == [None, Chip.FREE_HIT, None]
 
 
-def test_a_blank_the_squad_can_still_field_eleven_for_is_left(fixtures):
+def test_no_chip_if_blank_leaves_full_eleven(fixtures):
     fixtures[4] = _blank({CLUBS[2]})
 
     decisions = decide_chips(_squad(), ALL_CHIPS, [4], "tag", season="2526")
@@ -124,7 +124,7 @@ def test_a_blank_the_squad_can_still_field_eleven_for_is_left(fixtures):
     assert _chips(decisions) == [None]
 
 
-def test_a_double_for_the_whole_squad_is_a_bench_boost(fixtures):
+def test_bench_boost_if_whole_squad_has_double(fixtures):
     fixtures[6] = _double(CLUBS[:15])
 
     decisions = decide_chips(_squad(), ALL_CHIPS, [6], "tag", season="2526")
@@ -132,7 +132,7 @@ def test_a_double_for_the_whole_squad_is_a_bench_boost(fixtures):
     assert _chips(decisions) == [Chip.BENCH_BOOST]
 
 
-def test_a_captain_with_a_home_double_is_a_triple_captain(fixtures):
+def test_triple_captain_if_captain_has_double_with_home_match(fixtures):
     fixtures[6] = _double([CLUBS[9]])
 
     decisions = decide_chips(_squad(best=9), ALL_CHIPS, [6], "tag", season="2526")
@@ -140,7 +140,7 @@ def test_a_captain_with_a_home_double_is_a_triple_captain(fixtures):
     assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN]
 
 
-def test_a_captain_doubled_away_twice_is_not(fixtures):
+def test_no_triple_captain_if_both_matches_are_away(fixtures):
     """
     Triple captain isn't played if both of the captain's games are away.
 
@@ -156,7 +156,7 @@ def test_a_captain_doubled_away_twice_is_not(fixtures):
     assert _chips(decisions) == [Chip.FREE_HIT]
 
 
-def test_a_double_with_another_close_behind_is_a_wildcard(fixtures):
+def test_wildcard_if_blank_soon_after_double(fixtures):
     fixtures[6] = _double([CLUBS[3]])
     fixtures[8] = _blank({CLUBS[4]})
 
@@ -165,7 +165,7 @@ def test_a_double_with_another_close_behind_is_a_wildcard(fixtures):
     assert _chips(decisions) == [Chip.WILDCARD]
 
 
-def test_more_chips_than_gameweeks_before_they_expire_forces_one(fixtures):
+def test_chip_is_played_if_others_would_expire(fixtures):
     """There are four chips left for gameweeks 17, 18 and 19, so play one now."""
     decisions = decide_chips(_squad(), ALL_CHIPS, [17], "tag", season="2526")
 
@@ -173,14 +173,14 @@ def test_more_chips_than_gameweeks_before_they_expire_forces_one(fixtures):
     assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN]
 
 
-def test_before_2025_26_only_the_wildcard_expires_at_the_split(fixtures):
+def test_only_wildcard_expires_mid_season_before_2526(fixtures):
     """The other chips can wait until the end of the season."""
     decisions = decide_chips(_squad(), ALL_CHIPS, [17, 18, 19], "tag", season="2425")
 
     assert _chips(decisions) == [None, None, Chip.WILDCARD]
 
 
-def test_the_second_half_brings_the_chips_back(fixtures):
+def test_chips_are_available_again_in_second_half(fixtures):
     """All the chips have been played, but there is a new set from gameweek 20."""
     decisions = decide_chips(_squad(), frozenset(), [19, 20], "tag", season="2526")
 
@@ -195,7 +195,7 @@ class _Injured:
 
 
 @pytest.mark.parametrize("second_goalkeeper", [_Injured(), None])
-def test_a_player_who_cannot_play_does_not_count_towards_the_eleven(
+def test_unavailable_players_do_not_count_towards_eleven(
     fixtures, monkeypatch, second_goalkeeper
 ):
     """
@@ -218,7 +218,7 @@ def test_a_player_who_cannot_play_does_not_count_towards_the_eleven(
 NO_FREE_HIT = frozenset({Chip.WILDCARD, Chip.TRIPLE_CAPTAIN, Chip.BENCH_BOOST})
 
 
-def test_a_blank_leaving_nine_players_is_a_wildcard_without_a_free_hit(fixtures):
+def test_wildcard_for_severe_blank_without_free_hit(fixtures):
     fixtures[4] = _blank(set(CLUBS[:6]))
 
     decisions = decide_chips(_squad(), NO_FREE_HIT, [4], "tag", season="2526")
@@ -227,9 +227,7 @@ def test_a_blank_leaving_nine_players_is_a_wildcard_without_a_free_hit(fixtures)
 
 
 @pytest.mark.parametrize(("gameweek", "chip"), [(17, Chip.WILDCARD), (4, None)])
-def test_a_blank_without_a_free_hit_wildcards_only_if_the_wildcard_is_expiring(
-    fixtures, gameweek, chip
-):
+def test_wildcard_for_smaller_blank_only_if_expiring(fixtures, gameweek, chip):
     """
     Thirteen players are available but no goalkeepers, so it isn't a severe blank.
 
@@ -249,9 +247,7 @@ def test_a_blank_without_a_free_hit_wildcards_only_if_the_wildcard_is_expiring(
         (_double([CLUBS[3]]), Chip.WILDCARD),
     ],
 )
-def test_a_forced_chip_is_chosen_by_the_kind_of_gameweek(
-    fixtures, gameweek_fixtures, chip
-):
+def test_expiring_chip_depends_on_gameweek(fixtures, gameweek_fixtures, chip):
     fixtures[17] = gameweek_fixtures
 
     decisions = decide_chips(_squad(), ALL_CHIPS, [17], "tag", season="2526")
@@ -270,9 +266,7 @@ BOOSTS = frozenset({Chip.BENCH_BOOST, Chip.TRIPLE_CAPTAIN})
         (frozenset({Chip.FREE_HIT}), Chip.FREE_HIT),
     ],
 )
-def test_a_last_chip_goes_on_the_biggest_double_before_it_expires(
-    fixtures, available, chip
-):
+def test_last_chip_is_played_in_biggest_double(fixtures, available, chip):
     """One club has a double, but not the captain's, and there are no bigger ones."""
     fixtures[6] = _double([CLUBS[3]])
 
@@ -284,7 +278,7 @@ def test_a_last_chip_goes_on_the_biggest_double_before_it_expires(
 @pytest.mark.parametrize(
     "available", [BOOSTS, frozenset({Chip.WILDCARD}), frozenset({Chip.FREE_HIT})]
 )
-def test_a_last_chip_waits_for_a_bigger_double(fixtures, available):
+def test_last_chip_waits_for_bigger_double(fixtures, available):
     fixtures[6] = _double([CLUBS[3]])
     fixtures[10] = _double([CLUBS[3], CLUBS[4]])
 
@@ -300,15 +294,15 @@ def test_a_last_chip_waits_for_a_bigger_double(fixtures, available):
         [_Player(i, CLUBS[i], "DEF") for i in range(11)],
     ],
 )
-def test_no_goalkeeper_is_no_eleven(players):
+def test_cannot_field_eleven_without_goalkeeper(players):
     assert not can_field_eleven(players)
 
 
-def test_a_full_squad_can_field_eleven():
+def test_full_squad_can_field_eleven():
     assert can_field_eleven(_squad().players)
 
 
-def test_a_chip_decided_twice_is_pinned_to_the_first_gameweek():
+def test_chip_gameweeks_uses_first_gameweek_for_each_chip():
     decisions = [
         (19, Chip.WILDCARD, ""),
         (20, Chip.WILDCARD, ""),
@@ -329,21 +323,21 @@ class _Fetcher:
         return self.names
 
 
-def test_a_live_run_asks_the_api_which_chips_are_left():
+def test_available_chips_from_api():
     available = rt.available_chips(
         ChipGameweeks(), 5, season="2526", fetcher=_Fetcher(["freehit", "3xc"])
     )
     assert available == {Chip.FREE_HIT, Chip.TRIPLE_CAPTAIN}
 
 
-def test_a_chip_the_api_calls_something_new_is_an_error():
+def test_available_chips_unknown_api_name_raises():
     with pytest.raises(ValueError, match="does not know"):
         rt.available_chips(
             ChipGameweeks(), 5, season="2526", fetcher=_Fetcher(["mystery"])
         )
 
 
-def test_a_replay_works_the_chips_left_out_from_what_it_played():
+def test_available_chips_from_chips_played():
     chips = ChipGameweeks(played=((3, Chip.WILDCARD), (10, Chip.BENCH_BOOST)))
 
     assert rt.available_chips(chips, 12, season="2526") == {
@@ -354,7 +348,7 @@ def test_a_replay_works_the_chips_left_out_from_what_it_played():
     assert rt.available_chips(chips, 20, season="2526") == ALL_CHIPS
 
 
-def test_the_heuristic_keeps_the_chips_already_played(fixtures):
+def test_heuristic_keeps_chips_already_played(fixtures):
     fixtures[4] = _blank({CLUBS[0], CLUBS[1]})
     chips = ChipGameweeks(played=((2, Chip.WILDCARD),), heuristic=True)
 

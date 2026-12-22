@@ -27,11 +27,11 @@ def _emit(level: int | str) -> str:
 
 
 @pytest.mark.parametrize("level", [logging.DEBUG, "DEBUG"])
-def test_debug_lines_name_their_module(level):
+def test_debug_logs_include_module_name(level):
     assert "airsenal.prediction.run:" in _emit(level)
 
 
-def test_other_levels_print_the_bare_message():
+def test_other_levels_only_log_message():
     output = _emit(logging.INFO)
     assert "fitting" in output
     assert "airsenal.prediction.run" not in output

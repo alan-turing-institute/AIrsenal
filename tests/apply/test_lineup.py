@@ -72,13 +72,13 @@ def by_slot(payload):
 # ----------------------------------------------------------------- numbering ---
 
 
-def test_the_payload_numbers_all_fifteen_slots_once(fill_players, api_ids):
+def test_payload_uses_each_slot_once(fill_players, api_ids):
     with session_scope() as ts:
         payload = build_lineup_payload(lineup_squad(ts))
     assert sorted(entry["position"] for entry in payload) == list(range(1, 16))
 
 
-def test_the_starting_eleven_take_the_first_eleven_slots(fill_players, api_ids):
+def test_starting_eleven_in_first_eleven_slots(fill_players, api_ids):
     """Slots 1-11 are the starting eleven, and 12-15 are the bench."""
     with session_scope() as ts:
         squad = lineup_squad(ts)
@@ -88,7 +88,7 @@ def test_the_starting_eleven_take_the_first_eleven_slots(fill_players, api_ids):
     assert {slots[slot]["element"] - 100 for slot in range(1, 12)} == starting
 
 
-def test_the_starting_eleven_are_ordered_back_to_front(fill_players, api_ids):
+def test_starting_eleven_ordered_by_position(fill_players, api_ids):
     """The API needs the starting eleven in order from goalkeeper to forwards."""
     with session_scope() as ts:
         squad = lineup_squad(ts)
@@ -104,7 +104,7 @@ def test_the_starting_eleven_are_ordered_back_to_front(fill_players, api_ids):
     ]
 
 
-def test_the_reserve_keeper_is_always_slot_twelve(fill_players, api_ids):
+def test_substitute_keeper_in_slot_twelve(fill_players, api_ids):
     """
     Slot 12 is always the reserve keeper, whatever the bench order.
 
@@ -116,7 +116,7 @@ def test_the_reserve_keeper_is_always_slot_twelve(fill_players, api_ids):
     assert by_slot(payload)[12]["element"] == 101
 
 
-def test_the_outfield_bench_keeps_its_own_order(fill_players, api_ids):
+def test_outfield_substitutes_ordered_by_sub_position(fill_players, api_ids):
     """
     Slots 13-15 are the outfield subs, in order of `sub_position`.
 
@@ -129,7 +129,7 @@ def test_the_outfield_bench_keeps_its_own_order(fill_players, api_ids):
     assert [slots[slot]["element"] for slot in (13, 14, 15)] == [111, 114, 106]
 
 
-def test_a_bench_ordered_the_other_way_round_reverses_the_slots(fill_players, api_ids):
+def test_reversed_bench_order_reverses_slots(fill_players, api_ids):
     with session_scope() as ts:
         payload = build_lineup_payload(lineup_squad(ts, sub_positions=(0, 3, 2, 1)))
     slots = by_slot(payload)
@@ -139,14 +139,14 @@ def test_a_bench_ordered_the_other_way_round_reverses_the_slots(fill_players, ap
 # -------------------------------------------------------------------- fields ---
 
 
-def test_the_payload_names_players_by_their_fpl_api_id(fill_players, api_ids):
+def test_payload_uses_fpl_api_ids(fill_players, api_ids):
     """The API doesn't use the player_id from our database."""
     with session_scope() as ts:
         payload = build_lineup_payload(lineup_squad(ts))
     assert {entry["element"] for entry in payload} == {100 + i for i in SQUAD_IDS}
 
 
-def test_exactly_one_captain_and_one_vice_captain_are_marked(fill_players, api_ids):
+def test_payload_has_one_captain_and_one_vice_captain(fill_players, api_ids):
     with session_scope() as ts:
         payload = build_lineup_payload(lineup_squad(ts, captain=3, vice_captain=8))
     captains = [e["element"] for e in payload if e["is_captain"]]
@@ -155,7 +155,7 @@ def test_exactly_one_captain_and_one_vice_captain_are_marked(fill_players, api_i
     assert vice_captains == [108]
 
 
-def test_a_player_without_an_api_id_is_an_error(fill_players, monkeypatch):
+def test_player_without_api_id_raises(fill_players, monkeypatch):
     """A player with no api id can't be included in the payload."""
     monkeypatch.setattr(
         lineup_module, "require_player", lambda pid: FakePlayer(pid, None)
@@ -164,7 +164,7 @@ def test_a_player_without_an_api_id_is_an_error(fill_players, monkeypatch):
         build_lineup_payload(lineup_squad(ts))
 
 
-def test_a_bench_that_was_never_ordered_is_an_error(fill_players, api_ids):
+def test_unordered_bench_raises(fill_players, api_ids):
     """The bench order is not known until `optimize_lineup` sets `sub_position`."""
     with session_scope() as ts:
         squad = lineup_squad(ts)
@@ -196,13 +196,13 @@ def api_id_lookup(monkeypatch):
         yield
 
 
-def test_a_full_set_of_picks_becomes_a_complete_squad(fill_players, api_id_lookup):
+def test_fifteen_picks_give_complete_squad(fill_players, api_id_lookup):
     squad = get_lineup_from_payload(picks())
     assert squad.is_complete()
     assert {p.player_id for p in squad.players} == set(SQUAD_IDS)
 
 
-def test_a_short_set_of_picks_is_an_error(fill_players, api_id_lookup):
+def test_too_few_picks_raises(fill_players, api_id_lookup):
     """Fourteen players is not a complete squad."""
     with pytest.raises(RuntimeError, match="Squad incomplete"):
         get_lineup_from_payload(picks(player_ids=SQUAD_IDS[:-1]))

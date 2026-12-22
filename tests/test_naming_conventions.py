@@ -125,7 +125,7 @@ def named_nodes(tree):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_no_banned_names_in_any_spelling(path):
+def test_no_banned_names(path):
     """Banned names can't be used for anything, including types and options."""
     offenders = [
         f"{path.relative_to(SRC)}:{lineno} {name} "
@@ -137,7 +137,7 @@ def test_no_banned_names_in_any_spelling(path):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_a_gameweek_is_never_abbreviated(path):
+def test_gameweek_is_not_abbreviated(path):
     """
     No names include `gw` or `week`.
 
@@ -159,7 +159,7 @@ def test_a_gameweek_is_never_abbreviated(path):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_gameweek_is_never_an_int_or_list_union(path):
+def test_gameweek_is_not_int_or_list(path):
     """A parameter called `gameweek` is one gameweek, never `int | list[int]`."""
     offenders = []
     for node in functions_in(path):
@@ -176,7 +176,7 @@ def test_gameweek_is_never_an_int_or_list_union(path):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_a_chip_is_written_as_the_enum(path):
+def test_chips_use_enum(path):
     """`Chip.WILDCARD`, not `"wildcard"`."""
     relative = str(path.relative_to(SRC))
     if relative in CHIP_LITERAL_EXEMPT:
@@ -190,7 +190,7 @@ def test_a_chip_is_written_as_the_enum(path):
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_a_position_is_written_as_the_enum(path):
+def test_positions_use_enum(path):
     """`Position.GKP`, not `"GKP"`."""
     relative = str(path.relative_to(SRC))
     if relative in POSITION_LITERAL_EXEMPT:

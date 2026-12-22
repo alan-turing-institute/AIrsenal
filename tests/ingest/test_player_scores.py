@@ -86,7 +86,7 @@ def _fixture_on(dbsession, kickoff):
     return dbsession.query(Fixture).filter(Fixture.date == kickoff).one()
 
 
-def test_the_status_is_the_one_on_the_day_of_that_kickoff(dbsession):
+def test_availability_is_from_day_of_match(dbsession):
     """
     A player can be ruled out after the gameweek has started.
 
@@ -112,7 +112,7 @@ def test_the_status_is_the_one_on_the_day_of_that_kickoff(dbsession):
     ) == (None, 100)
 
 
-def test_known_future_unavailability_is_read_from_the_deadline_instead(dbsession):
+def test_news_about_next_gameweek_uses_deadline_availability(dbsession):
     """
     News about international duty can be for the *next* gameweek, not this one.
 
@@ -133,7 +133,7 @@ def test_known_future_unavailability_is_read_from_the_deadline_instead(dbsession
     ) == (None, 100)
 
 
-def test_an_ordinary_injury_on_match_day_is_not_second_guessed(dbsession):
+def test_injury_news_uses_match_day_availability(dbsession):
     """The deadline is only used for news about the next gameweek."""
     history = _history(
         [
@@ -149,7 +149,7 @@ def test_an_ordinary_injury_on_match_day_is_not_second_guessed(dbsession):
     ) == ("Hamstring injury", 0)
 
 
-def test_a_match_before_the_daily_dump_started_has_no_status(dbsession):
+def test_no_availability_before_history_starts(dbsession):
     """The history starts on 12 September 2025."""
     fixture = Fixture()
     fixture.date = "2025-08-16T14:00:00Z"
@@ -185,7 +185,7 @@ def _attributes(dbsession, gameweek, news, chance, return_gameweek=None):
     dbsession.commit()
 
 
-def test_a_season_before_the_history_falls_back_to_the_attributes_row(dbsession):
+def test_past_season_uses_attributes_table(dbsession):
     """
     The attributes have the absences from Transfermarkt, for seasons before 2526.
 
@@ -204,7 +204,7 @@ def test_a_season_before_the_history_falls_back_to_the_attributes_row(dbsession)
     )
 
 
-def test_the_history_wins_where_it_covers_the_day(dbsession):
+def test_history_is_used_instead_of_attributes(dbsession):
     """The history is from the day of the match, but the attributes are not."""
     player = _player()
     dbsession.add(player)
@@ -218,7 +218,7 @@ def test_the_history_wins_where_it_covers_the_day(dbsession):
     )
 
 
-def test_a_day_the_history_covers_but_has_nothing_to_say_is_still_an_answer(dbsession):
+def test_no_news_in_history_means_available(dbsession):
     """
     If the history has no news for a player that day, they were available.
 
@@ -236,7 +236,7 @@ def test_a_day_the_history_covers_but_has_nothing_to_say_is_still_an_answer(dbse
     )
 
 
-def test_no_attributes_row_for_the_gameweek_means_no_status(dbsession):
+def test_no_availability_without_attributes(dbsession):
     player = _player()
     dbsession.add(player)
     dbsession.commit()
@@ -248,7 +248,7 @@ def test_no_attributes_row_for_the_gameweek_means_no_status(dbsession):
     )
 
 
-def test_an_opponent_from_the_api_is_named_from_that_season(monkeypatch, dbsession):
+def test_opponent_is_from_correct_season(monkeypatch, dbsession):
     """Team ids change each season, so the opponent must be from the same season."""
     past_season = "2425"
 
@@ -281,7 +281,7 @@ def test_an_opponent_from_the_api_is_named_from_that_season(monkeypatch, dbsessi
     assert lookups == [(3, past_season, dbsession)]
 
 
-def test_whether_a_player_started_is_copied_from_the_match_data(monkeypatch, dbsession):
+def test_starts_is_saved(monkeypatch, dbsession):
     """`starts` has the same name in the API and the packaged files."""
     monkeypatch.setattr(
         player_scores, "get_availability_for_fixture", lambda *_a: (None, None)
