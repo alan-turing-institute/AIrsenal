@@ -111,7 +111,7 @@ def test_season_is_active(now, events, active):
 def saved(monkeypatch, tmp_path):
     """Save the attributes to a temporary file, and return all of its rows."""
     monkeypatch.setattr(attributes, "data_file", lambda name: tmp_path / name)
-    monkeypatch.setattr(attributes, "next_gameweek", lambda: 2)
+    monkeypatch.setattr(attributes, "next_gameweek", lambda **_: 2)
     path = tmp_path / f"player_attributes_history_{CURRENT_SEASON}.csv"
 
     def save(fetcher, day="2026-01-05"):
