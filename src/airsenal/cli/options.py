@@ -305,6 +305,16 @@ ChipHeuristic = Annotated[
         )
     ),
 ]
+EachChipOnce = Annotated[
+    bool,
+    typer.Option(
+        help=(
+            "Play each chip at most once in a plan, even if its gameweeks are in both "
+            "halves of the season. A replay makes a new plan each gameweek, so it can "
+            "still play one in each half."
+        )
+    ),
+]
 
 # ----------------------------------------------------------------- output ----
 

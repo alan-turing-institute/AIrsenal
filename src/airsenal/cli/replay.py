@@ -92,6 +92,7 @@ def replay(
     triple_captain_gameweek: options.TripleCaptainGameweek = -1,
     bench_boost_gameweek: options.BenchBoostGameweek = -1,
     chip_heuristic: options.ChipHeuristic = False,
+    each_chip_once: options.EachChipOnce = False,
     subs: options.Subs = True,
     output_dir: OutputDir = None,
     tag_prefix: TagPrefix = "",
@@ -117,7 +118,9 @@ def replay(
                 num_generations=num_generations,
                 population_size=population_size,
             ),
-            constraints=transfer_constraints(max_hit, allow_unused, max_transfers),
+            constraints=transfer_constraints(
+                max_hit, allow_unused, max_transfers, each_chip_once
+            ),
             scoring=squad_scoring(subs),
             settings=PipelineSettings(
                 fpl_team_id=fpl_team_id,

@@ -285,6 +285,7 @@ def search_transfer_tree(
         season=request.season,
         chips_played=request.chips_played,
         every_transfer_count=config.every_transfer_count,
+        each_chip_once=constraints.each_chip_once,
     )
 
     # The workers are forked while the progress bars are displayed, so their logs are
