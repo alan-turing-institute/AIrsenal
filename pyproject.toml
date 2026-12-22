@@ -85,12 +85,11 @@ addopts = """
 --strict-config
 --disable-socket
 --allow-unix-socket
--m 'not live and not slow'
+-m 'not live'
 """
 xfail_strict = true
 markers = [
   "live: makes real requests to the FPL API; deselected by default, run with -m live",
-  "slow: takes more than a couple of seconds; deselected by default, run with -m slow",
 ]
 
 [tool.ruff]

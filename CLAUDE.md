@@ -47,8 +47,8 @@ uv run pytest tests/db/test_queries.py
 uv run pytest tests/db/test_queries.py::test_function_name
 ```
 
-Offline is enforced (`--disable-socket`), and `slow` and `live` tests are deselected by
-default. Coverage has a floor: see `[tool.coverage.report]` in `pyproject.toml`.
+Offline is enforced (`--disable-socket`), and `live` tests are deselected by default.
+Coverage has a floor: see `[tool.coverage.report]` in `pyproject.toml`.
 
 **Lint and format:**
 ```bash

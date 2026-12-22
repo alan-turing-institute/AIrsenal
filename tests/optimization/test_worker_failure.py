@@ -65,7 +65,6 @@ def test_error_suggests_single_thread(mp_context):
         proc.join(timeout=5)
 
 
-@pytest.mark.slow  # deliberately waits on a join that never returns
 def test_queue_join_hangs_if_worker_dies(mp_context):
     """
     A bare `queue.join()` never returns when a worker dies.
@@ -78,8 +77,7 @@ def test_queue_join_hangs_if_worker_dies(mp_context):
     queue.put("task")
     joiner = threading.Thread(target=queue.join, daemon=True)
     joiner.start()
-    joiner.join(timeout=5)
-    try:
-        assert joiner.is_alive(), "expected queue.join() to still be blocked"
-    finally:
-        proc.join(timeout=5)
+    proc.join(timeout=5)
+    assert proc.exitcode == 1
+    joiner.join(timeout=1)
+    assert joiner.is_alive(), "expected queue.join() to still be blocked"
