@@ -207,6 +207,9 @@ class TransferConstraints:
     allow_unused_transfers: bool = False
     max_opt_transfers: int = DEFAULT_MAX_OPT_TRANSFERS
     max_free_transfers: int = MAX_FREE_TRANSFERS
+    # Whether a plan can only play each chip once, even if its gameweeks are in both
+    # halves of the season and there is one of the chip for each half.
+    each_chip_once: bool = False
 
 
 @dataclass(frozen=True)
@@ -232,7 +235,10 @@ class TransferSearchRequest:
     def chips_used_up(self, plan: Plan, gameweek: int) -> tuple[Chip, ...]:
         """The chips that can't be played in `gameweek`, having followed `plan`."""
         return chips_used_up(
-            (*self.chips_played, *plan.chips_by_gameweek), gameweek, self.season
+            (*self.chips_played, *plan.chips_by_gameweek),
+            gameweek,
+            self.season,
+            once_from=self.gameweeks[0] if self.constraints.each_chip_once else None,
         )
 
 

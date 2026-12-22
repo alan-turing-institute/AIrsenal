@@ -37,3 +37,11 @@ def test_only_wildcard_is_available_again_before_2526():
 
 def test_gameweeks_without_chips_use_no_chips():
     assert chips_used_up([(5, None), (6, None)], 7, "2526") == ()
+
+
+def test_chips_are_not_available_again_if_played_since_once_from():
+    """Chips played before `once_from` are still available in the second half."""
+    assert chips_used_up([(18, Chip.WILDCARD)], 20, "2526", once_from=18) == (
+        Chip.WILDCARD,
+    )
+    assert chips_used_up([(17, Chip.WILDCARD)], 20, "2526", once_from=18) == ()

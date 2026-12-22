@@ -1,4 +1,7 @@
+from importlib import import_module
+
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from airsenal.cli.main import app
@@ -295,12 +298,40 @@ class TestUserFacingSettings:
             (["run"], "--gameweek-start"),
             (["predict"], "--no-def-con"),
             (["replay"], "--wildcard-gameweek"),
+            (["run"], "--each-chip-once"),
+            (["optimize", "transfers"], "--each-chip-once"),
+            (["replay"], "--each-chip-once"),
         ],
     )
     def test_option_is_offered(self, command, option):
         result = runner.invoke(app, [*command, "--help"])
         assert result.exit_code == 0
         assert option in _flatten(result.stdout)
+
+
+@pytest.mark.parametrize(
+    ("module", "command"),
+    [
+        ("optimize", ["optimize", "transfers"]),
+        ("run", ["run"]),
+        ("replay", ["replay", "--season", "2425"]),
+    ],
+)
+def test_each_chip_once_is_passed_to_pipeline(monkeypatch, module, command):
+    """It is off by default, so a chip can be played in both halves of the season."""
+    built = []
+
+    def pipeline(**components):
+        built.append(components["constraints"])
+        raise typer.Exit
+
+    monkeypatch.setattr(
+        import_module(f"airsenal.cli.{module}"), "AIrsenalPipeline", pipeline
+    )
+    runner.invoke(app, command)
+    runner.invoke(app, [*command, "--each-chip-once"])
+
+    assert [constraints.each_chip_once for constraints in built] == [False, True]
 
 
 def test_env_names_prints_one_key_per_line():

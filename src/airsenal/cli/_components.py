@@ -23,12 +23,13 @@ def chip_gameweeks(
 
 
 def transfer_constraints(
-    max_hit: int, allow_unused: bool, max_transfers: int
+    max_hit: int, allow_unused: bool, max_transfers: int, each_chip_once: bool
 ) -> TransferConstraints:
     return TransferConstraints(
         max_total_hit=max_hit,
         allow_unused_transfers=allow_unused,
         max_opt_transfers=max_transfers,
+        each_chip_once=each_chip_once,
     )
 
 
