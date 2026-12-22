@@ -73,12 +73,13 @@ def clean(
     """
     Delete AIrsenal's generated rows, keeping the ingested FPL data.
 
-    Clears the predictions and transfer suggestions so a replay or a fresh
-    prediction run starts from a clean slate, without re-ingesting teams,
-    fixtures, results, players, attributes and scores. Transactions for teams
-    other than your default ($FPL_TEAM_ID) go too, which clears the dummy teams
-    a replay leaves behind. Pass --my-transactions to delete your own team's
-    transactions as well, or set no default team to delete every transaction.
+    Clears the predictions, optimization runs and transfer suggestions so a
+    replay or a fresh prediction run starts from a clean slate, without
+    re-ingesting teams, fixtures, results, players, attributes and scores.
+    Transactions for teams other than your default ($FPL_TEAM_ID) go too, which
+    clears the dummy teams a replay leaves behind. Pass --my-transactions to
+    delete your own team's transactions as well, or set no default team to
+    delete every transaction.
 
     Pass --all to delete everything, including the ingested FPL data.
     """
@@ -103,7 +104,8 @@ def clean(
         else:
             scope = "and every transaction"
         typer.confirm(
-            f"This deletes all predictions, transfer suggestions, {scope}. Continue?",
+            "This deletes all predictions, optimization runs, transfer suggestions, "
+            f"{scope}. Continue?",
             abort=True,
         )
 

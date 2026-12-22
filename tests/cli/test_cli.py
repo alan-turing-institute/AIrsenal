@@ -60,7 +60,10 @@ def test_db_clean_without_a_default_team(clean_calls, monkeypatch):
 
     result = runner.invoke(app, ["db", "clean"], input="y\n")
 
-    prompt = "all predictions, transfer suggestions, and every transaction. Continue?"
+    prompt = (
+        "all predictions, optimization runs, transfer suggestions, and every "
+        "transaction. Continue?"
+    )
     assert prompt in _flatten(result.stdout)
     assert clean_calls == [("generated data", None)]
 
