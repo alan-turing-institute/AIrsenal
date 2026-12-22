@@ -1,11 +1,10 @@
 """
-Swapping a component, which is what the pipeline object exists to allow.
+Using different components in the pipeline.
 
-These run `AIrsenalPipeline.run()` itself - nothing else does - with the
-optimizers replaced by recorders that satisfy the protocols but are unknown to
-any registry.
+These run `AIrsenalPipeline.run()` with optimizers defined in this file, which record
+the requests they are given.
 
-`refresh_database=False` and `new_squad=True` let `run()` execute with no network call.
+`refresh_database=False` and `new_squad=True` mean `run()` doesn't use the network.
 """
 
 import pytest
@@ -35,7 +34,7 @@ TEAM_ID = -1
 
 
 class RecordingSquadOptimizer:
-    """Satisfies SquadOptimizer, records what it was asked, builds a real squad."""
+    """A SquadOptimizer that records its requests and builds a real squad."""
 
     def __init__(self):
         self.requests = []
@@ -49,7 +48,7 @@ class RecordingSquadOptimizer:
 
 
 class RecordingTransferOptimizer:
-    """Satisfies TransferOptimizer. Never expected to be called in these tests."""
+    """A TransferOptimizer that should never be called in these tests."""
 
     def __init__(self):
         self.requests = []
@@ -114,10 +113,9 @@ def test_the_optimizer_is_handed_the_tag_prediction_actually_wrote(
     completed, pipeline_db
 ):
     """
-    The tag is threaded through rather than looked up again afterwards.
+    The optimizer uses the tag from this run's predictions.
 
-    Checked by membership, not equality: the database is shared with the other
-    e2e modules, so it holds their tags too.
+    The database may also have tags from other e2e tests.
     """
     tag = completed.squad_optimizer.requests[0].tag
     written = set(pipeline_db.scalars(select(PlayerPrediction.tag)).all())
@@ -134,10 +132,9 @@ def test_the_optimizer_is_told_which_season(completed):
 
 def test_swapping_the_team_model_changes_the_predictions(pipeline_db):
     """
-    Proves the component object is used, not a name resolved somewhere downstream.
+    The pipeline uses the team model it is given.
 
-    Two runs differing only in their team model must not produce identical
-    predicted points.
+    Runs with different team models should not predict the same points.
     """
     constant = _pipeline(team_model="constant")
     constant.run()
@@ -170,15 +167,15 @@ def test_a_pipeline_can_be_rebuilt_with_different_settings():
 
     assert changed.settings.n_gameweeks == 9
     assert pipeline.settings.n_gameweeks == len(FUTURE_GAMEWEEKS)
-    # the components come along unchanged
+    # the components don't change
     assert changed.squad_optimizer is pipeline.squad_optimizer
 
 
 def test_a_component_the_tables_do_not_know_about_still_works():
     """
-    A component the tables have never heard of is still a first-class one.
+    A component doesn't need to be in the tables to be used.
 
-    This squad optimizer is defined in this file and registered nowhere.
+    This squad optimizer is only defined in this file.
     """
     optimizer = RecordingSquadOptimizer()
     pipeline = AIrsenalPipeline(squad_optimizer=optimizer)
@@ -190,10 +187,10 @@ def test_a_component_the_tables_do_not_know_about_still_works():
 @pytest.mark.usefixtures("pipeline_db")
 class TestOptimizeRefusesPredictionsItCannotUse:
     """
-    A tag covering none of the requested gameweeks is refused.
+    It is an error if a tag has no predictions for the requested gameweeks.
 
-    The guard is on `AIrsenalPipeline.optimize` rather than on the CLI, so a
-    notebook and `run()` itself get the error too instead of wrong answers.
+    This is checked in `AIrsenalPipeline.optimize`, so also applies to `run()` and
+    notebooks, not just the CLI.
     """
 
     def test_a_tag_that_does_not_exist_is_refused(self):
@@ -218,10 +215,9 @@ class TestOptimizeRefusesPredictionsItCannotUse:
 @pytest.mark.usefixtures("pipeline_db")
 class TestOneWindowResolver:
     """
-    One resolver for the gameweek window.
+    Every command chooses its gameweeks with `get_gameweeks_array`.
 
-    Every command goes through `get_gameweeks_array`, so they all clamp to the
-    end of the season the same way.
+    So they all stop at the end of the season in the same way.
     """
 
     def test_a_window_given_as_a_length(self):
@@ -233,8 +229,8 @@ class TestOneWindowResolver:
             gameweek_end=FUTURE_GAMEWEEKS[0] + 2,
             n_gameweeks=99,
         )
-        # gameweek_end is inclusive, so this covers three gameweeks, and an
-        # explicit end still wins over a length
+        # gameweek_end is included, so this is three gameweeks. It is used instead of
+        # the number of gameweeks if both are given.
         assert pipeline.gameweeks() == list(FUTURE_GAMEWEEKS[:3])
 
     def test_a_window_running_past_the_end_of_the_season_is_clamped(self):
@@ -246,17 +242,15 @@ class TestOneWindowResolver:
 @pytest.mark.usefixtures("pipeline_db")
 class TestOneNewSquadDecision:
     """
-    Whether to build a squad or transfer into one is decided in one place.
+    Only the pipeline decides whether to build a new squad or make transfers.
 
-    Nothing downstream may ask again and route to a from-scratch build after the
-    pipeline has decided otherwise: that path drops `is_replay`, so a replay
-    reaching it builds a squad, records no transactions for it, and leaves the
-    next gameweek with nothing to transfer from.
+    If a new squad was built later on, without `is_replay`, a replay would not save its
+    transactions and there would be no squad to transfer from in the next gameweek.
     """
 
     @pytest.fixture(autouse=True)
     def offline_fetcher(self, monkeypatch):
-        """A run for the current season asks the API for the squad; refuse it."""
+        """Stop runs for the current season getting the squad from the API."""
 
         def get_fetcher(fpl_team_id=None):
             return LoggedOutFetcher()
@@ -282,16 +276,16 @@ class TestOneNewSquadDecision:
 
     def test_a_replay_records_the_squad_it_built(self):
         """
-        `is_replay` has to reach the from-scratch build by every route.
+        `is_replay` must be passed on when building a new squad.
 
-        It is what writes the transactions the next gameweek transfers from.
+        It saves the squad's transactions, which are needed for the next gameweek.
         """
         before = self._transaction_count()
         self._optimize(new_squad=False, is_replay=True)
         assert self._transaction_count() > before
 
     def test_a_run_that_is_not_a_replay_records_nothing(self):
-        """The real FPL entry's transactions come from the API, not from here."""
+        """The real FPL entry's transactions come from the API."""
         before = self._transaction_count()
         self._optimize(new_squad=False, is_replay=False)
         assert self._transaction_count() == before

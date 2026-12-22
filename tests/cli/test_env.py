@@ -5,7 +5,7 @@ from airsenal.cli.env import print_env
 
 
 def test_print_env_does_not_echo_secrets(caplog):
-    """The bulk dump reports a credential as set, never its value."""
+    """Printing all settings shows that credentials are set, but not their values."""
     os.environ["FPL_PASSWORD"] = "hunter2"
     os.environ["DISCORD_WEBHOOK"] = "https://discord.com/api/webhooks/secret"
     os.environ["FPL_TEAM_ID"] = "123456"
@@ -21,5 +21,5 @@ def test_print_env_does_not_echo_secrets(caplog):
     assert "webhooks/secret" not in output
     assert "FPL_PASSWORD: ***" in output
     assert "DISCORD_WEBHOOK: ***" in output
-    # a plain setting is still shown
+    # other settings are still shown
     assert "FPL_TEAM_ID: 123456" in output

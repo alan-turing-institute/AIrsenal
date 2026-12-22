@@ -160,12 +160,11 @@ def test_is_injured_or_suspended():
 
 def test_availability_is_not_queried_once_per_fixture():
     """
-    Asking about more gameweeks must not mean more queries.
+    A player's availability is only loaded from the database once.
 
-    This is read from the innermost loop of the points prediction, so over a
-    replay a per-fixture query is tens of thousands of them for an answer that
-    cannot change within a season. `Player.attributes` is a lazy relationship, so
-    the first access legitimately loads it and every later one must not.
+    The points prediction uses it for every fixture, so a replay would otherwise make
+    tens of thousands of queries. `Player.attributes` is loaded the first time it is
+    used, and there should be no more queries after that.
     """
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -203,7 +202,7 @@ def test_availability_is_not_queried_once_per_fixture():
 
 
 def _scan(player, gameweek, season, before_and_after=False):
-    """What `get_gameweek_attributes` returned before it indexed the rows."""
+    """The result of `get_gameweek_attributes`, from checking every row."""
     gameweek_before, gameweek_after = 0, 100
     attr_before = attr_after = None
     for attr in player.attributes:
@@ -230,10 +229,10 @@ def _scan(player, gameweek, season, before_and_after=False):
 
 def test_the_attribute_index_finds_what_a_scan_of_every_row_found():
     """
-    Every lookup agrees with the scan the index replaced.
+    The index gives the same results as checking every row.
 
-    Including gameweeks 0 and 100, which only an exact match returns; a
-    repeated gameweek, where the first row wins; and rows added after a lookup.
+    This includes gameweeks 0 and 100, which are only used if they match exactly,
+    repeated gameweeks (the first row is used), and rows added later.
     """
     rng = random.Random(0)
     for _ in range(200):

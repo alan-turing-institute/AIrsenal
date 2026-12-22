@@ -1,8 +1,8 @@
 """
-Resolving which database to talk to.
+Working out which database to use.
 
-The settings are read as attributes of the `env` module, so replacing them there
-is enough to redirect it.
+This uses the attributes of the `env` module, so change them there to use a different
+database.
 """
 
 from airsenal.core import env
@@ -12,10 +12,10 @@ def get_connection_string() -> str:
     """
     The SQLAlchemy URL for the configured database.
 
-    `AIRSENAL_DB_FILE` and `AIRSENAL_DB_URI` are mutually exclusive. `_URI`
-    selects postgres and requires `AIRSENAL_DB_USER` and `AIRSENAL_DB_PASSWORD`
-    with it; otherwise the database is SQLite, at `AIRSENAL_DB_FILE` or at
-    `$AIRSENAL_HOME/data.db`.
+    Uses postgres if `AIRSENAL_DB_URI` is set, which also needs `AIRSENAL_DB_USER` and
+    `AIRSENAL_DB_PASSWORD`. Otherwise uses SQLite, with the file `AIRSENAL_DB_FILE` or
+    `$AIRSENAL_HOME/data.db` by default. `AIRSENAL_DB_URI` and `AIRSENAL_DB_FILE` can't
+    both be set.
     """
     if (env.AIRSENAL_DB_FILE is not None) and (env.AIRSENAL_DB_URI is not None):
         msg = "Please choose only ONE of AIRSENAL_DB_FILE and AIRSENAL_DB_URI"

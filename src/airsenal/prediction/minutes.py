@@ -27,8 +27,7 @@ def estimate_minutes_from_prev_season(
     """
     Mean minutes in the previous season, or [0] if we have none.
 
-    Only the matches the player was available for, and played for the team they
-    are at now.
+    Only includes matches the player was available for, at their current team.
     """
     dbsession = get_session(dbsession)
     query = (
@@ -51,7 +50,7 @@ def estimate_minutes_from_prev_season(
         # no FPL history / didn't play for current team last season
         return [0]
 
-    # A weakness of the average is increased rotation at the end of the season, when
+    # This average can be skewed by increased rotation at the end of the season, when
     # teams don't have anything to play for.
     return [calc_average_minutes(player_scores)]
 
@@ -67,7 +66,7 @@ def get_recent_minutes_for_player(
     """
     Minutes played in each of the last `n_matches_to_use` matches.
 
-    Only the matches the player was available for, for the team they are at now.
+    Only includes matches the player was available for, at their current team.
     `last_gameweek` is inclusive.
     """
     dbsession = get_session(dbsession)
@@ -95,12 +94,11 @@ def is_absent(
     """
     Whether this player is known to be unavailable for a gameweek.
 
-    Injured or suspended as at `root_gameweek` and not expected back by
-    `fixture_gameweek`. The attributes table carries those flags for every season,
-    from the FPL API for the current one and from the per-day attributes history
-    and the scraped absences for a past one.
+    That is, injured or suspended at `root_gameweek` and not expected back by
+    `fixture_gameweek`. The attributes table has these flags for every season: from
+    the FPL API for the current season, and from the daily attributes history and
+    scraped absences for past ones.
 
-    A minutes model that ignores this predicts minutes for players who are not
-    going to play.
+    A minutes model that ignores this will predict minutes for unavailable players.
     """
     return player.is_injured_or_suspended(season, root_gameweek, fixture_gameweek)

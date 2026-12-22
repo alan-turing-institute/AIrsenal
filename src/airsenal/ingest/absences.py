@@ -1,14 +1,13 @@
 """
 Loading player absences (injuries, suspensions) from the packaged CSV.
 
-Each row gives a date range, which is resolved to a half-open range of gameweeks:
-the first one the absence could have kept the player out of, and the one they were
-back for. The two are equal when the absence cost them no match at all.
+Each row gives a date range, which is converted to the first gameweek the player could
+have missed, and the gameweek they were back for. These are the same if they didn't
+miss any matches.
 
-This is the fallback source of availability, for the seasons and gameweeks the
-per-day attributes history does not reach. Where it does reach,
-`ingest.attributes_history` is the better answer, because it records what the FPL
-API said at the time rather than what Transfermarkt says with hindsight.
+This is only used for seasons and gameweeks that aren't in the per-day attributes
+history. `ingest.attributes_history` is more accurate when it is available, because it
+has what the FPL API said at the time, whereas Transfermarkt is updated afterwards.
 """
 
 from datetime import timedelta
@@ -43,10 +42,9 @@ def gameweek_returned(
     """
     The gameweek a player was available again, from the day their absence ended.
 
-    One past the season's last gameweek when there is no end date, or when it is
-    past the last fixture, so that the half-open range covers the rest of the
-    season. Every packaged file is a scrape of a finished season, where an absence
-    with no recorded end is one the player did not come back from.
+    Returns one more than the last gameweek of the season if there is no end date, or it
+    is after the last fixture. The packaged files are for finished seasons, so an
+    absence with no end date means the player did not return that season.
     """
     end_of_season = get_max_gameweek(season, dbsession=dbsession) + 1
     if date_until is None:
@@ -65,13 +63,13 @@ def resolve_absence_gameweeks(
     row: "pd.Series[Any]", season: str, dbsession: Session
 ) -> "tuple[Player, int, int] | None":
     """
-    The player and half-open gameweek range one row of the absences csv covers.
+    The player, first gameweek missed and return gameweek for a row of the absences csv.
 
     Returns:
-        None if the row names nobody we know, or has no usable start date.
+        None if the player is not in the database, or there is no valid start date.
     """
-    # Most names the exact lookup misses are academy players who never reach
-    # the FPL game; the rest are spelled differently.
+    # Most names without an exact match are academy players who are never added to
+    # FPL. The rest are spelled differently.
     player = get_player(row["player"], dbsession=dbsession)
     if player is None:
         player = get_player_by_similar_name(row["player"], dbsession=dbsession)
@@ -94,9 +92,8 @@ def resolve_absence_gameweeks(
         )
         return None
     team_from = player.team(gameweek_date, season)
-    # The first gameweek the absence could have stopped them playing, being
-    # the first of their team's matches to kick off *after* it began - hence
-    # the day after, rather than `date_from` itself.
+    # The first gameweek they could have missed is their team's first match *after* the
+    # absence started, so use the day after `date_from`.
     gameweek_from = get_return_gameweek_by_date(
         date_from + timedelta(days=1), team_from, season, dbsession=dbsession
     )
@@ -107,7 +104,7 @@ def resolve_absence_gameweeks(
 
 
 def absence_news(row: "pd.Series[Any]") -> str:
-    """What to record as the news for an absence, from its csv row."""
+    """The text to use as the player's news for an absence, from its csv row."""
     details = row["details"]
     news = row["reason"] if pd.isna(details) else details
     # `news` is a str100 column
@@ -120,16 +117,15 @@ def get_availability_from_absences(
     """
     Availability per (player id, gameweek), inferred from the packaged absences csv.
 
-    A gameweek inside an absence reads as a 0% chance of playing, due back in the
-    gameweek the player returned - the shape `Player.is_injured_or_suspended` asks of
-    the FPL API's own flags.
+    Players have a 0% chance of playing in each gameweek of an absence, and a return
+    gameweek. This is the same format as the FPL API's flags, so works with
+    `Player.is_injured_or_suspended`.
     """
     logger.info("ABSENCES %s", season)
     if path is None:
         path = absences_file(season)
     if not Path(path).is_file():
-        # A season only gets a file once it has been scraped, which for the season
-        # in progress is usually not yet.
+        # There is usually no file for the current season, as it hasn't been scraped yet
         logger.info("No absences file at %s", path)
         return {}
     absences = pd.read_csv(path, parse_dates=["from", "until"])
@@ -147,8 +143,8 @@ def get_availability_from_absences(
             key = (player.player_id, gameweek)
             existing = availability.get(key)
             existing_until = existing.return_gameweek if existing is not None else None
-            # Overlapping absences: the one that keeps them out longest wins, news
-            # and all, so that the two describe the same absence.
+            # If absences overlap, use the news and return gameweek from the one that
+            # ends last.
             if existing_until is not None and existing_until >= gameweek_until:
                 continue
             availability[key] = Availability(

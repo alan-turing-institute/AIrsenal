@@ -1,10 +1,8 @@
 """
-Which components of a score to predict, and that the answer reaches the code.
+Tests for choosing which point components to predict.
 
-A points flag passes through two layers before it reaches the model that acts
-on it, and a flag that is offered, accepted and then dropped fails silently.
-tests/cli/test_cli.py checks the flags are offered; these check they arrive at
-the points model, which is what the pipeline carries.
+These check that the choice of components is passed on to the points model, as otherwise
+the options would do nothing. tests/cli/test_cli.py tests the command line options.
 """
 
 import pytest
@@ -16,7 +14,7 @@ from airsenal.prediction.run import make_predictedscore_table
 
 
 def test_everything_is_predicted_by_default():
-    """A run that says nothing must keep predicting every component."""
+    """Every component is predicted if no options are set."""
     config = PointsConfig()
     assert (config.bonus, config.cards, config.saves, config.def_con) == (
         True,
@@ -34,10 +32,9 @@ def test_the_config_is_immutable():
 @pytest.mark.parametrize("component", ["bonus", "cards", "saves", "def_con"])
 def test_each_component_reaches_the_prediction(monkeypatch, component):
     """
-    Every flag has to survive the hop from the pipeline to the table filler.
+    The pipeline passes on the setting for each component.
 
-    Patched at the seam so nothing is actually fitted: what is under test is the
-    plumbing.
+    The function that makes the predictions is replaced, so nothing is fitted.
     """
     seen = {}
 
@@ -53,7 +50,7 @@ def test_each_component_reaches_the_prediction(monkeypatch, component):
 
     assert seen["points_model"].points is config
     assert component not in config.component_names()
-    # and the others are untouched
+    # the others haven't changed
     assert all(
         other in config.component_names()
         for other in ("bonus", "cards", "saves", "def_con")
@@ -62,17 +59,16 @@ def test_each_component_reaches_the_prediction(monkeypatch, component):
 
 
 def test_a_config_and_a_list_of_components_are_not_both_accepted():
-    """A config that is silently ignored is worse than one that is refused."""
+    """It is an error to give both, rather than ignoring the config."""
     with pytest.raises(ValueError, match="not both"):
         ComponentPointsModel(points=PointsConfig(), components=[])
 
 
 def test_a_window_must_be_given():
     """
-    `make_predictedscore_table` has no default window.
+    `make_predictedscore_table` has no default gameweeks.
 
-    Resolving one is the pipeline's job, and a second hardcoded default here
-    could disagree with it.
+    The default is set by the pipeline, and having another here could be inconsistent.
     """
     with pytest.raises(TypeError):
         make_predictedscore_table()  # ty: ignore[missing-argument]

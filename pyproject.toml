@@ -75,13 +75,11 @@ include = ["src/airsenal", "tests", "pyproject.toml", "README.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Coverage is deliberately not here, so it does not run on every local
-# invocation. Ask for it with --cov.
+# Coverage is not run by default. Use --cov to include it.
 #
-# --disable-socket makes "the suite runs offline" enforced rather than
-# aspirational; unix sockets stay allowed because SQLite and multiprocessing
-# need them. It cannot see curl_cffi, which connects from libcurl, so the
-# `no_curl_requests` fixture in tests/conftest.py refuses those instead.
+# --disable-socket checks that the tests don't use the internet. Unix sockets are
+# allowed because SQLite and multiprocessing need them. It doesn't block curl_cffi,
+# which uses libcurl, so the `no_curl_requests` fixture in tests/conftest.py does that.
 addopts = """
 --strict-markers
 --strict-config
@@ -127,10 +125,9 @@ select = [
   "TC",          # flake8-type-checking
   "N",           # pep8-naming
   "TID251",      # flake8-tidy-imports: banned-api (see below)
-  # pydocstyle: the rules that pin Google-style sections, and the ones that keep
-  # a docstring's first line a summary. Not the whole D family - D1xx would
-  # require a docstring on everything and D417 every parameter documented once
-  # any are, both of which push towards docstrings that restate the signature.
+  # pydocstyle: only the rules for Google-style sections and the summary line. D1xx
+  # (docstrings on everything) and D417 (document all parameters if any are) are not
+  # included, as they lead to docstrings that just repeat the signature.
   "D200", "D202", "D205", "D209", "D403", "D415",
   "D405", "D410", "D411", "D412", "D414", "D416", "D418",
 ]
@@ -182,7 +179,7 @@ unused-ignore-comment = "error"
 source = ["src/airsenal"]
 branch = true
 
-# A floor, not a target, raise it as coverage improves.
+# The minimum coverage allowed. Raise it as coverage improves.
 [tool.coverage.report]
 fail_under = 65
 
@@ -212,8 +209,8 @@ layers = [
 exhaustive = true
 exhaustive_ignores = ["data"]
 ignore_imports = [
-    # Annotation only, under TYPE_CHECKING: a caller passes a fetcher when the
-    # database has no fixtures to work the gameweek out from.
+    # Only imported for type annotations. A fetcher is passed in to get the gameweek
+    # when there are no fixtures in the database.
     "airsenal.db.queries.gameweeks -> airsenal.remote.fpl_api",
 ]
 
@@ -223,7 +220,7 @@ type = "forbidden"
 source_modules = ["airsenal.db"]
 forbidden_modules = ["airsenal.remote.fpl_api", "airsenal.remote.fpl_auth"]
 ignore_imports = [
-    # Annotation only, under TYPE_CHECKING
+    # Only imported for type annotations
     "airsenal.db.queries.gameweeks -> airsenal.remote.fpl_api",
 ]
 

@@ -39,7 +39,7 @@ from airsenal.remote.fpl_api import get_fetcher
 logger = get_logger(__name__)
 
 
-# Set explicitly by the fill functions; every other column is copied by name.
+# Set explicitly by the fill functions. All other columns are copied by name.
 _CORE_COLUMNS = frozenset(
     {
         "id",
@@ -69,7 +69,7 @@ def _extended_features() -> list[str]:
     ]
 
 
-# Each PlayerScore column, and the key that holds it in that source's match data.
+# The name of each PlayerScore column in the match data from each source.
 _JSON_STATS = {
     "goals": "goals",
     "assists": "assists",
@@ -138,16 +138,16 @@ def get_status_from_attributes_history(
     player_attributes: pd.DataFrame,
     dbsession: Session | None = None,
 ) -> tuple[str | None, int | None]:
-    """A player's news and chance_of_playing as of the morning of kickoff."""
+    """A player's news and chance of playing on the morning of a match."""
     dbsession = get_session(dbsession)
     matchday = parse_date(fixture.date)
     news, chance_of_playing = get_availability_on_date(
         matchday, player, player_attributes
     )
 
-    # Known future unavailability, e.g. international duty: a player can be flagged
-    # unavailable on match day for something that does not apply until the next
-    # gameweek. Look back to their status on the gameweek deadline date instead.
+    # A player can be flagged on the day of a match for something that doesn't affect
+    # them until the next gameweek, e.g. international duty. In these cases use their
+    # status on the day of the gameweek's deadline instead.
     if (
         news is not None
         and chance_of_playing is not None
@@ -176,9 +176,9 @@ def get_availability_for_fixture(
     """
     A player's news and chance of playing for one fixture.
 
-    What the per-day history says on the morning of the match, where it covers
-    that day. Otherwise the gameweek's attributes row, which before the history
-    starts is what the absences scrape says about the gameweek.
+    Uses the per-day history on the morning of the match, if available. Otherwise uses
+    the player's attributes for the gameweek, which come from Transfermarkt's absences
+    for gameweeks before the history starts.
     """
     dbsession = get_session(dbsession)
     if (
@@ -211,10 +211,9 @@ def fill_playerscores_from_json(
     """
     Fill the player_score table from a packaged `player_details_xxyy.json`.
 
-    Keyed by player name, each holding one entry per fixture that player
-    appeared in. Rows are added rather than merged, so this is for filling an
-    empty table - `fill_playerscores_from_api` is the one that can be re-run.
-    A player the file has under two names is filled from the first of them.
+    The file has a list of matches for each player name. This always adds new rows, so
+    only use it to fill an empty table (`fill_playerscores_from_api` can be run more
+    than once). If a player is in the file under two names only the first one is used.
     """
     dbsession = get_session(dbsession)
     extended_feats = _extended_features()

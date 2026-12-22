@@ -1,8 +1,7 @@
 name: API check
 
-# The `live` tests are the only ones that talk to the real FPL API. They are
-# deselected everywhere else, so this job is the "did the API change shape?"
-# signal.
+# Runs the `live` tests, to check whether the FPL API has changed. These are the only
+# tests that use the real API, and are not run anywhere else.
 
 on:
   schedule:
@@ -29,8 +28,7 @@ jobs:
       - name: Run the live tests
         env:
           FPL_TEAM_ID: 742663
-        # --allow-hosts, not --disable-socket: these tests are supposed to reach
-        # the network, and only these.
+        # --allow-hosts, not --disable-socket, as these tests need the internet
         run: >-
           uv run pytest -ra -m live --durations=20
           -p no:cacheprovider --force-enable-socket

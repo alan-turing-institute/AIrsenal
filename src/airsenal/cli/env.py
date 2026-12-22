@@ -43,11 +43,10 @@ def redact_db_password(conn_str: str) -> str:
 
 def print_env() -> None:
     """
-    Show what AIrsenal is configured with, without printing any credential.
+    Show AIrsenal's configuration, without printing any credentials.
 
-    Values named in `SECRET_ENV_KEYS` are reported as set or not rather than
-    echoed. `airsenal env get FPL_PASSWORD` still shows one secret when it is asked for
-    by name.
+    For keys in `SECRET_ENV_KEYS` this only shows whether they are set. Use e.g.
+    `airsenal env get FPL_PASSWORD` to show the value of a single one.
     """
     logger.info("AIRSENAL_VERSION: %s", __version__)
     logger.info("AIRSENAL_HOME: %s", AIRSENAL_HOME)

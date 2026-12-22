@@ -38,11 +38,10 @@ def make_optimum_single_transfer(
     candidates: CandidateCache | None = None,
 ) -> tuple[Squad, list[int], list[int]]:
     """
-    Try every single transfer in turn, which is affordable for just one.
+    Try every single transfer in turn, and keep the best.
 
-    Candidates are ordered by their total expected points over `gameweeks`, and
-    priced as at `root_gameweek`, which is what `TransferRequest.root_gameweek`
-    documents.
+    Candidates are ordered by their total expected points over `gameweeks`, and use
+    prices at `root_gameweek` (see `TransferRequest.root_gameweek`).
     """
     if root_gameweek is None:
         root_gameweek = min(gameweeks)

@@ -1,8 +1,8 @@
 """
 Pick a whole new squad, as a wildcard or free hit does.
 
-Every player can change, so this hands off to a whole-squad optimizer rather
-than enumerating swaps.
+Every player can change, so this uses a whole-squad optimizer rather than searching
+individual transfers.
 """
 
 from dataclasses import replace
@@ -22,7 +22,7 @@ class FullSquadStrategy:
 
     @staticmethod
     def _optimizer(request: TransferRequest) -> SquadOptimizer:
-        """The whole-squad optimizer this request wants, or the default."""
+        """The whole-squad optimizer set in the request, or the default."""
         return request.squad_optimizer or GeneticSquadOptimizer()
 
     def num_increments(self, request: TransferRequest) -> int:

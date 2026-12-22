@@ -1,4 +1,4 @@
-"""What a player in the squad would sell for."""
+"""Selling prices for players in the squad."""
 
 from sqlalchemy.orm import Session
 
@@ -23,9 +23,9 @@ def sell_price(
     dbsession: Session | None = None,
 ) -> int:
     """
-    What a player in the squad would sell for in a gameweek.
+    The selling price of a player in the squad in a gameweek.
 
-    FPL gives back half of any rise in a player's price since they were bought,
+    If a player's price has risen since you bought them you get half of the increase,
     rounded down.
     """
     fetcher = fetcher if fetcher is not None else get_fetcher()
@@ -47,7 +47,7 @@ def sell_price(
         selling_price = selling_price_from_api(api_id, player, fetcher=fetcher)
         if selling_price is not None:
             return selling_price
-        # no selling price to be had, so use the player's current price
+        # no selling price available, so use the player's current price
         try:
             price_now = fetcher.get_player_summary_data()[api_id]["now_cost"]
         except Exception:
@@ -84,9 +84,9 @@ def selling_price_from_api(
     fetcher: FPLDataFetcher | None = None,
 ) -> int | None:
     """
-    What the FPL API says this player would sell for, or None if it cannot say.
+    This player's selling price from the FPL API, or None if it is not available.
 
-    A selling price exists only for a player the entry actually owns.
+    The API only has selling prices for players in the entry's squad.
     """
     fetcher = fetcher if fetcher is not None else get_fetcher()
     try:

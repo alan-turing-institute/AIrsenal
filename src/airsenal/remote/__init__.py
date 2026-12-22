@@ -1,1 +1,1 @@
-"""Everything that talks to the internet, and nothing else."""
+"""Everything that uses the internet: the FPL API, Transfermarkt and Discord."""

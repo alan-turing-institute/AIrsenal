@@ -1,4 +1,4 @@
-"""The PlayerScore rows the point-component fits are built from."""
+"""Tests for getting the player scores used to fit the point components."""
 
 import pandas as pd
 
@@ -7,7 +7,7 @@ from tests.conftest import past_data_session_scope
 
 
 def test_get_player_scores_df():
-    """The row filter the bonus, save and card fits share: season, gameweek, minutes."""
+    """Scores can be filtered by season, gameweek and minutes."""
     with past_data_session_scope() as ts:
         df = get_player_scores_df(season="1819", gameweek=12, dbsession=ts)
         # check type and columns

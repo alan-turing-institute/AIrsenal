@@ -1,4 +1,4 @@
-"""Downloading a file over HTTP, resumably."""
+"""Downloading files over HTTP, resuming if interrupted."""
 
 from pathlib import Path
 
@@ -18,12 +18,11 @@ def download_with_resume(
     chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> Path:
     """
-    Download `url` to `dest`, picking up where an interrupted attempt left off.
+    Download `url` to `dest`, continuing from where a failed attempt stopped.
 
-    Asks for the bytes after whatever is already on disk, so a retry over a flaky
-    connection does not start the file again. A server that ignores the `Range`
-    header answers 200 rather than 206, in which case the partial file is
-    discarded and written from the start.
+    This only requests the part of the file that has not been downloaded yet. If the
+    server doesn't support this (it ignores the `Range` header and returns 200 rather
+    than 206), the download starts again from the beginning.
 
     Raises:
         RemoteError: If every attempt fails.
@@ -44,7 +43,7 @@ def download_with_resume(
             )
             resp.raise_for_status()
 
-            # A server that ignored Range answers 200, so the file restarts.
+            # A 200 status means the server ignored Range, so start the file again.
             mode = "ab" if existing > 0 and resp.status_code != 200 else "wb"
 
             with open(dest, mode) as f:

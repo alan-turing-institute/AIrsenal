@@ -1,4 +1,4 @@
-"""Fill the "player_mapping" table with the alternative names a player goes by."""
+"""Fill the "player_mapping" table with alternative names for players."""
 
 import csv
 

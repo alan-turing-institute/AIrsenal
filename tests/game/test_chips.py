@@ -1,4 +1,4 @@
-"""Which chips a season gives twice, and which are used up by a given gameweek."""
+"""Which chips you get twice in a season, and which have already been used."""
 
 import pytest
 

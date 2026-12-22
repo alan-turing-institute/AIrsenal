@@ -1,4 +1,4 @@
-"""Rich console, tables and progress bars: everything that renders."""
+"""Terminal output with Rich: the console, tables and progress bars."""
 
 import io
 import os
@@ -24,7 +24,7 @@ console = Console()
 
 
 def _fresh_stream(stream: TextIO) -> TextIO:
-    """A new writer onto the same destination, with its own lock and buffer."""
+    """A new stream that writes to the same place, with its own lock and buffer."""
     return io.TextIOWrapper(
         io.FileIO(os.dup(stream.fileno()), "w", closefd=True),
         encoding=stream.encoding,
@@ -34,19 +34,18 @@ def _fresh_stream(stream: TextIO) -> TextIO:
 
 
 def _reset_console_after_fork() -> None:
-    """Give a forked child its own console, and its own way of writing.
+    """Give a forked child process its own console and output streams.
 
-    A child that forks while the terminal is being written to inherits two
-    locks held by a thread that does not exist on its side of the fork, and
-    either wedges it silently:
+    If the parent is writing to the terminal when it forks, the child inherits two
+    locks that will never be released, because the thread holding them does not exist
+    in the child. Either can cause a deadlock:
 
-    1. `console._lock`, held by a Rich `Live` display for a whole refresh.
-    2. The lock inside `sys.stdout`'s `BufferedWriter`, held for the write
-       itself. CPython does not reset io locks across fork
-       (python/cpython#50970).
+    1. `console._lock`, held by a Rich `Live` display while it refreshes.
+    2. The lock inside `sys.stdout`'s `BufferedWriter`, held during a write. CPython
+       does not reset io locks after a fork (python/cpython#50970).
 
-    The live stack, render hooks and output buffer are dropped too: they belong
-    to the parent's display, and the parent writes the buffered bytes itself.
+    The live stack, render hooks and output buffer are also cleared, as they are for
+    the parent's display.
     """
     console._lock = threading.RLock()
     console._record_buffer_lock = threading.RLock()
@@ -55,15 +54,15 @@ def _reset_console_after_fork() -> None:
     console._live_stack.clear()
     console._render_hooks.clear()
 
-    # console.file follows sys.stdout unless one was passed explicitly, so
-    # replacing the interpreter's streams is enough for Rich as well.
+    # Rich's console uses sys.stdout unless told otherwise, so this also replaces the
+    # console's stream.
     for name in ("stdout", "stderr"):
         stream = getattr(sys, name)
         try:
             setattr(sys, name, _fresh_stream(stream))
         except (AttributeError, OSError, ValueError):
-            # No real file underneath - pytest's capture, say. Nothing to fix:
-            # such a stream is not the inherited BufferedWriter either.
+            # Not a real file, e.g. when pytest is capturing output, so there is no
+            # inherited BufferedWriter to replace.
             continue
 
 
@@ -87,8 +86,8 @@ def price_str(price: int | None) -> str:
 def _new_progress(*, transient: bool = False) -> Progress:
     """Build a Progress instance with AIrsenal's standard styling.
 
-    Bound to the shared `console`, not Rich's global default: two consoles give
-    two uncoordinated Live stacks, which flicker against each other.
+    This uses the shared `console` rather than Rich's default one, as live displays on
+    two different consoles would overwrite each other and flicker.
     """
     return Progress(
         TextColumn("[progress.description]{task.description}"),
@@ -125,7 +124,7 @@ def confirm(question: str, default: bool = True) -> bool:
     Ask a yes/no question at the terminal.
 
     Args:
-        default: What an empty answer, or anything unrecognised, means.
+        default: The value to use for an empty or unrecognised answer.
     """
     suffix = "[Y/n]" if default else "[y/N]"
     answer = input(f"{question} {suffix} ").strip().lower()

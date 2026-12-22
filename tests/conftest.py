@@ -10,10 +10,9 @@ from curl_cffi import requests as curl_requests
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-# Typer forces rich's terminal/color output on when GITHUB_ACTIONS is set (so CLI
-# help looks nice in workflow logs), which injects ANSI escape codes into
-# captured stdout and breaks plain substring assertions against CLI output.
-# Disable that forcing so tests behave the same locally and on GitHub Actions.
+# Typer always uses colours on GitHub Actions, which adds ANSI escape codes to the
+# output and breaks tests that search for text in it. Disable this so that tests behave
+# the same locally and on GitHub Actions.
 os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
 
 
@@ -23,12 +22,10 @@ from airsenal.core.logging import get_logger
 logger = get_logger(__name__)
 
 env.AIRSENAL_HOME = Path(mkdtemp())
-# AIRSENAL_DB_FILE/URI/USER/PASSWORD are resolved once, at env.py import time, from
-# whatever real AIRSENAL_HOME/env vars are set on the machine running the tests -
-# overriding AIRSENAL_HOME above does not change them. Reset them here too, so
-# nothing can bind its default session to a real, already-persisted database
-# instead of a fresh one under the temp AIRSENAL_HOME. `db/engine.py` reads
-# these through the module, so replacing them here is enough.
+# AIRSENAL_DB_FILE/URI/USER/PASSWORD are set when env.py is imported, from the user's
+# real AIRSENAL_HOME or environment variables, so changing AIRSENAL_HOME above does not
+# affect them. Reset them here so that tests use a new database in the temporary
+# AIRSENAL_HOME, and never the user's real one.
 env.AIRSENAL_DB_FILE = None
 env.AIRSENAL_DB_URI = None
 env.AIRSENAL_DB_USER = None
@@ -44,15 +41,14 @@ from airsenal.db.session import get_session  # noqa: E402
 from airsenal.game.mappings import alternative_team_names  # noqa: E402
 from airsenal.game.season import CURRENT_SEASON  # noqa: E402
 
-# The whole unit suite is written as though it were gameweek 1. `next_gameweek()`
-# works that out from the default database, which is otherwise empty here, so give
-# it a season of fixtures that are all still to be played.
+# All of the unit tests assume it is gameweek 1. `next_gameweek()` uses the fixtures in
+# the default database, so fill it with a season of fixtures that haven't been played.
 SUITE_GAMEWEEK = 1
 MAX_GAMEWEEK = 38
 
 
 def _fill_default_db_fixtures():
-    """Put a season of unplayed fixtures in the package's default database."""
+    """Add a season of unplayed fixtures to the default database."""
     dbsession = get_session()
     home, away = list(alternative_team_names.keys())[:2]
     tomorrow = datetime.now(UTC) + timedelta(days=1)
@@ -121,13 +117,12 @@ def past_data_session_scope():
 @pytest.fixture(autouse=True)
 def no_curl_requests(request, monkeypatch):
     """
-    Fail any test that sends a request through curl_cffi, unless it is `live`.
+    Fail any test that makes a request with curl_cffi, unless it is `live`.
 
-    `--disable-socket` cannot see these: libcurl opens its own connections,
-    below Python's `socket` module. Every curl_cffi request, the module-level
-    `requests.get`/`post` included, goes through `Session.request`.
-    `pytest.fail` raises a `BaseException`, so no `except Exception` on the way
-    back up can turn it into a quiet fallback.
+    These are not blocked by `--disable-socket`, as libcurl doesn't use Python's
+    `socket` module. All curl_cffi requests use `Session.request`, including
+    `requests.get` and `requests.post`. `pytest.fail` raises a `BaseException`, so it
+    isn't caught by any `except Exception` in the code being tested.
     """
     if request.node.get_closest_marker("live"):
         return

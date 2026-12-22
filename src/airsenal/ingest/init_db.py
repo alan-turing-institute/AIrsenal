@@ -23,10 +23,9 @@ logger = get_logger(__name__)
 
 def check_clean_db(clean: bool, dbsession: Session) -> bool:
     """
-    Delete the database if `clean`, then say whether it now needs filling.
+    Delete the database if `clean`, and return whether it now needs to be filled.
 
-    True means there is nothing there and the caller should create it; False
-    means a database already exists.
+    Returns False if there is already data in the database.
     """
     if clean:
         logger.info("Cleaning database...")

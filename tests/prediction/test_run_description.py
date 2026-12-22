@@ -1,10 +1,9 @@
 """
-What a run records about the components that produced it.
+Tests for the names of the models saved for each run.
 
-`airsenal replay` writes this into its JSON, and it is the only thing telling
-two replays apart: the points, the hits and the error mean nothing without it.
-A component that wraps another has to say so, or the record names a wrapper
-every candidate shares and loses the model being compared.
+`airsenal replay` saves these in its JSON, so that we know which models were used when
+comparing replays. The name of a wrapper should include the model inside it, as several
+models can have the same wrapper.
 """
 
 from airsenal.prediction.player_models import ConstantPlayerModel
@@ -15,7 +14,7 @@ from airsenal.prediction.team_models.constant import ConstantTeamModel
 
 
 def test_a_component_is_named_by_its_class():
-    """The plain case, and what a component with nothing to add still gets."""
+    """The class name is used by default."""
     assert describe_component(ConstantTeamModel()) == "ConstantTeamModel"
     assert describe_component(ConstantPlayerModel()) == "ConstantPlayerModel"
 
@@ -24,9 +23,8 @@ def test_a_wrapped_model_names_both():
     """
     The default team model is a wrapper around `XGTeamModel`.
 
-    Recording only `ConwayMaxwellScorelines` would name the distribution put
-    over the goal counts and not the model that produced the mean, which is the
-    part a comparison is usually about.
+    `ConwayMaxwellScorelines` is only the distribution of goals, so on its own doesn't
+    tell us which model predicted the expected goals.
     """
     assert (
         describe_component(build_team_model("xg"))
@@ -36,10 +34,9 @@ def test_a_wrapped_model_names_both():
 
 def test_the_points_model_records_the_model_inside_its_wrapper():
     """
-    End to end: what a replay's `config` block holds for a default run.
+    The points model's description includes the wrapped team model.
 
-    Asserted on the value rather than on `xg` being the default, so this keeps
-    saying something if the default moves.
+    This is what is saved in a replay's `config` with the default models.
     """
     described = ComponentPointsModel().describe()
     assert described["points_model"] == "ComponentPointsModel"
@@ -48,5 +45,5 @@ def test_the_points_model_records_the_model_inside_its_wrapper():
 
 
 def test_a_named_team_model_that_does_not_wrap_is_named_alone():
-    """A wrapper is not added to a model that already has scorelines."""
+    """Models that already predict scorelines don't have a wrapper."""
     assert describe_component(build_team_model("constant")) == "ConstantTeamModel"

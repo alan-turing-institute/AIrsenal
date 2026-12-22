@@ -71,9 +71,9 @@ def get_return_gameweek_from_news(
     news: str, team: str, season: str = CURRENT_SEASON, dbsession: Session | None = None
 ) -> int | None:
     """
-    The gameweek a player flagged in the FPL API's news text is due back for.
+    The gameweek a player is due back, from the return date in their FPL news.
 
-    None if the news carries no parseable return date.
+    None if the news doesn't have a valid return date.
     """
     dbsession = get_session(dbsession)
     return_date = parse_return_date(news)
@@ -102,7 +102,7 @@ def fill_attributes_table_from_file(
     """
     Fill the attributes table for a past season, from its player detail JSON.
 
-    A player the file has under two names is filled from the first of them.
+    If a player is in the file under two names only the first one is used.
     """
     dbsession = get_session(dbsession)
     filled: dict[int, str] = {}
@@ -172,10 +172,9 @@ def _fill_past_gameweeks(
     """Fill a player's rows for the gameweeks before `gameweek`, from their history."""
     for past_gameweek, data in player_data.items():
         if past_gameweek < gameweek_start or past_gameweek >= gameweek:
-            # `gameweek` already has its row, from the summary data. Once its
-            # deadline has passed the API also lists a history row for it, without
-            # availability; writing that too would give the player two rows for
-            # one gameweek.
+            # `gameweek` already has a row from the summary data. After its deadline
+            # the API also includes it in the player's history, so skip it here to
+            # avoid adding a second row without availability.
             continue
 
         for result in data:
@@ -327,9 +326,9 @@ def get_availability_from_history(
     """
     Availability per (player id, gameweek), from the per-day attributes history.
 
-    A key only exists where the history has a row for that player on that gameweek's
-    first matchday. Healthy players get one too: a row saying the API thought they
-    were fine is how the history overrides a Transfermarkt claim that they were not.
+    This includes every player with a row in the history on the first day of the
+    gameweek. Players who were available are included too, so that the history can
+    override an absence from Transfermarkt.
     """
     player_attributes = load_attributes_history(season)
     if player_attributes is None:
@@ -359,13 +358,12 @@ def set_availability(
     dbsession: Session,
 ) -> None:
     """
-    Write news, chance of playing and return gameweek onto a season's attributes rows.
+    Set news, chance of playing and return gameweek in a season's attributes rows.
 
-    A gameweek with no row of its own gets one, carrying price, team and position
-    from the player's nearest gameweek, so that an absence that begins while a
-    player is out of the league still has somewhere to land. Only the first such
-    gameweek of a run: `Player.get_gameweek_attributes` falls back to the nearest
-    row it has, so one row covers the gameweeks either side of it.
+    If a player has no row for the first gameweek of an absence, e.g. because they
+    weren't in the league, one is added with the price, team and position from their
+    nearest gameweek. Rows aren't added for later gameweeks of the absence, as
+    `Player.get_gameweek_attributes` uses the nearest row if there isn't one.
     """
     rows = dbsession.scalars(
         select(PlayerAttributes).where(PlayerAttributes.season == season)
@@ -383,8 +381,8 @@ def set_availability(
         if row is None:
             continues_a_run = (player_id, gameweek - 1) in availability
             if continues_a_run or not by_player.get(player_id):
-                # Not the first gameweek of this absence, or a player with no
-                # attributes at all this season and so nothing to copy.
+                # Not the first gameweek of the absence, or the player has no
+                # attributes to copy from this season.
                 n_dropped += 1
                 continue
             nearest = _nearest_attributes(by_player[player_id], gameweek)
@@ -419,22 +417,21 @@ def fill_availability_for_season(
     """
     Fill a season's availability columns, from the attributes history and absences.
 
-    The absences csv is laid down first and the per-day history overwrites it
-    wherever it has something to say, because the history is what the FPL API
-    reported at the time and the csv is a retrospective scrape. For the current
-    season only the gameweeks already played are filled - the next one belongs to
-    `fill_attributes_table_from_api`, which has just read the live flags for it.
+    If a gameweek is in both, the history is used, because it is what the FPL API said
+    at the time, whereas the absences csv was scraped later. For the current season
+    this only fills gameweeks that have been played, as `fill_attributes_table_from_api`
+    sets the availability for the next one.
     """
     availability = get_availability_from_absences(season, dbsession, path)
     n_absences = len(availability)
     from_history = get_availability_from_history(season, dbsession)
-    # Counted before the update, and before the current season drops the gameweek
-    # it is about to predict - otherwise the two are indistinguishable in the log.
+    # Count these before updating availability and removing the next gameweek below, so
+    # that the number logged is correct.
     n_overridden = len(availability.keys() & from_history.keys())
     availability.update(from_history)
     if season == CURRENT_SEASON:
-        # The gameweek being predicted is the one the live API has just answered
-        # for, and it is fresher than any snapshot of it.
+        # The next gameweek has already been filled from the live API, which is more
+        # up to date than the history.
         gameweek = next_gameweek()
         availability = {
             key: found for key, found in availability.items() if key[1] < gameweek

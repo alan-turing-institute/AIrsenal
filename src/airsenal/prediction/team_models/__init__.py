@@ -5,10 +5,9 @@ Team models: one module per way of predicting match scorelines.
 component tables its factories are not zero-argument: each takes an optional
 keyword-only `epsilon`, the time-weighting decay rate.
 
-The default is `xg`, which needs expected goals in the training data - the FPL
-API has recorded them since `game.season.FIRST_SEASON_WITH_EXPECTED_GOALS`.
-Fitting a season before that means asking for `extended`, which is fitted to
-goals.
+The default, `xg`, needs expected goals in the training data, which the FPL API has
+recorded since `game.season.FIRST_SEASON_WITH_EXPECTED_GOALS`. For earlier seasons
+use `extended`, which is fitted to goals.
 """
 
 from collections.abc import Callable
@@ -16,8 +15,8 @@ from collections.abc import Callable
 from airsenal.core.lookup import lookup
 from airsenal.prediction.protocols import ScorelineTeamModel
 
-# Measured better than `extended` on held-out scorelines in every season with
-# expected goals, and on predicted points too. See docs/xg-models.md.
+# Better than `extended` at predicting held-out scorelines in every season with
+# expected goals, and at predicting points. See docs/xg-models.md.
 DEFAULT_TEAM_MODEL = "xg"
 
 
@@ -49,10 +48,10 @@ def _random(*, epsilon: float | None = None) -> ScorelineTeamModel:
 
 def _xg(*, epsilon: float | None = None) -> ScorelineTeamModel:
     """
-    Expected goals, read as a Conway-Maxwell-Poisson over goal counts.
+    The xG team model, with a Conway-Maxwell-Poisson distribution over goal counts.
 
-    `XGTeamModel` predicts only a mean, so the wrapper supplies the distribution
-    over counts the points calculation needs; see `DEFAULT_GOAL_DISPERSION`.
+    `XGTeamModel` only predicts a mean, so the wrapper adds the distribution that
+    the points calculation needs; see `DEFAULT_GOAL_DISPERSION`.
     """
     from airsenal.prediction.team_models.scorelines import (  # noqa: PLC0415
         ConwayMaxwellScorelines,

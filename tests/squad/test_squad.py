@@ -1,4 +1,4 @@
-"""The Squad class: adding, removing, and the constraints it enforces."""
+"""Tests for the Squad class: adding and removing players, and its constraints."""
 
 import logging
 
@@ -67,7 +67,7 @@ def test_cant_add_too_many_per_squad(fill_players):
 
 
 def test_cant_exceed_budget():
-    """A squad over budget is refused."""
+    """Players can't be added if there isn't enough money for them."""
     with session_scope() as ts:
         t = Squad(season=TEST_SEASON)
         added_ok = True
@@ -103,7 +103,7 @@ def test_remove_player(fill_players):
 
 
 def test_empty_squad(fill_players):
-    """An empty squad cannot be asked for expected points."""
+    """Getting the expected points of an empty squad is an error."""
     t = Squad()
     with pytest.raises(RuntimeError) as errmsg:
         t.get_expected_points("dummy", 1)
@@ -113,7 +113,7 @@ def test_empty_squad(fill_players):
 
 
 def test_an_incomplete_squad_says_who_is_in_it_and_what_is_left(fill_players):
-    """So a squad that ran out of money partway through a rebuild can be traced."""
+    """This helps to find out what went wrong, such as running out of money."""
     with session_scope() as ts:
         t = Squad(season=TEST_SEASON)
         t.add_player("Alice", dbsession=ts)
@@ -227,7 +227,7 @@ class _Recorder(logging.Handler):
 
 @pytest.fixture
 def squad_logs():
-    """The records pricing.py logs, at every level."""
+    """All the log records from pricing.py."""
     logger = logging.getLogger("airsenal.squad.pricing")
     handler = _Recorder()
     original_level = logger.level
@@ -241,7 +241,7 @@ def squad_logs():
 
 
 class FakeFetcher:
-    """Just enough of FPLDataFetcher to answer for the current picks."""
+    """A fake FPLDataFetcher that returns the given picks."""
 
     def __init__(self, picks=None, error=None):
         self.picks = picks if picks is not None else {}
@@ -262,11 +262,10 @@ def test_selling_price_comes_from_the_picks_for_a_player_we_own(squad_logs):
 
 def test_a_player_we_do_not_own_has_no_selling_price_and_is_not_a_failure(squad_logs):
     """
-    The optimizer prices squads that do not exist: a wildcard's, say.
+    There is no selling price or warning for players the entry doesn't have.
 
-    Those players are not in the entry's picks and never will be, so asking the
-    API for a sale price they cannot have is an ordinary miss: None, and no
-    warning.
+    The optimizer calculates prices for squads that are different to the entry's current
+    one, such as on a wildcard. So this is expected, and the price is None.
     """
     fetcher = FakeFetcher(picks={7: {"element": 7, "selling_price": 62}})
 
@@ -275,7 +274,7 @@ def test_a_player_we_do_not_own_has_no_selling_price_and_is_not_a_failure(squad_
 
 
 def test_failing_to_reach_the_api_does_warn(squad_logs):
-    """Not owning a player is routine; not being able to ask is not."""
+    """There is a warning if the selling price couldn't be checked."""
     fetcher = FakeFetcher(error=RuntimeError("not logged in"))
 
     assert selling_price_from_api(7, "Owned Player", fetcher=fetcher) is None

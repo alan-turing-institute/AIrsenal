@@ -2,14 +2,13 @@
 Point components: one module per part of an FPL score.
 
 `POINT_COMPONENTS` maps a name to a zero-argument factory, like the other
-component tables. Three of them are rules rather than models - appearance,
-attacking and defending points fall out of the team and player models and the
-scoring rules - and four are small empirical-Bayes averages over a player's own
-history, shrunk towards the average for their position.
+component tables. Appearance, attacking and defending points have nothing to fit:
+they apply the scoring rules to the team, player and minutes predictions. The
+other four are averages of a player's past points, shrunk towards a group average
+with empirical Bayes.
 
-`PointsConfig` decides which of them a run uses. The four that can be turned off
-are the fitted ones: turning one off skips fitting it and leaves that part out
-of the total.
+`PointsConfig` decides which of them a run uses. Only the four fitted components
+can be turned off, which skips fitting them and leaves them out of the total.
 """
 
 from collections.abc import Callable
@@ -46,8 +45,8 @@ POINT_COMPONENTS: dict[str, Callable[[], PointComponent]] = {
     "def_con": DefConComponent,
 }
 
-# Every score has these, whatever a run is configured to predict: they are the
-# scoring rules applied to the team and player models, with nothing fitted.
+# Included in every run, whatever its configuration: these apply the scoring rules
+# to the predictions of the other models, with nothing to fit.
 ALWAYS_PREDICTED = ("appearance", "attacking", "defending")
 
 
@@ -62,8 +61,8 @@ class PointsConfig:
     Which components of an FPL score to predict.
 
     Each flag turns off one of the fitted components, which skips fitting it and
-    leaves that component out of the total. The three that are always predicted
-    have no flag: without them there is no score to speak of.
+    leaves that component out of the total. The three in `ALWAYS_PREDICTED` have
+    no flag.
     """
 
     bonus: bool = True

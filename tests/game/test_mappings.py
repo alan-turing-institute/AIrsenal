@@ -22,7 +22,7 @@ def test_an_unknown_name_gives_none():
 
 
 def test_no_alias_names_two_teams():
-    """Otherwise which code an alias gives would depend on the table's order."""
+    """Otherwise an alias could give the wrong team."""
     names = [*alternative_team_names]
     names += [alias for aliases in alternative_team_names.values() for alias in aliases]
     assert len(names) == len(set(names))

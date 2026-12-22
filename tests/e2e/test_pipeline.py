@@ -1,12 +1,10 @@
 """
-The whole pipeline, on a database small enough to run in seconds.
+Tests for the whole pipeline, using a database small enough to run in seconds.
 
-Every other test covers one function. This one covers the joins between the
-stages - that prediction writes something optimisation can read, and that
-optimisation produces a squad the game's rules would accept.
+These check that the stages work together: the optimisation can use the predictions
+from the database, and produces a legal squad.
 
-Both models are `constant`, which are shipped models rather than test doubles,
-so the registry indirection is exercised the same way it is in production.
+The `constant` team and player models are used, as they are quick to fit.
 """
 
 import math
@@ -54,7 +52,7 @@ def test_database_is_populated(pipeline_db):
 
 @pytest.fixture(scope="module")
 def prediction_tag(pipeline_db):
-    """Run the prediction stage once, and hand its tag to the tests below."""
+    """Run the predictions once, and return their tag."""
     return make_predictedscore_table(
         gameweeks=FUTURE_GAMEWEEKS,
         season=SEASON,
@@ -68,11 +66,10 @@ def prediction_tag(pipeline_db):
 
 def test_prediction_writes_one_tag(pipeline_db, prediction_tag):
     """
-    One run of the stage writes one tag, not one per gameweek or per position.
+    All the predictions from one run have the same tag.
 
-    Scoped to the season this module predicts: the database is shared with the
-    other e2e modules, and `backtest_points` writes a tag of its own per
-    gameweek of a past season.
+    Only the current season is checked, as other e2e tests use the same database and
+    `backtest_points` adds predictions for past seasons.
     """
     tags = set(
         pipeline_db.scalars(
@@ -95,8 +92,7 @@ def test_predictions_cover_every_player_and_gameweek(pipeline_db, prediction_tag
 
 
 def test_predicted_points_are_finite_and_non_negative(pipeline_db, prediction_tag):
-    # A NaN here propagates silently all the way into the optimiser's argmax,
-    # where it wins every comparison.
+    # A NaN would not cause an error, but the optimiser would treat it as the best score
     points = pipeline_db.scalars(
         select(PlayerPrediction.predicted_points).where(
             PlayerPrediction.tag == prediction_tag
@@ -107,8 +103,7 @@ def test_predicted_points_are_finite_and_non_negative(pipeline_db, prediction_ta
 
 
 def test_predictions_are_readable_by_the_optimiser(pipeline_db, prediction_tag):
-    # The optimiser reads predictions back through a different query than the
-    # one that wrote them; this is the join between the two stages.
+    # This is the query used by the optimiser
     points = get_predicted_points(
         FUTURE_GAMEWEEKS, tag=prediction_tag, season=SEASON, dbsession=pipeline_db
     )
@@ -118,7 +113,7 @@ def test_predictions_are_readable_by_the_optimiser(pipeline_db, prediction_tag):
 
 @pytest.fixture(scope="module")
 def squad(pipeline_db, prediction_tag):
-    """Build a squad from the predictions, with a deliberately tiny search."""
+    """Build a squad from the predictions, with a very small search."""
     return make_new_squad(
         FUTURE_GAMEWEEKS,
         prediction_tag,
@@ -162,10 +157,8 @@ def test_squad_has_no_duplicates(squad):
 
 # --- transfers ---------------------------------------------------------------
 #
-# The multiprocessing tree itself is covered by tests/optimization/ and
-# test_transfer_search.py; what is checked here is the decision path a worker
-# runs: pick a strategy for the move, search it against the predictions written
-# above, and hand back a legal squad.
+# These check the search done for one node of the tree. The tree itself is tested in
+# tests/optimization/ and test_transfer_search.py.
 
 
 def _request(move, squad, prediction_tag, num_iterations=100):
@@ -181,7 +174,7 @@ def _request(move, squad, prediction_tag, num_iterations=100):
 
 
 def _best_transfers(request):
-    """One node of the tree, reached directly."""
+    """Find the best transfers for one node of the tree."""
     return make_best_transfers(request, DEFAULT_STRATEGIES.create(request.move))
 
 
@@ -217,11 +210,10 @@ def test_transfer_score_is_finite_and_positive(transfer_result):
 
 def test_a_transfer_is_not_worse_than_doing_nothing(pipeline_db, prediction_tag, squad):
     """
-    A single-transfer search can never beat itself by doing nothing.
+    The best single transfer is at least as good as making no transfers.
 
-    It considers keeping every player, so its best is at least the do-nothing
-    baseline. If it is worse, the search is scoring the squad it returns
-    differently from the one it evaluated.
+    The search includes keeping every player. If its result is worse than that, the
+    squad is being scored differently after the search.
     """
     _, _, baseline = _best_transfers(_request(GameweekMove(0), squad, prediction_tag))
     _, _, improved = _best_transfers(

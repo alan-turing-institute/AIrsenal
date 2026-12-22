@@ -1,8 +1,7 @@
 """
-The minutes distribution, and the default model that builds one from recent minutes.
+Tests for the minutes distribution, and the default model based on recent minutes.
 
-These check the distribution's arithmetic and its invariants;
-`tests/e2e/test_minutes_models.py` fits the models against a real database.
+`tests/e2e/test_minutes_models.py` tests the models with a database.
 """
 
 import math
@@ -27,17 +26,17 @@ def test_a_uniform_distribution_weights_every_value_equally():
 
 
 def test_the_expectation_is_the_weighted_average():
-    """The one thing the points calculation does with a distribution."""
+    """This is how expected points are calculated from a distribution."""
     distribution = MinutesDistribution(minutes=(0.0, 90.0), weights=(0.25, 0.75))
     assert distribution.expectation(lambda minutes: minutes) == pytest.approx(67.5)
-    # a quantity that is not the minutes themselves - two points for an hour
+    # expected points, with two points for playing 60 minutes
     assert distribution.expectation(
         lambda minutes: 2.0 if minutes >= 60 else 0.0
     ) == pytest.approx(1.5)
 
 
 def test_a_uniform_expectation_is_the_average_over_recent_minutes():
-    """Uniform weights give the plain average of a quantity over recent appearances."""
+    """Uniform weights give a simple average over recent appearances."""
     recent = [90.0, 62.0, 13.0]
     distribution = MinutesDistribution.uniform(recent)
 
@@ -61,9 +60,9 @@ def test_a_uniform_expectation_is_the_average_over_recent_minutes():
 )
 def test_an_impossible_distribution_is_refused(minutes, weights):
     """
-    A model that returns nonsense fails where it is returned, not later.
+    Creating an invalid distribution is an error.
 
-    The invariant belongs to the type, so every model gets it.
+    The distribution checks this itself, so it applies to every model.
     """
     with pytest.raises(ValueError, match=r"minutes|weight|one"):
         MinutesDistribution(minutes=minutes, weights=weights)
@@ -82,7 +81,7 @@ def test_probability_between_reads_the_weight_in_a_band():
     ("minutes", "band"), [(0.0, 0), (1.0, 1), (59.0, 1), (60.0, 2), (90.0, 2)]
 )
 def test_the_bands_are_the_ones_the_scoring_rules_use(minutes, band):
-    """Nothing for not appearing, a point for appearing, two from the hour."""
+    """No points for not playing, one for playing, and two for 60 minutes or more."""
     assert minutes_band(minutes) == band
 
 
@@ -99,7 +98,7 @@ def test_the_table_builds_the_default_model():
 
 
 def test_the_lookback_is_the_models_own_business():
-    """How far back to look is the model's configuration, not a caller's argument."""
+    """The number of matches to look back is set in the model's config."""
     assert RecentMinutesConfig().min_fixtures_behind == 3
     assert (
         RecentMinutesModel(
@@ -110,7 +109,7 @@ def test_the_lookback_is_the_models_own_business():
 
 
 class AbsentPlayer:
-    """A player the availability check says will not be playing."""
+    """A player who is injured or suspended."""
 
     player_id = 1
 
@@ -120,10 +119,10 @@ class AbsentPlayer:
 
 def test_a_player_who_is_not_available_plays_no_minutes():
     """
-    Availability belongs to the minutes model, not to the points calculation.
+    Injuries and suspensions are handled by the minutes model.
 
-    So a minutes model is scored on the prediction the run uses. `is_absent` is
-    the shared reading of it.
+    So they are included when a minutes model is scored. Models can use `is_absent` to
+    check for them.
     """
     distribution = RecentMinutesModel().predict(
         MinutesRequest(
@@ -137,5 +136,4 @@ def test_a_player_who_is_not_available_plays_no_minutes():
     )
     assert distribution.minutes == (0.0,)
     assert distribution.expected_minutes == 0.0
-    # and so every component pays nothing, which
-    # tests/e2e/test_point_components.py checks for every component there is
+    # tests/e2e/test_point_components.py checks every component then gives no points

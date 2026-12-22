@@ -1,9 +1,7 @@
 """
-The arithmetic and payload building behind applying transfers.
+Tests for the prices, bank and payload when applying transfers.
 
-These cover the parts that are pure - the money, the de-duplication, the ordering and
-the payload. Nothing here reaches the network: the payload is built and asserted on,
-never posted.
+Nothing here uses the network: the payload is checked but never posted.
 """
 
 import pytest
@@ -21,7 +19,7 @@ from airsenal.game.season import CURRENT_SEASON
 
 
 class FakeFetcher:
-    """Enough of FPLDataFetcher to build a payload. Posts nothing."""
+    """The parts of FPLDataFetcher needed to build a payload."""
 
     def __init__(self, team_id=123):
         self.FPL_TEAM_ID = team_id
@@ -63,7 +61,7 @@ def test_no_transfers_leaves_the_bank_alone():
 
 
 def test_a_player_on_both_sides_is_dropped_from_both():
-    """Otherwise the request asks the API to buy a player it is also selling."""
+    """Otherwise we would try to buy and sell the same player."""
     transfers_in = [{"element_in": 1}, {"element_in": 2}]
     transfers_out = [{"element_out": 2}, {"element_out": 3}]
     result_in, result_out = remove_duplicates(transfers_in, transfers_out)
@@ -103,7 +101,7 @@ def test_the_two_halves_keep_their_own_prices():
 
 
 def test_the_halves_stay_in_step():
-    """The API pairs them positionally, so the two lists must stay aligned."""
+    """The API pairs up players by their order, so the lists must match."""
     transfers = [priced(i, 50 + i, 100 + i, 40 + i) for i in range(5)]
     outs, ins = separate_transfers_in_or_out(transfers)
     assert len(outs) == len(ins) == len(transfers)
@@ -116,7 +114,7 @@ def test_the_halves_stay_in_step():
 
 
 def test_the_payload_is_not_confirmed():
-    """`confirmed: False` is what makes the API treat this as a proposal."""
+    """`confirmed: False` means the API treats this as a proposal."""
     payload = build_transfer_payload([], None, 7, FakeFetcher())
     assert payload["confirmed"] is False
 
@@ -137,7 +135,7 @@ def test_no_chip_leaves_both_chip_flags_off():
     ("chip", "field"), [("wildcard", "wildcard"), ("free_hit", "freehit")]
 )
 def test_a_chip_sets_its_own_flag(chip, field):
-    """The API spells free_hit without the underscore; the payload has to match."""
+    """The API uses "freehit" rather than "free_hit"."""
     payload = build_transfer_payload([], chip, 7, FakeFetcher())
     assert payload[field] is True
 
@@ -145,9 +143,9 @@ def test_a_chip_sets_its_own_flag(chip, field):
 @pytest.mark.parametrize("chip", ["bench_boost", "triple_captain"])
 def test_a_lineup_chip_adds_nothing_to_the_transfer_payload(chip):
     """
-    Only the two squad chips belong in a transfer.
+    Only the wildcard and free hit are played with transfers.
 
-    The transfers endpoint defines no key for a lineup chip, so none is sent.
+    The transfers endpoint has no key for the lineup chips.
     """
     payload = build_transfer_payload([], chip, 7, FakeFetcher())
     assert payload["wildcard"] is False
@@ -178,7 +176,7 @@ class FakePlayer:
 
 
 class PricingFetcher(FakeFetcher):
-    """A fetcher whose summary data prices the players being bought."""
+    """A fetcher with prices for the players being bought."""
 
     def __init__(self, now_costs):
         super().__init__()
@@ -224,9 +222,9 @@ def test_price_transfers_pairs_each_player_out_with_a_player_in(priced_world):
 
 def test_the_sale_price_is_not_the_current_price(priced_world):
     """
-    FPL sells at the purchase price plus half the rise, not at the market price.
+    You only get half of any increase in a player's price when you sell them.
 
-    So a transfer must never be priced out with `now_cost`.
+    So the price of the player out must not be `now_cost`.
     """
     (transfer,) = price_transfers([1], [3], priced_world)
     assert transfer["selling_price"] == 51
@@ -243,7 +241,7 @@ def test_price_transfers_refuses_without_a_team_id(priced_world):
 
 
 class PicksFetcher(PricingFetcher):
-    """A fetcher that also reports the entry's current fifteen picks."""
+    """A fetcher that also has the entry's current picks."""
 
     def __init__(self, now_costs, n_picks=15):
         super().__init__(now_costs)
@@ -260,10 +258,10 @@ def test_the_initial_squad_is_built_from_this_entrys_own_suggestions(
     monkeypatch, priced_world
 ):
     """
-    The suggestions are read for this entry and the current season only.
+    Only suggestions for this entry and the current season are used.
 
-    A replay's squad build is fifteen "in" rows for a dummy entry in a past season,
-    which would pass the count check if it were read instead.
+    The initial squad from a replay also has fifteen players in, for a dummy entry in
+    a past season, so could be used by mistake.
     """
     asked = {}
 
@@ -273,7 +271,7 @@ def test_the_initial_squad_is_built_from_this_entrys_own_suggestions(
 
     monkeypatch.setattr(transfers_module, "get_transfer_suggestions", fake_suggestions)
     monkeypatch.setattr(transfers_module, "get_session", lambda: None)
-    # ordering has its own tests; it needs a database this one has no use for
+    # sorting needs a database, and has its own tests
     monkeypatch.setattr(
         transfers_module,
         "pair_by_position",
@@ -290,7 +288,7 @@ def test_the_initial_squad_is_built_from_this_entrys_own_suggestions(
 
 
 class RecordingSquad:
-    """A squad that records how its players were priced rather than pricing them."""
+    """A squad that records the arguments used to get its players' selling prices."""
 
     def __init__(self, player_id):
         self.players = [FakePlayer(player_id, 100 + player_id)]
@@ -303,11 +301,10 @@ class RecordingSquad:
 
 def test_a_sale_is_priced_as_the_api_prices_it(monkeypatch):
     """
-    The transfer endpoint is handed this figure, so it has to be the API's own.
+    Selling prices sent to the API must match its own prices.
 
-    Working it out from the transactions table is the fallback inside `sell_price`
-    for when the API cannot say, because it is only right while the database is in
-    step with the entry.
+    `sell_price` only calculates them from the transactions table if the API is not
+    available, as they will be wrong if the database is not up to date.
     """
     squad = RecordingSquad(player_id=7)
     monkeypatch.setattr(transfers_module, "get_starting_squad", lambda **_k: squad)
@@ -319,7 +316,7 @@ def test_a_sale_is_priced_as_the_api_prices_it(monkeypatch):
 
 
 def test_pricing_a_sale_uses_this_entrys_own_client(monkeypatch):
-    """A selling price is per entry, so it must not be read through another's."""
+    """Selling prices are different for each entry."""
     seen = {}
     squad = RecordingSquad(player_id=7)
 

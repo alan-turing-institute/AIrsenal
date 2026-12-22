@@ -1,4 +1,4 @@
-"""Module to handle AIrsenal environment variables and storage."""
+"""AIrsenal's environment variables, and where they are stored."""
 
 import os
 from collections.abc import Callable
@@ -7,7 +7,7 @@ from typing import Concatenate
 
 from platformdirs import user_data_dir
 
-# Resolved at import but not created: call `airsenal_home()` before writing.
+# Set on import, but not created. Use `airsenal_home()` before writing to it.
 if "AIRSENAL_HOME" in os.environ:
     AIRSENAL_HOME = Path(os.environ["AIRSENAL_HOME"])
 else:
@@ -15,7 +15,7 @@ else:
 
 
 def airsenal_home() -> Path:
-    """The directory AIrsenal keeps its own files in, created on first use."""
+    """The directory for AIrsenal's own files, created if it doesn't exist."""
     AIRSENAL_HOME.mkdir(parents=True, exist_ok=True)
     return AIRSENAL_HOME
 
@@ -32,12 +32,12 @@ AIRSENAL_ENV_KEYS = [
     "DISCORD_WEBHOOK",
 ]
 
-# Credentials, which `airsenal env get` with no argument redacts.
+# Credentials, which are hidden by `airsenal env get` with no argument.
 SECRET_ENV_KEYS = frozenset(
     {
         "FPL_PASSWORD",
         "AIRSENAL_DB_PASSWORD",
-        # anyone holding the URL can post to the channel, so it is a credential
+        # anyone with the URL can post to the channel
         "DISCORD_WEBHOOK",
     }
 )
@@ -46,7 +46,7 @@ SECRET_ENV_KEYS = frozenset(
 def check_valid_key[**P, R](
     func: Callable[Concatenate[str, P], R],
 ) -> Callable[Concatenate[str, P], R]:
-    """Reject an unrecognised AIrsenal setting name before the wrapped call runs."""
+    """Check that a function's key is a valid AIrsenal setting before calling it."""
 
     def wrapper(key: str, /, *args: P.args, **kwargs: P.kwargs) -> R:
         if key not in AIRSENAL_ENV_KEYS:
@@ -94,9 +94,8 @@ except ValueError as e:
 
 FPL_LOGIN = get_env("FPL_LOGIN", str)
 FPL_PASSWORD = get_env("FPL_PASSWORD", str)
-# Resolved once, at import; `db/engine.py` reads them as attributes of this module.
-# Anything that has to see an `airsenal env set` made in the same process - the
-# Discord webhook - calls `get_env` instead.
+# Set once, on import, and used by `db/engine.py`. Use `get_env` instead for values
+# that could change while running, such as the Discord webhook.
 AIRSENAL_DB_FILE = get_env("AIRSENAL_DB_FILE", str)
 AIRSENAL_DB_URI = get_env("AIRSENAL_DB_URI", str)
 AIRSENAL_DB_USER = get_env("AIRSENAL_DB_USER", str)

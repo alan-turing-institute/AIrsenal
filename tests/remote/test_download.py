@@ -1,4 +1,4 @@
-"""Resumable downloads, and what happens when the connection never opens."""
+"""Tests for resuming downloads, and retrying if the connection fails."""
 
 import pytest
 from curl_cffi import requests
@@ -8,7 +8,7 @@ from airsenal.remote.errors import RemoteError
 
 
 class ExplodingSession:
-    """A session whose `get` fails the way a refused connection does."""
+    """A session where `get` fails with a connection error."""
 
     def __init__(self, failures: int, body: bytes = b"ok"):
         self.failures = failures
@@ -41,7 +41,7 @@ class FakeResponse:
 
 @pytest.fixture
 def session(monkeypatch):
-    """Hand `download_with_resume` a session we control."""
+    """Replace the session used by `download_with_resume`."""
 
     def install(s):
         monkeypatch.setattr(requests, "Session", lambda *a, **k: s)
@@ -51,7 +51,7 @@ def session(monkeypatch):
 
 
 def test_a_connection_failure_is_retried_not_raised(tmp_path, session):
-    """A refused connection is retried like any other failed attempt."""
+    """Connection errors are retried, like any other error."""
     s = session(ExplodingSession(failures=2))
     dest = tmp_path / "file.csv"
 
@@ -61,7 +61,7 @@ def test_a_connection_failure_is_retried_not_raised(tmp_path, session):
 
 
 def test_every_attempt_failing_raises_remote_error(tmp_path, session):
-    """A caller can name the failure in an `except` without importing the client."""
+    """The error is a RemoteError, rather than one from the requests library."""
     s = session(ExplodingSession(failures=99))
     dest = tmp_path / "file.csv"
 

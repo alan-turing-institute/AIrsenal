@@ -24,9 +24,8 @@ def fit_player_data(
     """
     Fit the player model for a given position and return calculated probabilities.
 
-    Hyperparameters live on the model: pass one constructed with the config you
-    want, e.g. `XGPlayerModel(XGPlayerConfig(...))`. `None` means the model
-    `DEFAULT_PLAYER_MODEL` names.
+    To change hyperparameters, pass a model constructed with the config you want,
+    e.g. `XGPlayerModel(XGPlayerConfig(...))`. `None` uses `DEFAULT_PLAYER_MODEL`.
     """
     dbsession = get_session(dbsession)
     if model is None:

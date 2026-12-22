@@ -1,8 +1,8 @@
 """
-Recording the gameweeks the FPL API says a player will miss.
+Saving the gameweeks the FPL API says a player will miss.
 
-The API only lists risks it still considers live, so what it says replaces the
-table from the next gameweek on, and what it has stopped listing before then stays.
+The API only has current risks, so an update replaces the risks from the next gameweek
+onwards, and keeps those from past gameweeks.
 """
 
 import pytest

@@ -73,21 +73,20 @@ def transfer_rows(
     """
     Replay the plan's transfers to find the price each was made at.
 
-    Every price is read as at the plan's root gameweek, because that is what the
-    search spent: see `optimization.protocols.TransferRequest.root_gameweek`.
+    All prices are from the plan's root gameweek, as these are what the search used:
+    see `optimization.protocols.TransferRequest.root_gameweek`.
     """
     dbsession = get_session(dbsession)
     squad = starting_squad
-    # The gameweek the prices come from, as opposed to the gameweek each row is
-    # reported under, which is the one the transfer is made in.
+    # The gameweek the prices come from, which can be different to the gameweek each
+    # transfer is made in.
     priced_at = plan.root_gameweek
     rows = []
     for outcome in plan.outcomes:
         gameweek = outcome.gameweek
-        # A free hit is reverted after the gameweek it is played in, so the search
-        # plans the next gameweek from the squad that went into this one. The walk
-        # has to put it back the same way or it prices the following gameweek's
-        # transfers against players the entry never owned.
+        # Keep a copy of the squad before this gameweek's transfers. After a free hit
+        # the squad must be reverted to it, or the next gameweek's transfers would
+        # be priced using the wrong squad.
         before = fastcopy(squad)
         priced_out = []
         for pid_out, pid_in in zip(
@@ -147,7 +146,7 @@ def transfer_rows(
 
 
 def plan_rows(plan: Plan) -> list[GameweekRow]:
-    """The plan's per-gameweek moves, in the shape the summary table renders."""
+    """The plan's moves in each gameweek, as rows for the summary table."""
     return [
         GameweekRow(
             gameweek=outcome.gameweek,
@@ -166,7 +165,7 @@ def squad_for_next_gameweek(
     fpl_team_id: int | None = None,
     use_api: bool = False,
 ) -> Squad:
-    """The squad the plan's first gameweek leaves us with."""
+    """The squad after making the transfers in the plan's first gameweek."""
     outcome = plan.outcomes[0]
     gameweek = outcome.gameweek
     squad = get_starting_squad(
@@ -197,8 +196,8 @@ def available_chips(
     """
     The chips the entry has left to play in `gameweek`.
 
-    From the API when given a fetcher, which needs a login; otherwise every chip
-    `chips.played` has not used up, which is what a replay knows.
+    If given a fetcher this comes from the API, which needs a login. Otherwise (e.g. in
+    a replay) it is worked out from the chips in `chips.played`.
     """
     if fetcher is None:
         return frozenset(Chip) - set(chips_used_up(chips.played, gameweek, season))
@@ -219,7 +218,7 @@ def _chips_by_heuristic(
     fpl_team_id: int | None = None,
     fetcher: FPLDataFetcher | None = None,
 ) -> ChipGameweeks:
-    """The chip gameweeks `chip_timing` decides, keeping what was played before."""
+    """Choose chip gameweeks with `chip_timing`, keeping the record of chips played."""
     available = available_chips(
         chips, gameweeks[0], season=season, fpl_team_id=fpl_team_id, fetcher=fetcher
     )

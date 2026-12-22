@@ -23,12 +23,12 @@ from airsenal.prediction.protocols import (
 
 logger = get_logger(__name__)
 
-# Weight a match at exp(-epsilon * years ago). Swept with
-# tools/tune_player_time_weighting.py over 2324, 2425 and 2526 but has almost no impact
+# Matches are weighted by exp(-epsilon * years ago). Tuned on 2324, 2425 and 2526 with
+# tools/tune_player_time_weighting.py, but has almost no impact.
 DEFAULT_XG_PLAYER_EPSILON = 0.2
 
-# How hard a player is pulled towards his position's mean. Swept per position and chosen
-# held out; see docs/xg-models.md.
+# How strongly players are pulled towards the mean for their position. Tuned for each
+# position on held-out data; see docs/xg-models.md.
 DEFAULT_XG_N_GOALS_PRIOR: Mapping[str, int] = {
     str(Position.GKP): 700,
     str(Position.DEF): 15,
@@ -36,9 +36,9 @@ DEFAULT_XG_N_GOALS_PRIOR: Mapping[str, int] = {
     str(Position.FWD): 60,
 }
 
-# How much of the fitting target is actual goals scored rather than xG. A
-# small weight on them beats none in every season, at every position (but does not help
-# the team model)
+# The weight given to actual goals and assists, rather than xG and xA, when fitting. A
+# small weight beats zero in every season and position (but does not help the team
+# model).
 DEFAULT_XG_GOAL_WEIGHT = 0.15
 
 
@@ -49,22 +49,20 @@ class XGPlayerConfig:
 
     Args:
         epsilon: Time-weighting decay, per year, or None for no weighting at all.
-            A match a season old counts `exp(-epsilon)` of one played yesterday.
-        n_goals_prior: How many goals' worth of the pooled average a player is
-            credited with before their own are counted, which is what sets how
-            hard a thin record is pulled towards the pool. One number for every
-            position, or one per position - which is what the default is,
-            because the four want very different amounts.
+            Matches a year ago have `exp(-epsilon)` times the weight of matches now.
+        n_goals_prior: How many goals' worth of the pooled average to add to each
+            player's own record. Larger values pull players with little data more
+            strongly towards the average. Either one number for all positions, or
+            one per position (the default, as the best values are very different).
         rescale_weights: Rescale each player's time weights to sum to the number
             of matches they count for.
-        calibrate: Scale expected goals and assists by what the same window's
-            players actually converted them into. Expected goals need almost
-            none of this - the league scores what it is expected to - but FPL
-            awards assists that no chance-creating pass is credited for, so
-            uncalibrated expected assists undershoot by about 30%.
-        goal_weight: How much of the fitting target is the real involvement
-            rather than the expected one. Zero fits to expected goals alone, one
-            makes this the conjugate model with extra steps.
+        calibrate: Scale expected goals and assists so that their totals match the
+            actual goals and assists in the training data. This makes little
+            difference to goals, but FPL awards assists for more than chance-creating
+            passes, so uncalibrated expected assists are about 30% too low.
+        goal_weight: The weight given to actual goals and assists when fitting,
+            rather than expected ones. Zero uses expected goals and assists only,
+            and one is equivalent to the conjugate model.
     """
 
     epsilon: float | None = DEFAULT_XG_PLAYER_EPSILON
@@ -85,7 +83,7 @@ class XGPlayerConfig:
 
     def prior_for(self, position: str | None) -> int:
         """
-        The shrinkage to fit this position's players with.
+        The value of `n_goals_prior` for this position.
 
         Raises:
             ValueError: `n_goals_prior` is per position and `position` is None
@@ -112,22 +110,19 @@ class XGPlayerConfig:
 
 class XGPlayerModel:
     """
-    Who takes a share of a team's goals, read from expected goals and assists.
+    Each player's share of their team's goals, estimated from their xG and xA.
 
-    The same conjugate Dirichlet update as `ConjugatePlayerModel` - and its
-    prior, its minutes scaling and its time weighting - over a different count.
-    Where that model asks what fraction of its team's goals a player scored,
-    this one asks what fraction of its expected goals the player was expected to
-    score.
+    This uses the same Dirichlet update, prior, minutes scaling and time weighting
+    as `ConjugatePlayerModel`, but fits to expected goals and assists rather than
+    actual ones.
 
-    Not purely, though: `goal_weight` mixes a small fraction of what the player
-    actually did back into the target - `DEFAULT_XG_GOAL_WEIGHT` of it - because
-    at player level, unlike team level, that measures better than either alone.
+    A small weight (`goal_weight`) is also given to actual goals and assists. For
+    players, unlike teams, the combination gives better predictions than either
+    alone.
 
-    **Every match counts.** A goalless match tells the goals model nothing
-    about who its team's scorers are, and `scale_goals_by_minutes` drops it. A
-    goalless match still has expected goals in it, so it is still evidence.
-    A fifth to a quarter of team-matches are goalless.
+    An advantage of using xG is that matches where the team didn't score are still
+    informative. `ConjugatePlayerModel` has to ignore them, which is a fifth to a
+    quarter of each team's matches.
     """
 
     def __init__(self, config: XGPlayerConfig | None = None) -> None:
@@ -136,8 +131,8 @@ class XGPlayerModel:
         self.prior: FloatArray | None = None
         self.posterior: FloatArray | None = None
         self.mean_probabilities: FloatArray | None = None
-        # What a unit of expected goals, and one of expected assists, was worth
-        # in the window fitted - 1.0 each when `calibrate` is off.
+        # Actual goals per expected goal, and actual assists per expected assist, in
+        # the training data. Both are 1.0 when `calibrate` is off.
         self.finishing = 1.0
         self.creation = 1.0
 
@@ -167,21 +162,19 @@ class XGPlayerModel:
 
     def _involvement_counts(self, data: PlayerFitData) -> FloatArray:
         """
-        What this model is fitted to: (scoring, assisting, neither), per match.
+        The (scoring, assisting, neither) counts to fit to, for each match.
 
-        The same shape and meaning as `PlayerFitData["y"]`, in expected goals
-        rather than goals, so `scale_goals_by_minutes` handles it unchanged. The
-        three sum to the team's expected goals in the match, which is what makes
-        the fitted numbers a share of one goal; only that total is read
-        downstream, so the third entry is left exact rather than clipped where a
-        player was expected to be involved in more than his team was.
+        These have the same shape and meaning as `PlayerFitData["y"]`, but for
+        expected goals, so `scale_goals_by_minutes` can be used unchanged. The three
+        sum to the team's expected goals in the match. "Neither" can be negative, if
+        a player's xG and xA add up to more than their team's xG. It is not clipped,
+        so that the total stays correct.
 
-        A match with no expected goals recorded is zeroed, which is how
-        `scale_goals_by_minutes` is already told a match carries nothing. The
-        same test excludes a padding row, whose team expected goals are zero -
-        see `features.blank_player_row`.
+        Matches with no expected goals recorded are set to zero, so that
+        `scale_goals_by_minutes` ignores them. This also excludes padding rows,
+        which have zero team expected goals (see `features.blank_player_row`).
 
-        Records the calibration it applied on `finishing` and `creation`.
+        Sets `finishing` and `creation` to the calibration factors used.
         """
         missing = [
             key
@@ -218,9 +211,8 @@ class XGPlayerModel:
         total = np.where(recorded, team_expected, 0.0)
         counts = np.stack([scoring, assisting, total - scoring - assisting], axis=2)
         if self.config.goal_weight:
-            # Mixed per match, and only over the matches this model can see, so
-            # the weight is what it says it is rather than also standing in
-            # wherever the expected goals are missing.
+            # Only use actual goals from matches with expected goals recorded, so
+            # they don't have a larger effective weight where xG is missing.
             counts = (1.0 - self.config.goal_weight) * counts + (
                 self.config.goal_weight * np.where(recorded[..., None], goals, 0.0)
             )
@@ -229,7 +221,7 @@ class XGPlayerModel:
     def _calibration(
         self, data: PlayerFitData, recorded: np.ndarray
     ) -> tuple[float, float]:
-        """What a unit of expected goals, and one of expected assists, was worth."""
+        """Actual goals per expected goal, and actual assists per expected assist."""
         if not self.config.calibrate:
             return 1.0, 1.0
         goals = np.asarray(data["y"], dtype=float)

@@ -1,8 +1,8 @@
 """
 Transfer strategies: one module per way of choosing a gameweek's transfers.
 
-`StrategySet.name_for` is the single place that decides which one a move needs -
-both when the search runs and when the progress bar is sized.
+`StrategySet.name_for` decides which one to use for a move, both when running the
+search and when setting the length of the progress bar.
 """
 
 from collections.abc import Callable, Mapping
@@ -27,9 +27,9 @@ TRANSFER_STRATEGIES: dict[str, Callable[[], TransferStrategy]] = {
     "single": SingleTransferStrategy,
 }
 
-# How many players change decides how the search is done: one or two can be
-# enumerated exhaustively, more are searched by a genetic algorithm, and a chip
-# that rebuilds the squad goes to a whole-squad optimizer.
+# The strategy depends on the number of transfers: one or two are searched
+# exhaustively, more with a genetic algorithm, and wildcards and free hits with a
+# whole-squad optimizer.
 _BY_TRANSFER_COUNT = {0: "none", 1: "single", 2: "double"}
 _MANY_TRANSFERS = "genetic"
 _REBUILD = "full_squad"
@@ -40,9 +40,9 @@ class StrategySet:
     """
     Which strategy handles which move.
 
-    Held as names rather than as built strategies so that the whole set survives
-    a fork or a pickle - the transfer search hands it to worker processes, which
-    build their own strategies from it.
+    Stores the names of strategies, rather than instances of them, so that it can be
+    passed to the transfer search's worker processes, which create their own
+    instances.
     """
 
     by_transfer_count: Mapping[int, str] = field(

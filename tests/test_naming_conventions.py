@@ -1,9 +1,9 @@
 """
-The naming conventions in CodingConventions.md, enforced.
+Check the naming conventions in CodingConventions.md.
 
-A gameweek is `gameweek`, a list of them is `gameweeks`, a count of them is
-`n_gameweeks`, and a position or chip is written as its enum. None of those
-fail at runtime if broken, so they are asserted here instead.
+A gameweek is `gameweek`, a list of them is `gameweeks`, the number of them is
+`n_gameweeks`, and positions and chips use their enums. The code would still run if
+these weren't followed, so we check them here.
 """
 
 import ast
@@ -14,19 +14,16 @@ import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "airsenal"
 
-# Position is a StrEnum, so a bare literal works and neither the tests nor the type
-# checker notice one. These two modules are the boundary and keep their literals:
-# game/enums.py defines them, and game/mappings.py maps the FPL API's own integers
-# and abbreviations - including "MID" for Middlesbrough, which is a club, not a
-# midfielder.
+# Position is a StrEnum, so strings also work and aren't found by the type checker.
+# Two modules are allowed to use strings: game/enums.py, which defines the positions,
+# and game/mappings.py, which has the names used by the FPL API (including "MID" for
+# Middlesbrough).
 POSITION_LITERALS = {"GKP", "DEF", "MID", "FWD"}
 POSITION_LITERAL_EXEMPT = {"game/enums.py", "game/mappings.py"}
 
-# Chip is a StrEnum too. game/enums.py defines the values. The rest are not chip
-# references at all: game/mappings.py and
-# apply/transfers.py hold the FPL API's own spellings - the ones it puts in
-# `active_chip` and the fields its transfers endpoint takes - and the strings in
-# export/db_dump.py are Transaction column names being written to a CSV header.
+# Chip is also a StrEnum, and is defined in game/enums.py. The other modules allowed to
+# use strings are game/mappings.py and apply/transfers.py, which have the names used by
+# the FPL API, and export/db_dump.py, which has the Transaction table's column names.
 CHIP_LITERALS = {"wildcard", "free_hit", "bench_boost", "triple_captain"}
 CHIP_LITERAL_EXEMPT = {
     "game/enums.py",
@@ -51,12 +48,12 @@ BANNED_PARAMETERS = {
 
 
 def squashed(name):
-    """A name with the separators taken out, so spellings of it compare equal."""
+    """Remove separators, so different ways to write the same name are equal."""
     return name.lower().replace("_", "").replace("-", "")
 
 
-# The same names in every other spelling: `weeks_ahead`, `WeeksAhead` and
-# `--weeks-ahead` are all banned.
+# Other ways to write the same names are also banned, such as `weeks_ahead`,
+# `WeeksAhead` and `--weeks-ahead`.
 BANNED_SPELLINGS = {squashed(old): new for old, new in BANNED_PARAMETERS.items()}
 
 
@@ -92,15 +89,14 @@ def test_no_banned_parameter_names(path):
     assert not offenders, "\n".join(offenders)
 
 
-# A gameweek is spelled out, in every name and in every part of one: `gameweek`,
-# `gameweeks`, `n_gameweeks`, and where a qualifier is needed `gameweek_start` or
-# `bench_boost_gameweek`. `week` counts as an abbreviation too: nothing in the
-# package measures a calendar week.
+# Gameweek is always written in full, such as `gameweek`, `n_gameweeks`,
+# `gameweek_start` or `bench_boost_gameweek`. `week` is also not allowed, as we never
+# use calendar weeks.
 GAMEWEEK_ABBREVIATIONS = {"gw", "gws", "week", "weeks"}
 
 
 def name_parts(name):
-    """The words in a name, whether it is snake_case, CamelCase or a --flag."""
+    """The words in a snake_case, CamelCase or --flag name."""
     parts = []
     for chunk in re.split(r"[-_]", name.lstrip("-")):
         parts += re.findall(r"[A-Z]+(?![a-z])|[A-Z][a-z]*|[a-z]+|\d+", chunk)
@@ -112,7 +108,7 @@ def abbreviates_gameweek(name):
 
 
 def named_nodes(tree):
-    """Every name a module introduces, and the CLI flags it spells out."""
+    """Every name defined in a module, and its command line options."""
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             yield node.name, node.lineno
@@ -130,7 +126,7 @@ def named_nodes(tree):
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_no_banned_names_in_any_spelling(path):
-    """A banned name stays banned as a type alias, a property or a flag."""
+    """Banned names can't be used for anything, including types and options."""
     offenders = [
         f"{path.relative_to(SRC)}:{lineno} {name} "
         f"- use {BANNED_SPELLINGS[squashed(name)]}"
@@ -143,10 +139,9 @@ def test_no_banned_names_in_any_spelling(path):
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_a_gameweek_is_never_abbreviated(path):
     """
-    Nothing is named `gw` or `week`, in any part of any name.
+    No names include `gw` or `week`.
 
-    The checks above and `tests/test_argument_order.py` match whole names, so
-    this is what catches a name such as `next_gw`.
+    The other checks only look at whole names, so wouldn't find `next_gw`, for example.
     """
     tree = ast.parse(path.read_text())
     named = list(named_nodes(tree))

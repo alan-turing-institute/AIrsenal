@@ -1,10 +1,9 @@
 """
-Every point component, against a real database, and one nobody registered.
+Tests for every point component, using the small test database.
 
-Parametrized over `POINT_COMPONENTS`, so adding a component to the table gets it
-fitted here for free. The last two tests check that a component written outside
-the package reaches a real prediction run, and that turning one off changes the
-answer.
+These run for everything in `POINT_COMPONENTS`, so new components are tested
+automatically. The last two tests check that components from outside the package can be
+used, and that turning one off changes the predictions.
 """
 
 import math
@@ -56,11 +55,10 @@ def test_every_component_fits_and_answers(pipeline_db, name):
 @pytest.mark.parametrize("name", sorted(POINT_COMPONENTS))
 def test_no_component_pays_a_player_who_did_not_appear(pipeline_db, name):
     """
-    Zero minutes is zero points, whatever the component.
+    Every component gives zero points for zero minutes.
 
-    The points calculation relies on this: a player with no recent minutes is
-    predicted zero by short-circuiting, and that has to agree with what the
-    components would have said.
+    The points calculation relies on this, as it doesn't use the components for players
+    with no recent minutes.
     """
     component = build_point_component(name).fit(FIT_GAMEWEEK, FIT_SEASON, pipeline_db)
     for position in Position:
@@ -70,7 +68,7 @@ def test_no_component_pays_a_player_who_did_not_appear(pipeline_db, name):
 
 
 class DoubleAppearance:
-    """A component no table knows about: two points for turning up at all."""
+    """A component that isn't in the table: two points for any appearance."""
 
     name = "double_appearance"
 
@@ -87,10 +85,9 @@ class DoubleAppearance:
 
 def test_a_component_no_table_knows_about_can_be_predicted_with(pipeline_db):
     """
-    What makes this a pluggable kind rather than a fixed list.
+    A component doesn't need to be in the table to be used.
 
-    The same promise `tests/e2e/test_pipeline_composition.py` makes for the
-    optimizers: a class written in a notebook drops straight in.
+    So you can define your own in a notebook, for example.
     """
     component = DoubleAppearance()
     tag = make_predictedscore_table(
@@ -108,13 +105,13 @@ def test_a_component_no_table_knows_about_can_be_predicted_with(pipeline_db):
         select(PlayerPrediction.predicted_points).where(PlayerPrediction.tag == tag)
     ).all()
     assert points
-    # the only component in the run, so every player who plays is worth two
+    # there are no other components, so everyone who plays gets two points
     assert set(points) <= {0.0, 2.0}
     assert 2.0 in set(points)
 
 
 def test_turning_a_component_off_leaves_it_out_of_the_total(pipeline_db):
-    """`PointsConfig` decides what a run predicts by naming its components."""
+    """`PointsConfig` sets which components are included."""
     assert PointsConfig().component_names() == list(POINT_COMPONENTS)
     without = PointsConfig(bonus=False).component_names()
     assert "bonus" not in without
@@ -145,5 +142,5 @@ def test_turning_a_component_off_leaves_it_out_of_the_total(pipeline_db):
         )
         for label, tag in tags.items()
     }
-    # bonus points are never negative, so dropping them can only lose points
+    # bonus points are never negative, so the total must be lower without them
     assert totals["no_bonus"] < totals["all"]

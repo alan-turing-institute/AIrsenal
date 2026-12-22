@@ -21,8 +21,8 @@ class PlayerFitData(TypedDict):
     `minutes` are rectangular and `nplayer`/`nmatch` are their dimensions.
     """
 
-    # Which position's players these are, for a hyperparameter that differs by
-    # position. Absent only from training data a caller assembled itself.
+    # The players' position, for hyperparameters that differ by position. Always
+    # present unless the caller assembled its own training data.
     position: NotRequired[str]
     # (n_players,) the players these rows are about, sorted
     player_ids: np.ndarray
@@ -34,17 +34,16 @@ class PlayerFitData(TypedDict):
     # (goals, assists, neither). The three sum to the goals the player's team
     # scored in that match.
     y: np.ndarray
-    # (3,) Dirichlet prior concentrations over that same last axis. Strictly
-    # positive, or a model that builds a real Dirichlet from it cannot be fitted.
+    # (3,) Dirichlet prior concentrations over that same last axis. Must be
+    # strictly positive to define a valid Dirichlet distribution.
     alpha: np.ndarray
     # (n_players, n_matches) years between the match and the gameweek being
     # predicted, for a model that weights recent matches more heavily
     time_diff: np.ndarray
-    # (n_players, n_matches) the expected goals and expected assists the player
-    # was credited with in that match, and the expected goals of their whole
-    # team, which is what a share of one is a share of. `nan` where none were
-    # recorded. Present whenever the training data came from the database; a
-    # model that wants them has to cope with a caller that assembled its own.
+    # (n_players, n_matches) the player's expected goals and expected assists in
+    # that match, and the total expected goals of their team. `nan` where not
+    # recorded. Always present in training data from the database, but models
+    # should handle them being missing from data a caller assembled itself.
     expected_goals: NotRequired[np.ndarray]
     expected_assists: NotRequired[np.ndarray]
     team_expected_goals: NotRequired[np.ndarray]
@@ -65,24 +64,24 @@ class TeamFitData(TypedDict):
     time_diff: np.ndarray
     neutral_venue: np.ndarray
     game_weights: np.ndarray
-    # FIFA ratings per team name, absent when fitting without them. A promoted
-    # team has no results, so its ratings are what `add_new_team` stands in with.
+    # FIFA ratings per team name, absent when fitting without them. `add_new_team`
+    # uses them for promoted teams, which have no results to fit to.
     team_covariates: NotRequired[dict[str, np.ndarray]]
-    # Expected goals for each side of each match, `nan` where none were
-    # recorded. Present whenever the training data came from the database; a
-    # model that wants them has to cope with a caller that assembled its own.
+    # Expected goals for each side of each match, `nan` where not recorded.
+    # Always present in training data from the database, but models should handle
+    # them being missing from data a caller assembled itself.
     home_expected_goals: NotRequired[np.ndarray]
     away_expected_goals: NotRequired[np.ndarray]
 
 
 def no_expected_goals_message(model: str, instead: str) -> str:
     """
-    Why a model fitted to expected goals has none to fit to, and what to do.
+    The error message for when there are no expected goals to fit a model to.
 
     Args:
         model: The class that cannot be fitted.
-        instead: The flag naming a model fitted to goals, which any season can
-            be fitted with.
+        instead: The flag to select a model fitted to goals instead, which works
+            for any season.
     """
     return (
         f"No match in the training data has expected goals recorded, so there "
@@ -95,12 +94,12 @@ def no_expected_goals_message(model: str, instead: str) -> str:
 @dataclass(frozen=True, eq=False)
 class PlayerInvolvement:
     """
-    How each player shares in one of their team's goals.
+    Each player's probability of scoring, assisting, or neither, per team goal.
 
-    Per goal and for a full match, so the points calculation scales by the
-    fraction of the match played. The three shares sum to one per player.
+    These are for a full match, so the points calculation scales them by the
+    fraction of the match played. The three shares sum to one for each player.
 
-    Not comparable with `==` - the fields are arrays - hence `eq=False`.
+    `eq=False` because the fields are arrays, which can't be compared with `==`.
     """
 
     # (n_players,) the players these shares are about
@@ -145,8 +144,8 @@ class PlayerModel(Protocol):
         """
         Fit to the data, using the hyperparameters given at construction.
 
-        Deliberately takes no `**kwargs`, so a hyperparameter a model does not
-        implement is an error rather than something it silently swallows.
+        Deliberately takes no `**kwargs`, so passing a hyperparameter the model does
+        not have is an error, rather than being silently ignored.
         """
         ...
 
@@ -154,8 +153,7 @@ class PlayerModel(Protocol):
         """
         Each fitted player's share of scoring, assisting, or neither, for a goal.
 
-        A share, not necessarily a probability: a model that arrives at one
-        without a posterior satisfies this too.
+        The shares do not have to come from a probabilistic model.
         """
         ...
 
@@ -164,9 +162,9 @@ class TeamModel(Protocol):
     """
     A model of how teams perform, that can be fitted to past results.
 
-    What it predicts is not here: `ScorelineTeamModel` gives a distribution over
-    goal counts, and `ExpectedGoalsTeamModel` only a mean. This is what they have
-    in common, and what `get_fitted_team_model` needs.
+    This is the shared interface that `get_fitted_team_model` needs. Predictions
+    are defined by its two subclasses: `ScorelineTeamModel` predicts a distribution
+    over goal counts, and `ExpectedGoalsTeamModel` only a mean.
     """
 
     @property
@@ -185,23 +183,22 @@ class TeamModel(Protocol):
 
     def add_new_team(self, team_name: str, **kwargs: Any) -> None:
         """
-        Teach the model a team that has no results to fit to, such as a promoted one.
+        Add a team with no results to fit to, such as a promoted one, to the model.
 
         Called after `fit`, once per unknown team. `team_covariates` is passed as
-        a keyword when the model is being fitted with FIFA ratings; a model that
-        does not use covariates ignores it.
+        a keyword when fitting with FIFA ratings, and should be ignored by models
+        that do not use covariates.
         """
         ...
 
 
 class ScorelineTeamModel(TeamModel, Protocol):
     """
-    A team model that gives a whole distribution over goal counts.
+    A team model that predicts a probability distribution over goal counts.
 
-    What the points calculation needs: expected attacking points come from a
-    multinomial over however many goals the team scores, and a clean sheet is
-    the probability of the opponent scoring none, so a mean is not enough. Every
-    model in `TEAM_MODELS` is one of these.
+    Every model in `TEAM_MODELS` must be one of these. The points calculation needs
+    the probability of each goal count, not just the mean, e.g. a clean sheet
+    depends on the probability that the opponent scores none.
     """
 
     def predict_score_n_proba(
@@ -210,8 +207,8 @@ class ScorelineTeamModel(TeamModel, Protocol):
         """
         The probability of `team` scoring each goal count in `n` against `opponent`.
 
-        Returns an array the same length as `n`. `home` says which side of the
-        fixture `team` is on.
+        Returns an array the same length as `n`. `home` is True if `team` is the
+        home side.
         """
         ...
 
@@ -231,10 +228,10 @@ class ExpectedGoalsTeamModel(TeamModel, Protocol):
     """
     A team model that predicts only how many goals a team will score on average.
 
-    An xG model fitted to a continuous quantity has no natural distribution over
-    goal *counts*. The wrappers in `team_models/scorelines.py` turn one of these
-    into a `ScorelineTeamModel`: `PoissonScorelines` reads the mean as a Poisson,
-    and `ConwayMaxwellScorelines` gives the spread of the counts a measured value.
+    For example, a model fitted to xG, which is continuous, does not directly give
+    a distribution over goal *counts*. The wrappers in `team_models/scorelines.py`
+    turn one of these into a `ScorelineTeamModel`: `PoissonScorelines` uses a Poisson
+    distribution, and `ConwayMaxwellScorelines` one with an adjustable spread.
     """
 
     def predict_expected_goals(
@@ -243,7 +240,7 @@ class ExpectedGoalsTeamModel(TeamModel, Protocol):
         """
         How many goals `team` is expected to score against `opponent`.
 
-        `home` says which side of the fixture `team` is on.
+        `home` is True if `team` is the home side.
         """
         ...
 
@@ -253,9 +250,9 @@ class MinutesDistribution:
     """
     The minutes a player might play in one fixture, and how likely each is.
 
-    `weights` line up with `minutes` and sum to one. A model with nothing but a
-    sample of recent appearances weights them equally; one that can say a start
-    is likelier than a substitute appearance weights it more.
+    `weights` has one entry per value in `minutes`, and sums to one. For example, a
+    model could weight all of a player's recent appearances equally, or give more
+    weight to starting than to coming on as a substitute.
     """
 
     minutes: tuple[float, ...]
@@ -283,7 +280,7 @@ class MinutesDistribution:
 
     @classmethod
     def uniform(cls, minutes: Iterable[float]) -> "MinutesDistribution":
-        """Every value equally likely - a sample of appearances, not a model of one."""
+        """A distribution where every value in `minutes` is equally likely."""
         values = tuple(float(value) for value in minutes)
         if not values:
             msg = "A minutes distribution needs at least one possible value"
@@ -292,7 +289,7 @@ class MinutesDistribution:
 
     @property
     def expected_minutes(self) -> float:
-        """The mean, which is what a minutes prediction is scored against."""
+        """The mean number of minutes."""
         return self.expectation(lambda minutes: minutes)
 
     def expectation(self, quantity: Callable[[float], float]) -> float:
@@ -303,7 +300,7 @@ class MinutesDistribution:
         )
 
     def probability_between(self, low: float, high: float) -> float:
-        """How much weight falls in `[low, high)`, for scoring against a band."""
+        """The probability that minutes played is in the interval `[low, high)`."""
         return sum(
             weight
             for minutes, weight in zip(self.minutes, self.weights, strict=True)
@@ -316,19 +313,17 @@ class MinutesRequest:
     """
     Everything a minutes model needs to predict one player's minutes.
 
-    Read as at `root_gameweek` - the gameweek being predicted *from* - so a
-    model must not look at a match played in it or later. `fixture_gameweek` is
-    the one being predicted for, which is the same thing for a one-gameweek
-    window and later for the rest of a longer one.
+    `root_gameweek` is the gameweek being predicted *from*: a model must not use
+    matches played in it or later. `fixture_gameweek` is the gameweek being
+    predicted *for*, which is the same or later.
     """
 
     player: Player
     root_gameweek: int
     fixture_gameweek: int
     season: str
-    # How many gameweeks the run covers. A model that reads recent appearances
-    # has to decide how far back to look, and looking back as far as the run
-    # looks forward is one reasonable answer.
+    # How many gameweeks are being predicted. Models can use this to decide how
+    # many past appearances to look at.
     n_gameweeks: int
     dbsession: Session
 
@@ -340,7 +335,7 @@ class MinutesModel(Protocol):
         """
         The minutes this player might play, and how likely each is.
 
-        Called once per player per prediction run, not once per fixture: what
+        Called once per player per gameweek, not once per fixture: anything that
         varies by fixture is handled by the points calculation.
         """
         ...
@@ -349,13 +344,12 @@ class MinutesModel(Protocol):
 @dataclass(frozen=True, kw_only=True)
 class ComponentRequest:
     """
-    Everything a component of a score needs to say how many points it expects.
+    Everything a point component needs to predict points for one player and fixture.
 
-    One player, one fixture, one number of minutes. `minutes` is a value the
-    minutes model thinks possible rather than a prediction: the points
-    calculation asks each component once per possible value and takes the
-    expectation over them, so a component is a function of minutes and does not
-    need to know how likely they were.
+    `minutes` is one of the possible values from the minutes model, not its mean.
+    Each component is called once per possible value, and the points calculation
+    averages the results, so components do not need to know how likely each value
+    is.
     """
 
     player_id: int
@@ -372,25 +366,24 @@ class ComponentRequest:
 
 class PointComponent(Protocol):
     """
-    One part of an FPL score, fitted to past seasons and then asked what it expects.
+    Predicts one part of a player's FPL score, such as bonus points.
 
-    A component is only ever asked about what it can answer, so it takes the
-    whole `ComponentRequest` and reads the parts it needs: bonus points depend
-    on the player and the minutes, a clean sheet on the opponent's goals, and
-    appearance points on nothing but the minutes.
+    Every component is given the whole `ComponentRequest`, and uses the parts it
+    needs. For example, bonus points depend on the player and their minutes, but
+    appearance points only on minutes.
     """
 
     @property
     def name(self) -> str:
-        """What this component is called, in a config and in a score breakdown."""
+        """The component's name, used in configs and score breakdowns."""
         ...
 
     def fit(self, gameweek: int, season: str, dbsession: Session) -> "PointComponent":
         """
         Fit to everything before `gameweek`, and return self.
 
-        A component with nothing to fit - appearance points are a rule, not an
-        average - returns itself unchanged.
+        A component with nothing to fit, such as appearance points, returns itself
+        unchanged.
         """
         ...
 
@@ -404,9 +397,9 @@ class PointsFitRequest:
     """
     The window a points model is fitted for.
 
-    Everything is fitted as at `min(gameweeks)` - the gameweek being predicted
-    *from* - so that nothing sees a match played later than that, whichever
-    gameweek of the window a fixture is in.
+    Everything is fitted using only matches from before `min(gameweeks)`, the
+    gameweek being predicted *from*, including when predicting fixtures later in
+    the window.
     """
 
     gameweeks: list[int]
@@ -420,8 +413,8 @@ class PointsRequest:
 
     player: Player
     fixture: Fixture
-    # The gameweek being predicted from, which is `min(gameweeks)` of the window
-    # the model was fitted for and not the fixture's own gameweek.
+    # The gameweek being predicted from: `min(gameweeks)` of the window the model
+    # was fitted for, not the fixture's own gameweek.
     root_gameweek: int
     season: str
     dbsession: Session
@@ -440,20 +433,18 @@ class PointsPrediction:
     """
     What a points model expects a player to score in one fixture.
 
-    Only `expected_points` is required, and nothing a model has to justify: how
-    it arrived at one is its own business, which is what lets a model with no
-    notion of minutes, involvement or components satisfy this.
+    Only `expected_points` is required, so a model does not need to have any notion
+    of minutes, involvement or components.
 
-    The rest is what a model *can* report about how it got there - not a
-    structure it must have. Whatever is filled in gets scored against what
-    actually happened; whatever is left as None is not held against it. A model
-    that reports minutes without owning a minutes model is welcome to.
+    The other fields are optional details of how the prediction was made. Any that
+    are filled in can be scored against what actually happened, and any left as
+    None are skipped, without counting against the model.
     """
 
     expected_points: float
     expected_minutes: float | None = None
-    # Rates rather than points, so a scorer can substitute the minutes actually
-    # played instead of the ones the model expected.
+    # Rates rather than points, so they can be scored using the minutes actually
+    # played instead of the predicted minutes.
     involvement: InvolvementShare | None = None
     # Expected points per component name, summing to `expected_points`.
     components: Mapping[str, float] | None = None
@@ -463,10 +454,10 @@ class PointsModel(Protocol):
     """
     Predicts how many points a player will score in a fixture.
 
-    The whole of prediction behind one seam. `ComponentPointsModel` is the
-    shipped one - a team model, a player model, a minutes model and a list of
-    components - but nothing here requires that shape: a model that regresses
-    points directly from whatever features it likes is a table entry beside it.
+    The default is `ComponentPointsModel`, which combines a team model, a player
+    model, a minutes model and a list of components. Other points models do not
+    need that structure, e.g. one could predict points directly by regression on
+    any set of features.
     """
 
     def fit(self, request: PointsFitRequest) -> "PointsModel":

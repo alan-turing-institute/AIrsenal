@@ -1,8 +1,8 @@
 """
 Filling the player table from the packaged season files.
 
-`test_the_packaged_file_still_has_the_keys_the_parser_reads` is the important one
-- it is what stops the small fixtures below drifting away from the real data.
+Most of these use made-up files, but
+`test_the_packaged_file_still_has_the_keys_the_parser_reads` checks a real one.
 """
 
 import json
@@ -25,8 +25,8 @@ SEASON = "2425"
 def dbsession():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
-    # `autoflush=False`, as `db.session.create_session` does, so a query does not
-    # see what the ingest has added and not yet committed.
+    # `autoflush=False`, as in `db.session.create_session`, so queries don't include
+    # rows that have been added but not committed
     session = sessionmaker(bind=engine, autoflush=False)()
     yield session
     session.close()
@@ -34,7 +34,7 @@ def dbsession():
 
 @pytest.fixture
 def players_file(tmp_path):
-    """A handful of players in the shape of a packaged season file."""
+    """A few players in the same format as a packaged season file."""
     path = tmp_path / f"player_summary_{SEASON}.json"
     path.write_text(
         json.dumps(
@@ -71,7 +71,7 @@ def test_the_opta_code_is_kept(dbsession, players_file):
 
 
 def test_a_player_without_an_opta_code_is_still_added(dbsession, players_file):
-    """The key is optional: 15/16 and 16/17 have no dump to build one from."""
+    """Opta codes are optional, as there are none for 15/16 and 16/17."""
     fill_player_table_from_file(players_file, SEASON, dbsession)
     player = dbsession.scalars(
         select(Player).where(Player.name == "No Opta Code")
@@ -80,7 +80,7 @@ def test_a_player_without_an_opta_code_is_still_added(dbsession, players_file):
 
 
 def test_running_it_twice_does_not_duplicate_anyone(dbsession, players_file):
-    """Seasons overlap, so every player is offered to this more than once."""
+    """The same player can be in several seasons."""
     fill_player_table_from_file(players_file, SEASON, dbsession)
     fill_player_table_from_file(players_file, SEASON, dbsession)
     assert len(dbsession.scalars(select(Player)).all()) == 3
@@ -88,9 +88,9 @@ def test_running_it_twice_does_not_duplicate_anyone(dbsession, players_file):
 
 def test_a_renamed_player_matches_on_opta_code(dbsession, tmp_path):
     """
-    The same person under two names is one row, found by opta code.
+    A player with two different names is matched by their opta code.
 
-    This is the whole reason the opta code is stored.
+    So they only have one row in the table.
     """
     first = tmp_path / "a.json"
     first.write_text(json.dumps([{"name": "Bukayo Saka", "opta_code": "p1"}]))
@@ -103,7 +103,7 @@ def test_a_renamed_player_matches_on_opta_code(dbsession, tmp_path):
 
 
 def test_a_renamed_player_keeps_the_other_name(dbsession, tmp_path):
-    """The season's other files name the player the way its summary does."""
+    """The other files for that season use the same name for the player."""
     first = tmp_path / "a.json"
     first.write_text(json.dumps([{"name": "Mitoma Kaoru", "opta_code": "p1"}]))
     second = tmp_path / "b.json"
@@ -165,11 +165,10 @@ def test_find_player_in_table_returns_none_for_a_stranger(dbsession):
 
 def test_the_packaged_file_still_has_the_keys_the_parser_reads():
     """
-    The fixtures above are hand-written, so this checks them against reality.
+    Check that a real file has the "name" and "opta_code" keys.
 
-    `fill_player_table_from_file` reads "name" and, optionally, "opta_code". If a
-    future dump stops providing them, the tests above would keep passing while
-    `airsenal db create` silently produced nameless players.
+    These are needed by `fill_player_table_from_file`. The tests above use made-up
+    files, so would still pass if the real ones changed.
     """
     packaged = json.loads(data_file(f"player_summary_{SEASON}.json").read_text())
     assert packaged, "packaged season file is empty"
@@ -179,6 +178,6 @@ def test_the_packaged_file_still_has_the_keys_the_parser_reads():
 
 @pytest.mark.parametrize("season", ["2324", "2425", "2526"])
 def test_every_player_in_a_default_season_has_an_opta_code(season):
-    """Without one, a renamed player becomes a second row. See `opta_code`."""
+    """Without one, a player whose name changes would have two rows."""
     packaged = json.loads(data_file(f"player_summary_{season}.json").read_text())
     assert all(entry.get("opta_code") for entry in packaged)

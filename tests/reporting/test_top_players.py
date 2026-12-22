@@ -1,4 +1,4 @@
-"""Filtering the top-predicted-points table."""
+"""Tests for filtering the table of players with the most predicted points."""
 
 from airsenal.reporting import top_players
 from airsenal.reporting.top_players import get_top_predicted_points, within_price
@@ -26,7 +26,7 @@ def test_no_cap_keeps_everyone():
 
 
 def test_consecutive_players_over_the_cap_are_all_dropped():
-    """Two adjacent players over the cap are both dropped, not just the first."""
+    """Every player over the maximum price is removed, not just the first."""
     kept = within_price(
         predictions(150, 160, 50), max_price=100, gameweek=1, season="2526"
     )
@@ -43,13 +43,13 @@ def test_a_player_exactly_on_the_cap_is_kept():
 
 
 def test_a_player_with_no_price_is_kept():
-    """None means unknown, not free - dropping them would hide a real player."""
+    """Players are kept if we don't know their price."""
     kept = within_price(predictions(None, 150), 100, 1, "2526")
     assert [p.name for p, _ in kept] == ["p0"]
 
 
 def test_the_latest_predictions_are_those_for_the_season_asked_for(monkeypatch):
-    """Without a tag, the latest one is looked up in the season being shown."""
+    """If no tag is given, the latest one from that season is used."""
     dbsession = object()
     lookups = []
 

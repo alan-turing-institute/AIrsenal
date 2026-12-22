@@ -1,10 +1,9 @@
 """
-Fitting a player model, and the minute-scaling it fits on.
+Tests for fitting player models, and scaling goals by minutes.
 
-The table itself is in test_models.py; every entry of it is fitted against the
-small seeded database in tests/e2e/test_player_models.py. What is here is the
-arithmetic - scaling and the conjugate posterior - plus the one `slow` fit
-against two full seasons of real data.
+These check the calculations for scaling and the conjugate model, with one `slow` test
+using two seasons of real data. tests/e2e/test_player_models.py fits every model using a
+small database.
 """
 
 import numpy as np
@@ -23,9 +22,9 @@ from tests.conftest import past_data_session_scope
 
 def test_scale_goals_by_minutes():
     """
-    Scaling goal involvements by minutes played shrinks the "neither" count.
+    Scaling goal involvements by minutes played reduces the "neither" count.
 
-    It falls by the fraction of minutes the player was not on the pitch for.
+    It is reduced by the fraction of minutes the player was not on the pitch.
     """
     goals = np.zeros((2, 2, 3))
     goals[0, :, :] = np.array([[0, 0, 0], [1, 2, 3]])
@@ -37,9 +36,9 @@ def test_scale_goals_by_minutes():
 
 def test_a_player_in_no_goalless_match_scales_to_nothing():
     """
-    A player who was never on the pitch for a goal contributes no counts.
+    A player who was never on the pitch for a goal has zero for all their counts.
 
-    Otherwise their zero-match average would be a division by zero.
+    This checks that we don't divide by zero matches when calculating their average.
     """
     goals = np.zeros((2, 2, 3))
     goals[0, :, :] = np.array([[1, 0, 0], [0, 1, 0]])  # involved in two goals
@@ -82,7 +81,7 @@ def test_fit_conjugate_player_model():
     pm = pm.fit(data)
     assert (pm.posterior == np.array([[1, 2, 3], [3, 2, 1]])).all()
 
-    # A different prior means a different model object, not a different fit call.
+    # The prior is set when creating the model, so changing it needs a new one.
     pm = ConjugatePlayerModel(ConjugatePlayerConfig(n_goals_prior=3, epsilon=None))
     pm = pm.fit(data)
     assert (pm.posterior == np.array([[2, 3, 4], [4, 3, 2]])).all()
@@ -94,16 +93,16 @@ def test_get_fitted_player_model(model):
     """
     Fit a player model against two full seasons.
 
-    The "does it still work on real data" check, marked `slow` so it runs in its
-    own CI step. tests/e2e/test_player_models.py asserts more against the small
-    e2e database, over every entry of the table.
+    This checks that it works with real data, and is `slow` so has its own CI step.
+    tests/e2e/test_player_models.py has more checks of every model, with a small
+    database.
     """
     with past_data_session_scope() as ts:
         fitted = fit_player_data("FWD", 12, "1819", model=model, dbsession=ts)
         assert isinstance(fitted, pd.DataFrame)
         assert len(fitted) > 0
-        # The three outcomes partition a goal, so they must sum to one per player.
-        # A model can fit without error and still return nothing.
+        # The three probabilities must add up to one for every player. Also check that
+        # there are some players, as a model could fit without returning any.
         probabilities = fitted[["prob_score", "prob_assist", "prob_neither"]]
         assert np.allclose(probabilities.sum(axis=1), 1.0, atol=1e-5)
         assert (probabilities >= 0).all().all()

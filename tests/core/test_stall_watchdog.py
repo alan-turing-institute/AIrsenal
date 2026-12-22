@@ -1,8 +1,8 @@
 """
-The stall watchdog, which is the only thing that says where a run stopped.
+Tests for the watchdog, which reports where a stalled worker is stuck.
 
-A wedged worker stays alive, so the parent sees nothing wrong and the run simply
-stops making progress.
+A stuck worker is still alive, so without this there is no error and the run just stops
+making progress.
 """
 
 import threading
@@ -25,7 +25,7 @@ def test_dump_names_the_worker_and_shows_its_stack(tmp_path) -> None:
     assert "worker-7" in path.name
     assert "worker-7" in text
     assert "on a single task" in text
-    # the dump is a traceback, and this test is somewhere in it
+    # the traceback includes this test
     assert "test_dump_names_the_worker_and_shows_its_stack" in text
 
 
@@ -55,7 +55,7 @@ def test_stays_quiet_while_tasks_keep_finishing(tmp_path) -> None:
 
 
 def test_dumps_again_only_after_the_next_task(tmp_path) -> None:
-    """One dump per stalled task, not one every five seconds."""
+    """Each stalled task is only reported once."""
     watchdog = StallWatchdog("worker-2", seconds=0, directory=tmp_path / "stalls")
     watchdog.busy()
     assert watchdog._should_dump()
@@ -65,7 +65,7 @@ def test_dumps_again_only_after_the_next_task(tmp_path) -> None:
 
 
 def test_waiting_for_work_is_not_a_stall(tmp_path) -> None:
-    """A worker idle at the tail of a run is not hung, and is not dumped."""
+    """A worker with nothing left to do at the end of a run is not reported."""
     directory = tmp_path / "stalls"
     watchdog = StallWatchdog("worker-4", seconds=0, directory=directory)
     watchdog.idle()

@@ -1,10 +1,9 @@
 """
 Points models: one module per way of predicting what a player will score.
 
-`POINTS_MODELS` maps a `--points-model` name to a zero-argument factory. This is
-the seam the rest of prediction is behind: a team model, a player model, a
-minutes model and the components are how `ComponentPointsModel` happens to
-work, not something every points model has to have.
+`POINTS_MODELS` maps a `--points-model` name to a zero-argument factory. The
+team, player and minutes models and the point components are specific to
+`ComponentPointsModel`: other points models do not need to have them.
 """
 
 from collections.abc import Callable
@@ -37,10 +36,9 @@ def build_points_model(
     """
     The named points model, built from the flags that describe its parts.
 
-    A team, player and minutes model are what `ComponentPointsModel` is made of,
-    not what every points model has: naming a different one *and* a part of the
-    component model is refused rather than half-honoured, the same rule as
-    `--epsilon` on a team model that does no time weighting.
+    Every argument except `name` applies to `ComponentPointsModel` only. Setting
+    any of them for a different points model raises a `ConfigError`, rather than
+    being silently ignored.
     """
     if name == DEFAULT_POINTS_MODEL:
         return ComponentPointsModel(

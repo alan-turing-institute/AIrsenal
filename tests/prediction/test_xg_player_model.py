@@ -1,10 +1,8 @@
 """
-A player model fitted to expected goals rather than to goals.
+Tests for the player model fitted to expected goals.
 
-What it has to get right is that a share is a share of the team's expected
-goals, and that a chance counts whether or not it went in.
-`tests/e2e/test_player_models.py` fits it against a real database as one of the
-table entries.
+It predicts each player's share of their team's expected goals, so chances count whether
+or not they are scored. `tests/e2e/test_player_models.py` tests it with a database.
 """
 
 import numpy as np
@@ -20,9 +18,8 @@ from airsenal.prediction.player_models.xg import (
     XGPlayerModel,
 )
 
-# Nothing between the data and the fitted shares: no prior, no time weighting,
-# no calibration and no realised goals mixed in, so a test that asserts an
-# arithmetic result is asserting only what it says.
+# No prior, time weighting, calibration or actual goals, so that the shares can be
+# calculated directly from the expected goals.
 NO_TIME_WEIGHTING = XGPlayerConfig(
     epsilon=None, n_goals_prior=0, calibrate=False, goal_weight=0.0
 )
@@ -40,10 +37,9 @@ def fit_data(
     drop_expected=(),
 ):
     """
-    A training frame for `n_players` over `n_matches`, as a player model gets one.
+    Training data for a player model, with `n_players` and `n_matches`.
 
-    `goals` and `assists` default to the expected values rounded down, so a
-    caller that only cares about expected goals gets a consistent `y` for free.
+    By default `goals` and `assists` are the expected values rounded down.
     """
     expected_goals = np.asarray(expected_goals, dtype=float)
     expected_assists = np.asarray(expected_assists, dtype=float)
@@ -74,16 +70,16 @@ def fit_data(
 
 
 def shares(model):
-    """(prob_score, prob_assist) per player, which is what the fit is for."""
+    """(prob_score, prob_assist) for each player."""
     involvement = model.predict_involvement()
     return involvement.prob_score, involvement.prob_assist
 
 
 def test_a_share_is_of_the_teams_expected_goals():
     """
-    Two players, one expected to take a quarter of his team's chances.
+    One of the two players has a quarter of their team's expected goals.
 
-    With no prior and no scaling to argue about, the share is the arithmetic.
+    There is no prior or scaling, so this should be their share.
     """
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
@@ -96,17 +92,17 @@ def test_a_share_is_of_the_teams_expected_goals():
 
 def test_a_goalless_match_is_still_evidence():
     """
-    The whole point of the model.
+    Matches where the team doesn't score are still used by the model.
 
-    Both players create the same over four matches, but one team scored in every
-    one and the other in none. The goals model has nothing to say about the
-    second player; this one rates them the same.
+    Both players have the same expected goals, but one's team scored in all four matches
+    and the other's in none. They should have the same share, whereas a model fitted to
+    goals would have no data for the second player.
     """
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
         expected_assists=np.zeros((2, 4)),
         team_expected_goals=np.full((2, 4), 2.0),
-        # the second player's team never actually scored
+        # the second player's team never scored
         goals=np.array([[1.0] * 4, [0.0] * 4]),
         assists=np.zeros((2, 4)),
     )
@@ -127,10 +123,10 @@ def test_a_bigger_share_of_the_same_chances_rates_higher():
 
 def test_a_player_who_played_half_the_match_is_rated_per_ninety():
     """
-    The share is what the player would take over a full match.
+    A player's share is for a full match.
 
-    Same expected goals in half the minutes is twice the player, which is
-    `scale_goals_by_minutes` doing the same job it does for the goals model.
+    So it is twice as high for a player with the same expected goals in half the
+    minutes. This uses `scale_goals_by_minutes`, like the model fitted to goals.
     """
     data = fit_data(
         expected_goals=np.full((2, 4), 0.4),
@@ -144,10 +140,10 @@ def test_a_player_who_played_half_the_match_is_rated_per_ninety():
 
 def test_calibration_is_what_the_window_converted_its_chances_into():
     """
-    Expected assists undershoot the assists FPL awards, and it is measured.
+    Players get more FPL assists than their expected assists, so we adjust for this.
 
-    Here the players took 6 expected assists and were credited with 12, so an
-    expected assist is worth two and the fitted share says so.
+    Here the players have 12 assists from 6 expected assists, so the fitted share should
+    be doubled.
     """
     data = fit_data(
         expected_goals=np.zeros((2, 4)),
@@ -177,7 +173,7 @@ def test_calibration_can_be_turned_off():
 
 
 def test_a_position_that_neither_scores_nor_is_expected_to_is_not_a_division_by_zero():
-    """Goalkeepers, whose expected goals over a window can be exactly nothing."""
+    """For example, goalkeepers may not have any expected goals."""
     data = fit_data(
         expected_goals=np.zeros((2, 4)),
         expected_assists=np.zeros((2, 4)),
@@ -192,10 +188,9 @@ def test_a_position_that_neither_scores_nor_is_expected_to_is_not_a_division_by_
 
 def test_blending_all_the_way_to_goals_is_fitting_to_goals():
     """
-    The ends of the mixing weight are the two models it mixes.
+    With a mixing weight of one, only goals are used and not expected goals.
 
-    At one the expected goals are not consulted at all, so this is the conjugate
-    model's count reached the long way round.
+    This should be the same as the conjugate model.
     """
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
@@ -211,11 +206,10 @@ def test_blending_all_the_way_to_goals_is_fitting_to_goals():
 
 def test_the_prior_is_the_one_for_the_position_being_fitted():
     """
-    Every position wants a different shrinkage, so the fit data says which it is.
+    Each position can have a different prior, using the position in the training data.
 
-    Two identical frames, fitted with a prior of nothing for one position and a
-    heavy one for the other: the heavy prior pulls the fitted share towards the
-    pooled squad and the empty one leaves it where the data put it.
+    Two positions have the same data here, but only one has a prior. It should pull the
+    shares towards the average, and the shares without a prior should not change.
     """
     config = XGPlayerConfig(
         epsilon=None,
@@ -235,7 +229,7 @@ def test_the_prior_is_the_one_for_the_position_being_fitted():
 
 
 def test_a_single_prior_is_still_a_single_prior():
-    """Which is what a sweep over one number needs, and what the tools pass."""
+    """The same prior can be used for every position, as in the tuning tools."""
     config = XGPlayerConfig(n_goals_prior=12)
     assert config.prior_for("MID") == 12
     assert config.prior_for(None) == 12
@@ -243,10 +237,9 @@ def test_a_single_prior_is_still_a_single_prior():
 
 def test_a_per_position_prior_needs_the_data_to_say_which_position():
     """
-    Rather than quietly fitting goalkeepers with a midfielder's shrinkage.
+    There is an error if the training data has no position.
 
-    Training data a caller assembled themselves has no position in it, and the
-    default configuration is per-position, so this is the error they get.
+    The default config has a prior for each position, so we need to know which to use.
     """
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
@@ -275,13 +268,13 @@ def test_a_mixing_weight_outside_zero_and_one_is_refused():
 
 
 def test_time_weighting_prefers_the_recent_chances():
-    """A player who has stopped creating is not the player he was two years ago."""
+    """Recent matches matter more than ones from two years ago."""
     data = fit_data(
         expected_goals=np.array([[1.0, 0.0], [0.0, 1.0]]),
         expected_assists=np.zeros((2, 2)),
         team_expected_goals=np.full((2, 2), 2.0),
     )
-    # the first match of the two is the old one
+    # the first match is the older one
     data["time_diff"] = np.array([[2.0, 0.0], [2.0, 0.0]])
     prob_score, _ = shares(
         XGPlayerModel(XGPlayerConfig(n_goals_prior=0, calibrate=False)).fit(data)
@@ -293,7 +286,7 @@ def test_time_weighting_prefers_the_recent_chances():
     "dropped", ["expected_goals", "expected_assists", "team_expected_goals"]
 )
 def test_training_data_without_expected_goals_is_refused(dropped):
-    """Rather than quietly fitting to goals, which is a different model."""
+    """There is an error, rather than fitting to goals instead."""
     data = fit_data(
         expected_goals=np.full((2, 4), 0.5),
         expected_assists=np.zeros((2, 4)),
@@ -306,10 +299,10 @@ def test_training_data_without_expected_goals_is_refused(dropped):
 
 def test_training_data_where_nothing_was_recorded_is_refused():
     """
-    And the refusal names the way out.
+    The error should suggest a different model to use.
 
-    Expected goals only exist from season 2223, so anyone fitting an earlier one
-    hits this and needs to be told which model to ask for instead.
+    There are no expected goals before season 2223, so this model can't be used for
+    earlier seasons.
     """
     data = fit_data(
         expected_goals=np.full((2, 4), np.nan),
@@ -323,7 +316,7 @@ def test_training_data_where_nothing_was_recorded_is_refused():
 
 
 def test_matches_with_no_expected_goals_are_dropped_not_zeroed():
-    """A match nobody recorded is not a chanceless one."""
+    """Matches with missing data are different to matches without any chances."""
     recorded = fit_data(
         expected_goals=np.full((2, 4), 0.5),
         expected_assists=np.zeros((2, 4)),

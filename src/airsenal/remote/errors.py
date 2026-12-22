@@ -1,16 +1,16 @@
-"""What a failed call to an external service raises."""
+"""Errors raised when a request to an external service fails."""
 
 
 class RemoteError(RuntimeError):
-    """Something went wrong talking to an external service."""
+    """A request to an external service failed."""
 
 
 class RemoteConnectionError(RemoteError):
-    """The service could not be reached at all."""
+    """The service could not be reached."""
 
 
 class RemoteHTTPError(RemoteError):
-    """The service answered, with a status that says no."""
+    """The service returned an error status code."""
 
     def __init__(self, msg: str, status_code: int | None = None) -> None:
         super().__init__(msg)

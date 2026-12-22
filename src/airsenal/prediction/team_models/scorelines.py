@@ -1,13 +1,13 @@
 """
-Turning what a team model says about goals into what the points calculation needs.
+Converting team model predictions to scoreline and outcome probabilities.
 
-Two directions. `outcome_proba_from_scores` goes from per-team goal
-distributions to win/draw/loss, for a model that treats the two teams'
-scorelines as independent - bpl does this itself, so `DixonColesTeamModel` does
-not come through here. `PoissonScorelines` goes the other way, from a model
-that predicts only an expected number of goals to one that has a distribution
-over goal counts, and `ConwayMaxwellScorelines` does the same with a
-distribution whose spread is measured rather than assumed.
+`PoissonScorelines` and `ConwayMaxwellScorelines` wrap a model that only predicts
+expected goals, to give a distribution over goal counts. The spread of the first is
+fixed by its mean, and the second has an extra parameter to control it.
+
+`outcome_proba_from_scores` converts goal count distributions to win/draw/loss
+probabilities, for models that treat the two teams' goals as independent.
+`DixonColesTeamModel` does not need it, as bpl calculates these itself.
 """
 
 from collections.abc import Iterable, Sequence
@@ -52,16 +52,16 @@ def outcome_proba_from_scores(
 
 class PoissonScorelines:
     """
-    A team model that predicts only a mean, read as a Poisson over goal counts.
+    Adds a Poisson distribution over goal counts to a model that predicts a mean.
 
-    Wrap an `ExpectedGoalsTeamModel` in its `TEAM_MODELS` entry, so the table
-    still holds only `ScorelineTeamModel`s.
+    To add an `ExpectedGoalsTeamModel` to `TEAM_MODELS`, wrap it in this class (or a
+    similar one), as the table can only contain `ScorelineTeamModel`s.
 
-    The support is truncated at `max_goals`, with the whole tail above it piled
-    onto the last count, so the probabilities still sum to one.
+    The probability of `max_goals` includes the probability of scoring more than
+    that, so the probabilities sum to one.
 
-    `model` is public: `tools/team_ratings.py` reads the attack and defence
-    ratings off it, and `describe_component` names it.
+    `model` is public because `tools/team_ratings.py` gets the attack and defence
+    ratings from it.
     """
 
     def __init__(
@@ -75,7 +75,7 @@ class PoissonScorelines:
         return self.model.teams
 
     def describe_component(self) -> str:
-        """This wrapper and the model inside it, for a run's record of its parts."""
+        """The names of this wrapper and its model, for a run's record of its parts."""
         return f"{type(self).__name__}({type(self.model).__name__})"
 
     def fit(self, training_data: TeamFitData) -> "PoissonScorelines":
@@ -88,7 +88,7 @@ class PoissonScorelines:
     def predict_expected_goals(
         self, team: str, opponent: str, home: bool = True, **kwargs: Any
     ) -> float:
-        """The wrapped model's own prediction, passed straight through."""
+        """The wrapped model's prediction, unchanged."""
         return self.model.predict_expected_goals(team, opponent, home, **kwargs)
 
     def predict_score_n_proba(
@@ -104,7 +104,7 @@ class PoissonScorelines:
         probability = np.where(
             goals < self.max_goals,
             poisson.pmf(np.clip(goals, 0, self.max_goals), rate),
-            # everything from max_goals upwards, so the support sums to one
+            # the probability of max_goals or more, so the total sums to one
             poisson.sf(self.max_goals - 1, rate),
         )
         return np.where(goals >= 0, probability, 0.0).astype(float)
@@ -116,15 +116,15 @@ class PoissonScorelines:
 
 
 # The Conway-Maxwell-Poisson pmf is proportional to
-# `rate ** n / factorial(n) ** dispersion`, so a dispersion of one is exactly a
-# Poisson, above one is narrower and below one is wider.
+# `rate ** n / factorial(n) ** dispersion`. A dispersion of one is exactly a Poisson,
+# above one is narrower and below one is wider.
 POISSON_DISPERSION = 1.0
-# Premier League goals are narrower than Poisson. The held-out optimum pooled
-# over 2324, 2425 and 2526, swept with tools/tune_goal_dispersion.py; see
-# docs/xg-models.md.
+# Premier League goals have a narrower spread than a Poisson. This was the best value
+# on held-out data from 2324, 2425 and 2526, found with tools/tune_goal_dispersion.py;
+# see docs/xg-models.md.
 DEFAULT_GOAL_DISPERSION = 1.17
-# A mean of zero has no rate to speak of, and no side is ever predicted to
-# create nothing, so a mean is floored rather than special-cased.
+# Minimum mean goals, as the rate is undefined for a mean of zero. No team should
+# ever be predicted to have zero expected goals in practice.
 MIN_MEAN = 1e-6
 
 
@@ -135,12 +135,12 @@ def conway_maxwell_pmf(
     Conway-Maxwell-Poisson probabilities of 0 to `max_goals` goals, per mean.
 
     Parameterised by the mean rather than the rate, so changing the dispersion
-    changes the shape and leaves the mean where it was. The rate that produces a
-    given mean is solved for.
+    changes the spread but not the mean. The rate that gives each mean is found
+    numerically.
 
-    The support is truncated at `max_goals` and renormalised, so `mean` is the
-    mean of the truncated distribution. At league scoring rates that is a
-    correction of order 1e-7.
+    The distribution is truncated at `max_goals` and renormalised, and `mean` is the
+    mean of the truncated distribution. For typical numbers of goals the difference
+    this makes is of order 1e-7.
 
     Returns:
         One row per mean, each summing to one, of shape (n_means, max_goals + 1).
@@ -156,9 +156,9 @@ def conway_maxwell_pmf(
         weights = np.exp(logits)
         return np.asarray(weights / weights.sum(axis=1, keepdims=True), dtype=float)
 
-    # Newton on the log rate. The mean rises with the rate and its derivative
-    # with respect to the log rate is the variance, so starting from the Poisson
-    # answer this converges in a few steps at any dispersion.
+    # Newton's method on the log rate, starting from the Poisson solution. The
+    # derivative of the mean with respect to the log rate is the variance. This
+    # converges in a few steps at any dispersion.
     log_rate = np.log(target)
     pmf = pmf_of(log_rate)
     for _ in range(32):
@@ -175,14 +175,14 @@ def conway_maxwell_pmf(
 
 class ConwayMaxwellScorelines(PoissonScorelines):
     """
-    `PoissonScorelines` with the spread of the goal counts a measured number.
+    `PoissonScorelines`, but with a parameter for the spread of the goal counts.
 
-    `dispersion` is one number for the whole league, swept over held-out
-    seasons rather than fitted with the model: fitted in sample it comes out too
-    narrow, because the ratings have already been fitted to the same matches.
+    `dispersion` is one number for the whole league, tuned on held-out seasons
+    rather than fitted with the model. Fitting both to the same matches would
+    underestimate the spread.
 
-    `POISSON_DISPERSION` recovers the Poisson - up to the truncated support,
-    which this parameterises by the mean and `PoissonScorelines` by the rate.
+    With `POISSON_DISPERSION` this is the same as `PoissonScorelines`, except for
+    small differences in how the distribution is truncated at `max_goals`.
     """
 
     def __init__(
@@ -205,7 +205,6 @@ class ConwayMaxwellScorelines(PoissonScorelines):
         mean = self.model.predict_expected_goals(team, opponent, home, **kwargs)
         pmf = conway_maxwell_pmf(mean, self.dispersion, self.max_goals)[0]
         goals = np.atleast_1d(np.asarray(n))
-        # Anything at or above max_goals reads the last count, which carries the
-        # whole of the tail, as `PoissonScorelines` does.
+        # Goal counts above max_goals are given the probability of max_goals.
         probability = pmf[np.clip(goals, 0, self.max_goals)]
         return np.where(goals >= 0, probability, 0.0).astype(float)

@@ -1,12 +1,9 @@
 """
-That recording an entry's transfers asks the API about *that* entry.
+Tests for saving an entry's transfers to the database.
 
-`update_squad` takes an fpl_team_id and resolves it up front, so everything it
-then asks the FPL API has to be asked for that entry. Getting it wrong is not a
-read error that goes away on the next run: the answer is written into
-`Transaction.free_hit` and `Transaction.counts_as_transfer`, and both are read
-back for good - the first by `get_squad_from_transactions`, which filters those
-rows out, and the second by `get_free_transfers`.
+`update_squad` must use the chips played by the given entry, as they are used to set
+`Transaction.free_hit` and `Transaction.counts_as_transfer`. If these are wrong then
+`get_squad_from_transactions` and `get_free_transfers` will also be wrong.
 """
 
 import pytest
@@ -19,7 +16,7 @@ GAMEWEEK = 7
 
 
 class _Fetcher:
-    """Returns one transfer, for whichever entry is asked about."""
+    """Returns the same transfer for every entry."""
 
     FPL_TEAM_ID = 1111
 
@@ -43,7 +40,7 @@ class _Player:
 
 @pytest.fixture
 def asked_about(monkeypatch, request):
-    """The fpl_team_ids the chip lookup was asked about, in order."""
+    """The fpl_team_ids used to look up which chip was played, in order."""
     asked = []
     chip = getattr(request, "param", None)
 
@@ -57,8 +54,7 @@ def asked_about(monkeypatch, request):
         history, "require_player_from_api_id", lambda api_id, **k: _Player(api_id)
     )
     monkeypatch.setattr(history, "transaction_exists", lambda *a, **k: False)
-    # An entry with transactions already recorded, so the initial-squad branch -
-    # which does pass the id on - is not the one under test here.
+    # The entry already has transactions, so its initial squad isn't added.
     monkeypatch.setattr(
         history,
         "record_initial_squad_transactions",
@@ -77,7 +73,7 @@ class _Session:
 
 @pytest.fixture
 def recorded(monkeypatch):
-    """The keyword arguments every add_transaction call was made with."""
+    """The keyword arguments of every add_transaction call."""
     calls = []
 
     def record(*args, **kwargs):
@@ -100,8 +96,7 @@ def test_the_chip_played_is_read_for_the_entry_being_updated(asked_about, record
         (None, 1, 0),
         (Chip.WILDCARD, 0, 0),
         (Chip.FREE_HIT, 0, 1),
-        # The two lineup chips are played alongside ordinary transfers, which are
-        # charged for as usual.
+        # Transfers use free transfers as normal with bench boost and triple captain.
         (Chip.BENCH_BOOST, 1, 0),
         (Chip.TRIPLE_CAPTAIN, 1, 0),
     ],
@@ -111,10 +106,10 @@ def test_only_a_squad_chip_makes_a_gameweeks_transfers_free(
     asked_about, recorded, counts, free_hit
 ):
     """
-    `counts_as_transfer` is what stops a wildcard costing fifteen free transfers.
+    `counts_as_transfer` is zero for transfers made on a wildcard or free hit.
 
-    `get_free_transfers` reads it back to work out what the following gameweek
-    starts with.
+    `get_free_transfers` uses it to calculate the number of free transfers for the next
+    gameweek.
     """
     history.update_squad(fpl_team_id=OTHER_ENTRY, dbsession=_Session())
 

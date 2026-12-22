@@ -1,4 +1,4 @@
-"""Lazily-created engine and sessions. Nothing here runs at import."""
+"""The database engine and sessions, created on first use rather than on import."""
 
 import os
 from collections.abc import Generator
@@ -14,7 +14,7 @@ from airsenal.db.models import Base
 
 
 class _DatabaseState:
-    """The process's engine and default session, created on first use, not at import."""
+    """The process's engine and default session."""
 
     def __init__(self) -> None:
         self.connection_string: str | None = None
@@ -35,13 +35,13 @@ _db = _DatabaseState()
 
 
 def _reset_engine_after_fork() -> None:
-    """Stop a forked child from sharing the parent's database connection.
+    """Stop a forked child process from using the parent's database connections.
 
-    `dispose(close=False)` abandons the inherited pool without closing the
-    connections the parent still uses; the child opens its own on next use.
+    `dispose(close=False)` means the parent's connections are not closed, and the child
+    opens its own when it needs them.
 
-    The query caches are kept: they hold plain values, not ORM objects, so they
-    are still valid in the child.
+    The query caches are kept, as they contain values rather than ORM objects so are
+    still valid in the child.
     """
     if _db.engine is not None:
         _db.engine.dispose(close=False)
@@ -56,8 +56,7 @@ def get_engine() -> Engine:
     """
     The process-wide engine, created on first use.
 
-    The tables are created if they do not exist yet, so callers do not have to know
-    whether this is a fresh database.
+    This also creates the database tables if they do not exist yet.
     """
     if _db.engine is None:
         _db.engine = create_engine(_db.connection_string or get_connection_string())
@@ -72,11 +71,10 @@ def create_session() -> Session:
 
 def get_session(dbsession: Session | None = None) -> Session:
     """
-    `dbsession` if one is given, else the package's default session.
+    `dbsession` if one is given, otherwise the default session.
 
-    The default session is created on first use. This is how a
-    `dbsession: Session | None = None` default is resolved at call time rather
-    than at import time.
+    Functions with a `dbsession: Session | None = None` argument should use this to get
+    the session, which is created on first use.
     """
     if dbsession is not None:
         return dbsession
@@ -87,14 +85,14 @@ def get_session(dbsession: Session | None = None) -> Session:
 
 def configure_database(connection_string: str | None = None) -> None:
     """
-    Point the package at a database, discarding any existing engine and session.
+    Set the database to use, replacing any existing engine and session.
 
     Args:
-        connection_string: A SQLAlchemy connection string. If None, the string is
-            resolved from the environment by `get_connection_string` on next use.
+        connection_string: A SQLAlchemy connection string. If None, uses the one from
+            `get_connection_string`.
     """
     _db.reset(connection_string)
-    # cached query answers describe the database we were pointed at before
+    # cached query results are from the previous database
     clear_query_caches()
 
 

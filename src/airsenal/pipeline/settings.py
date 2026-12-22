@@ -1,4 +1,4 @@
-"""Everything about a pipeline run that is not a swappable component."""
+"""Settings for a pipeline run, other than which models and algorithms to use."""
 
 from dataclasses import dataclass, field
 from enum import Enum
@@ -10,10 +10,10 @@ from airsenal.game.season import (
 )
 from airsenal.optimization.moves import ChipGameweeks
 
-# How many gameweeks ahead to look when nothing says otherwise.
+# Default number of gameweeks to look ahead.
 DEFAULT_N_GAMEWEEKS = 3
 
-# How many past seasons a fresh database is filled with when nothing says otherwise.
+# Default number of past seasons to include when creating a database.
 DEFAULT_N_PREVIOUS = 3
 
 
@@ -41,7 +41,7 @@ class DatabaseSettings:
 
 @dataclass(frozen=True)
 class PipelineSettings:
-    """What a run does, as opposed to what it does it with."""
+    """What a run should do, e.g. which gameweeks to optimise."""
 
     fpl_team_id: int | None = None
     n_gameweeks: int = DEFAULT_N_GAMEWEEKS
@@ -60,8 +60,8 @@ class PipelineSettings:
     new_squad: bool | None = None
     # How many free transfers to start from, or None to use the API's number.
     num_free_transfers: int | None = None
-    # Whether a from-scratch build leaves out players predicted to score nothing,
-    # which shrinks the search space.
+    # Whether to exclude players predicted to score zero points when building a new
+    # squad, to reduce the size of the search.
     remove_zero_points_players: bool = True
     # Where to dump every plan the transfer search considered, for debugging.
     save_plans: Path | None = None

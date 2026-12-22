@@ -1,4 +1,4 @@
-"""The database query helpers: looking a player or a gameweek up."""
+"""Tests for the player and gameweek queries."""
 
 from datetime import date
 
@@ -37,7 +37,7 @@ def test_get_player_name(fill_players):
 
 
 def test_get_player(fill_players):
-    """The same player comes back whether asked for by name or by id."""
+    """A player can be found by name or by id."""
     with session_scope() as tsession:
         p = get_player("Bob", tsession)
         assert isinstance(p, Player)
@@ -50,7 +50,7 @@ def test_require_player_returns_the_same_player_as_get_player(fill_players):
 
 
 def test_require_player_raises_where_get_player_returns_none(fill_players):
-    """The callers assembling an FPL request have nothing to do with a None."""
+    """Requests to the FPL API can't be made without a player."""
     with session_scope() as tsession, pytest.raises(ValueError, match="not found"):
         require_player("Nobody", tsession)
 
@@ -72,7 +72,7 @@ def test_require_api_id_returns_the_api_id(fill_players):
 
 
 def test_require_api_id_raises_for_a_player_the_api_never_listed(fill_players):
-    """A player seeded from historical data alone has no FPL API id."""
+    """Players who are only in past seasons have no FPL API id."""
     with session_scope() as tsession:
         player = require_player("Bob", tsession)
         player.fpl_api_id = None
@@ -110,12 +110,11 @@ def test_get_last_complete_gameweek_in_db():
 
 def test_player_scores_have_their_own_high_water_mark():
     """
-    Player scores are tracked separately from results, and can lag behind them.
+    Player scores can be less up to date than results.
 
-    They are filled by a separate call that commits separately, so a failure
-    between the two leaves the scores behind. The 2021 season in the test
-    database is exactly that shape - results up to gameweek 5, no player scores
-    at all - and a results-derived mark would call it up to date.
+    They are filled separately, so may be missing if there was an error in between. For
+    example, the 2021 season in the test database has results up to gameweek 5 but no
+    player scores.
     """
     with past_data_session_scope() as ts:
         assert (
@@ -130,7 +129,7 @@ def test_player_scores_have_their_own_high_water_mark():
 
 
 def test_player_scores_high_water_mark_matches_results_when_complete():
-    """A season whose scores are all present is level with its results."""
+    """If no scores are missing, the last gameweek is the same as for results."""
     with past_data_session_scope() as ts:
         assert get_last_complete_gameweek_of_player_scores_in_db(
             season="1718", dbsession=ts
@@ -139,10 +138,9 @@ def test_player_scores_high_water_mark_matches_results_when_complete():
 
 class TestGetGameweeksArrayIsToldTheWindow:
     """
-    Neither a length nor an end gameweek is an error, not a default.
+    Either the number of gameweeks or the last gameweek must be given.
 
-    How far ahead to look is a decision about a run, not about the gameweek
-    table, so this function refuses to make it.
+    There is no default, as this should be decided by the run's settings.
     """
 
     def test_a_window_with_neither_a_length_nor_an_end_is_refused(self):
@@ -159,7 +157,7 @@ class TestGetGameweeksArrayIsToldTheWindow:
             ) == [1, 2, 3]
 
     def test_an_end_is_enough(self):
-        """And it is inclusive, as `--gameweek-end` says it is."""
+        """The last gameweek is included, as for `--gameweek-end`."""
         with past_data_session_scope() as ts:
             assert get_gameweeks_array(
                 gameweek_start=1,
@@ -170,10 +168,9 @@ class TestGetGameweeksArrayIsToldTheWindow:
 
     def test_a_length_and_the_same_window_named_by_its_ends_agree(self):
         """
-        Three gameweeks from gameweek 1 are the same whichever way they are named.
+        Three gameweeks from gameweek 1 is the same as gameweeks 1 to 3.
 
-        `--gameweek-end` is the last gameweek to cover, and `airsenal replay`
-        takes it that way.
+        `airsenal replay` also includes the gameweek given by `--gameweek-end`.
         """
         with past_data_session_scope() as ts:
             by_length = get_gameweeks_array(
@@ -220,7 +217,7 @@ def _fixture_session(dates):
 
 
 def test_a_gameweek_starts_on_its_earliest_fixture():
-    """A gameweek is spread over several days; the first of them is what counts."""
+    """A gameweek's start is the day of its first match."""
     dbsession = _fixture_session(
         [(1, "2024-08-17T14:00:00Z"), (1, "2024-08-16T20:00:00Z")]
     )

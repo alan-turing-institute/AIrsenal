@@ -1,8 +1,8 @@
 """
-The per-gameweek transfer searches, on simplified scenarios.
+Tests for the searches for one gameweek's transfers.
 
-A dummy squad and mocked predictions, so the answer is known: the best single
-transfer, the best pair, and how many candidate squads each candidate will consider.
+These use a dummy squad and mocked predictions, so that we know what the best transfers
+should be.
 """
 
 from operator import itemgetter
@@ -20,14 +20,13 @@ from airsenal.squad.squad import Squad, SubWeights
 
 
 class DummyPlayer:
-    """A fake player that can be added to a squad, with a chosen expected score."""
+    """A fake player that can be added to a squad, with the given expected points."""
 
     def __init__(self, player_id, position, points_dict):
         """
-        Each player gets its own club and a price of zero.
+        Each player has a different club and a price of zero.
 
-        So a test squad can hold any number of them without tripping the
-        three-per-club limit or the budget.
+        So squads never break the budget or the limit of three players per club.
         """
         self.player_id = player_id
         self.fpl_api_id = player_id
@@ -70,18 +69,18 @@ def generate_dummy_squad(player_points_dict=None):
 
 def predicted_point_mock_generator(point_dict):
     """
-    Build a stand-in for `get_predicted_points`.
+    Create a mock of `get_predicted_points`.
 
-    `point_dict` is keyed by position: {"GKP": {player_id: points}, "DEF": {}, ...}.
+    `point_dict` has points by position: {"GKP": {player_id: points}, "DEF": {}, ...}.
     """
 
     def mock_get_predicted_points(
         gameweeks, tag, position, team=None, season=None, dbsession=None
     ):
         """
-        Ordered exactly as the real `get_predicted_points` orders its result.
+        Return results in the same order as the real `get_predicted_points`.
 
-        Dummy players rather than bare ids, so `Squad.add_player` can take them.
+        These have dummy players rather than ids, for `Squad.add_player`.
         """
         output_pid_list = [(k, v) for k, v in point_dict[position].items()]
         output_pid_list.sort(key=itemgetter(1), reverse=True)
@@ -128,7 +127,7 @@ def test_subs():
 
 
 def test_single_transfer():
-    """The best available transfer is chosen when every current player scores alike."""
+    """The best player is transferred in if the whole squad has the same points."""
     t = generate_dummy_squad()
     position_points_dict = {
         "GKP": {0: 2, 1: 2, 100: 0, 101: 0, 200: 3, 201: 2},  # in the orig squad
@@ -248,11 +247,10 @@ def test_double_transfer():
 
 
 def test_the_progress_steps_counted_match_the_number_promised():
-    """A worker's bar is sized by `num_increments`, so the search must hit it.
+    """The number of progress steps in the search must match `num_increments`.
 
-    The total is the number of candidate squads the strategy says it will
-    consider, and it is advanced once per candidate. If the two disagree the bar
-    stalls short of the end, or finishes while the search is still going.
+    This is the total number of squads the strategy will consider. If it's wrong, a
+    worker's progress bar won't reach the end, or will finish too early.
     """
     squad = generate_dummy_squad()
     points = {
@@ -265,8 +263,8 @@ def test_the_progress_steps_counted_match_the_number_promised():
         }.items()
     }
 
-    # the strategies that search mocked predictions; the genetic ones read the
-    # database, and are counted in tests/optimization/test_genetic_transfers.py
+    # the genetic algorithm needs a database, so is tested separately in
+    # tests/optimization/test_genetic_transfers.py
     strategies = StrategySet(many_transfers="random")
     for move in (GameweekMove(1), GameweekMove(2), GameweekMove(3)):
         strategy = strategies.create(move)
@@ -295,12 +293,12 @@ def test_the_progress_steps_counted_match_the_number_promised():
         assert steps == strategy.num_increments(request), move
 
 
-# --- what the candidates are priced at ---
+# --- prices of transfers ---
 
 GAMEWEEK_OF_THE_MOVE = 3
 ROOT_GAMEWEEK = 1
 
-# Two spare candidates per position, so the pair search has something to pick.
+# Two players to transfer in for each position, for the double transfer search.
 PRICING_CANDIDATES = {
     "GKP": {0: 2, 1: 2, 100: 3, 101: 3},
     "DEF": {**dict.fromkeys(range(2, 7), 2), 102: 3, 103: 3},
@@ -310,7 +308,7 @@ PRICING_CANDIDATES = {
 
 
 def _record_pricing_gameweeks(monkeypatch):
-    """Every gameweek a squad change was asked to read a price and club at."""
+    """Record the gameweek used for prices and clubs in each squad change."""
     seen = []
     add, remove = Squad.add_player, Squad.remove_player
 
@@ -329,12 +327,10 @@ def _record_pricing_gameweeks(monkeypatch):
 
 def test_a_transfer_is_priced_at_the_root_gameweek(monkeypatch):
     """
-    Not at the gameweek the move is made in, which is later down the plan tree.
+    Prices are from the root gameweek, even for transfers later in the plan.
 
-    Nothing knows a later gameweek's prices: for the season being played they do
-    not exist yet, and in a replay of a finished one they are the future. Pricing
-    a third-gameweek move at its own gameweek would let a replay buy and sell at
-    prices the real run could not have seen.
+    We don't know how prices will change in future. They are in the database for past
+    seasons, but a replay should not use them.
     """
     squad = generate_dummy_squad({i: {GAMEWEEK_OF_THE_MOVE: 2} for i in range(15)})
     for module in ("single", "double"):
@@ -358,9 +354,9 @@ def test_a_transfer_is_priced_at_the_root_gameweek(monkeypatch):
 
 
 def test_a_random_search_that_cannot_complete_a_squad_reports_no_transfers():
-    """When no sampled set of transfers completes the squad, none are reported."""
+    """No transfers are returned if none of the random ones give a full squad."""
     squad = generate_dummy_squad()
-    # One candidate for every position, so a second transfer in always fails.
+    # There is only one player to transfer in, so a second transfer always fails.
     points = {position: {200: 5} for position in ("GKP", "DEF", "MID", "FWD")}
     request = TransferRequest(
         move=GameweekMove(3),

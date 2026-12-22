@@ -1,12 +1,11 @@
 """
 Tune a player model's epsilon and goals-prior hyperparameters.
 
-A grid over (epsilon, n_goals_prior), scored by
-`prediction.evaluation.backtest_player_model`: for each gameweek, fit on the
-matches before it and score who actually scored and assisted in the next
-`--horizon` gameweeks.
+This compares a grid of values for (epsilon, n_goals_prior), scored with
+`prediction.evaluation.backtest_player_model`: for each gameweek, fit to the matches
+before it and score the predicted goals and assists for the next `--horizon` gameweeks.
 
-`--model` chooses which of the two hyperparameter-taking models is swept.
+Use `--model` to choose which of the two models with these hyperparameters to tune.
 """
 
 import argparse
@@ -38,7 +37,7 @@ logger = get_logger(__name__)
 def _factory[C](
     model_class: Callable[[C], PlayerModel], config_class: Callable[..., C]
 ) -> Callable[[float, int | None], PlayerModel]:
-    """A builder of `model_class`, configured with an epsilon and a goals prior."""
+    """A function to create `model_class` with a given epsilon and goals prior."""
 
     def build(epsilon: float, n_goals_prior: int | None) -> PlayerModel:
         prior = {} if n_goals_prior is None else {"n_goals_prior": n_goals_prior}
@@ -47,8 +46,8 @@ def _factory[C](
     return build
 
 
-# `n_goals_prior` of None means the model's own default, which for `xg` is one
-# value per position.
+# If `n_goals_prior` is None the model's default is used, which for `xg` is different
+# for each position.
 MODELS: dict[str, Callable[[float, int | None], PlayerModel]] = {
     "conjugate": _factory(ConjugatePlayerModel, ConjugatePlayerConfig),
     "xg": _factory(XGPlayerModel, XGPlayerConfig),
@@ -57,7 +56,7 @@ MODELS: dict[str, Callable[[float, int | None], PlayerModel]] = {
 
 @dataclass(frozen=True)
 class ParameterResult:
-    """What one (epsilon, n_goals_prior) pair scored."""
+    """The score for one (epsilon, n_goals_prior) pair."""
 
     model_name: str
     epsilon: float
@@ -86,7 +85,7 @@ def evaluate_params(
     first_gameweek: int | None = None,
     last_gameweek: int | None = None,
 ) -> ParameterResult:
-    """Score one parameter pair across every season, walking each one forward."""
+    """Backtest one pair of parameters on every season."""
     total = ModelScore()
     for season in track(seasons, description="Season"):
         with session_scope() as dbsession:

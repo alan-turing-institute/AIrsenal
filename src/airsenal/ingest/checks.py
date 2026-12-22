@@ -233,7 +233,7 @@ def fixture_num_assists(seasons: list[str], dbsession: Session | None = None) ->
     """
     Check each team's assists in a fixture do not exceed its goals.
 
-    Fewer is normal - not every goal is credited with an assist.
+    There can be fewer, as not all goals have an assist.
     """
     dbsession = get_session(dbsession)
     logger.info("Checking no. assists less than or equal to no. goals...")
@@ -270,9 +270,9 @@ def fixture_num_conceded(seasons: list[str], dbsession: Session | None = None) -
     """
     Check goals conceded match the opposition's goals scored.
 
-    Only the maximum across a team's players is checked, which sidesteps
-    substitutes and goals in stoppage time. A team with nobody recorded as playing
-    the full 90 has no figure to compare, and is reported rather than checked.
+    This uses the maximum across a team's players, as substitutes may not have been on
+    the pitch for all the goals. Teams with no players recorded as playing 90 minutes
+    can't be checked, and are reported instead.
     """
     dbsession = get_session(dbsession)
     logger.info("Checking no. goals conceded matches goals scored by opponent...")

@@ -1,9 +1,8 @@
 """
-Every notebook still imports things that exist.
+Check that the imports in every notebook exist.
 
-This resolves every `from airsenal... import ...` in every notebook against the
-installed package. It deliberately does not run them, lint them or check anything else:
-they are exploratory, and the only promise made here is that their imports are real.
+This checks every `from airsenal... import ...` in the notebooks. They are only for
+exploring, so we don't run them or check anything else.
 """
 
 import ast
@@ -26,8 +25,7 @@ def airsenal_imports(path):
         try:
             tree = ast.parse("".join(cell["source"]))
         except SyntaxError:
-            # a half-written cell in a notebook someone is still editing is not
-            # what this is looking for
+            # ignore cells that aren't valid Python, such as unfinished ones
             continue
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
@@ -52,5 +50,5 @@ def test_notebook_imports_resolve(path):
 
 
 def test_there_are_notebooks_to_check():
-    """A glob that matches nothing would make every test above vacuously pass."""
+    """Without any notebooks, the test above wouldn't check anything."""
     assert NOTEBOOKS

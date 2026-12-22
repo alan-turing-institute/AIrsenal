@@ -37,9 +37,9 @@ def record_initial_squad_transactions(
     dbsession: Session | None = None,
 ) -> None:
     """
-    Record an entry's opening fifteen players in the transactions table.
+    Record an entry's initial squad in the transactions table.
 
-    The players come from the team history endpoint and their gameweek 1 prices
+    This gets the players from the team history endpoint, and their gameweek 1 prices
     from the player history endpoint.
     """
     dbsession = dbsession if dbsession is not None else get_session()
@@ -75,9 +75,9 @@ def record_initial_squad_transactions(
         )
 
         if len(first_gameweek_data) == 0:
-            # The API has no data for a player whose team did not play the
-            # starting gameweek (four teams missed gameweek 1 in 20/21), so the
-            # price is worked back from the current price and the change since.
+            # The API has no data for players whose team did not play in the starting
+            # gameweek (e.g. four teams in gameweek 1 of 20/21), so calculate the price
+            # from their current price and how much it has changed.
             logger.warning(
                 "Using current data to determine starting price for player %s",
                 player_api_id,
@@ -99,7 +99,7 @@ def record_initial_squad_transactions(
             price=price,
             season=season,
             free_hit=free_hit,
-            # The squad an entry is given to start with cost it no transfers.
+            # The initial squad doesn't use any free transfers.
             counts_as_transfer=0,
             fpl_team_id=fpl_team_id,
             time=time,
@@ -116,8 +116,7 @@ def update_squad(
     """
     Record every transfer after gameweek 1 in the transactions table.
 
-    From the transfers endpoint, which is the one carrying the prices actually
-    paid and received.
+    This uses the transfers endpoint, which has the actual buying and selling prices.
     """
     dbsession = dbsession if dbsession is not None else get_session()
     fpl_team_id = require_fpl_team_id(fpl_team_id)
@@ -159,7 +158,7 @@ def update_squad(
         ):
             chip = chip_used_in_gameweek(gameweek, fpl_team_id)
             free_hit = int(chip is Chip.FREE_HIT)
-            # A wildcard or free hit makes the gameweek's transfers unlimited.
+            # Transfers are unlimited with a wildcard or free hit.
             counts_as_transfer = int(chip is None or not chip.rebuilds_squad)
             for player_id, in_or_out, price, verb in (
                 (pid_out, -1, price_out, "removing"),
@@ -225,13 +224,12 @@ def get_squad_from_transactions(
     dbsession: Session | None = None,
 ) -> Squad:
     """
-    Rebuild the squad as it stood *before* `gameweek`, by replaying transactions.
+    Get the squad *before* any transfers in `gameweek`, from past transactions.
 
-    Only transactions strictly earlier than `gameweek` are applied, and free hit
-    transfers are skipped entirely because they last a single gameweek. Players are
-    added at `gameweek` rather than at the gameweek they were bought in, so the
-    squad reflects each player's current club. Budget and squad constraints are
-    not checked between transfers - only the final squad has to obey them.
+    This applies all the transactions before `gameweek`, except those on a free hit, as
+    they only last for one gameweek. Players are given their club in `gameweek`, not
+    when they were bought. Budget and squad constraints are not checked after each
+    transfer, as only the final squad needs to meet them.
     """
     dbsession = dbsession if dbsession is not None else get_session()
     if not fpl_team_id:

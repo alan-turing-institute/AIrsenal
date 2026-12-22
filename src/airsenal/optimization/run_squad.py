@@ -35,10 +35,10 @@ from airsenal.squad.squad import Squad
 
 def _chip_label(chips: ChipGameweeks, gameweek: int) -> str | None:
     """
-    The chip this gameweek's row should show.
+    The chip to show in this gameweek's row of the table.
 
-    Only the two that leave the squad alone: a wildcard or free hit is what a
-    from-scratch build already is, so naming it in the table says nothing.
+    Wildcards and free hits are not shown, as they make no difference when building
+    a squad from scratch.
     """
     chip = chips.chip_in(gameweek)
     return str(chip) if chip in (Chip.BENCH_BOOST, Chip.TRIPLE_CAPTAIN) else None

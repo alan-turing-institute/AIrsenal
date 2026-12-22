@@ -1,4 +1,4 @@
-"""What a squad is worth over the gameweeks ahead, and how to weigh it."""
+"""Scoring a squad by its expected points over the gameweeks ahead."""
 
 from dataclasses import dataclass, field
 
@@ -12,7 +12,7 @@ class SquadScoringConfig:
     """How a squad is scored during optimisation."""
 
     sub_weights: SubWeights = field(default_factory=SubWeights)
-    # What a placeholder costs while a partial squad is being filled
+    # Price of the dummy players used to fill slots that are not being optimised
     dummy_sub_cost: int = 45
     budget: int = 1000
 
@@ -21,10 +21,9 @@ def get_discount_factor(
     root_gameweek: int, gameweek: int, discount: float = DEFAULT_DISCOUNT
 ) -> float:
     """
-    How much a gameweek counts towards a score, given how far ahead of the root it is.
+    The weight given to a gameweek's points, based on how far ahead of the root it is.
 
-    `discount ** n_ahead`, so the weight decays geometrically and never reaches
-    zero.
+    This is `discount ** n_ahead`.
     """
     return discount ** (gameweek - root_gameweek)
 

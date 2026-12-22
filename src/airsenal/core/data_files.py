@@ -14,8 +14,8 @@ def data_dir() -> Path:
     """
     The packaged data directory.
 
-    Resolved via the `airsenal` package rather than `airsenal.data`, so the data
-    directory does not need an `__init__.py` to make it importable.
+    Found from the `airsenal` package rather than `airsenal.data`, so the data
+    directory does not need an `__init__.py`.
     """
     return Path(str(files(PACKAGE))) / DATA_DIR_NAME
 

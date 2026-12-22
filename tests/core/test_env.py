@@ -13,7 +13,7 @@ from airsenal.core.env import (
 
 @pytest.fixture
 def unset_login():
-    """FPL_LOGIN back to however this machine had it, whatever the test did."""
+    """Unset FPL_LOGIN, and restore its original value after the test."""
     original = get_env("FPL_LOGIN", str)
     delete_env("FPL_LOGIN")
     yield
@@ -48,5 +48,5 @@ def test_a_deleted_setting_is_gone(unset_login):
 
 
 def test_every_secret_key_is_a_known_key():
-    """A typo in SECRET_ENV_KEYS would silently redact nothing."""
+    """A key with a typo in SECRET_ENV_KEYS would not be hidden."""
     assert set(AIRSENAL_ENV_KEYS) >= SECRET_ENV_KEYS

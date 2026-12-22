@@ -1,4 +1,4 @@
-"""Make no transfers at all - the baseline every other strategy is judged against."""
+"""Make no transfers: the baseline that other strategies are compared to."""
 
 from airsenal.optimization.protocols import Proposal, TransferRequest
 

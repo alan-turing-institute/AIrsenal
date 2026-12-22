@@ -1,4 +1,4 @@
-"""Prediction and fixture tags, which group a run's rows together."""
+"""Prediction and fixture tags, which identify rows added in the same run."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,8 +17,8 @@ def get_latest_prediction_tag(
     The tag of the most recent prediction run for a season.
 
     Raises:
-        RuntimeError: There are no predictions for the season, so nothing
-            downstream of `airsenal predict` can run.
+        RuntimeError: There are no predictions for the season, so `airsenal predict`
+            needs to be run first.
     """
     dbsession = get_session(dbsession)
     query = select(PlayerPrediction).where(

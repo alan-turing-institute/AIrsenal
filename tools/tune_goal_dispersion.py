@@ -1,14 +1,14 @@
 """
-Tune how widely goals scatter around the rate a team model predicts.
+Tune the spread of the number of goals predicted by a team model.
 
-A sweep over the Conway-Maxwell-Poisson dispersion of `ConwayMaxwellScorelines`,
-scored by `prediction.evaluation.backtest_team_model`: for each gameweek, fit on
-the matches before it and score the scorelines of the next `--horizon`
-gameweeks. One is exactly a Poisson, above one is narrower than a Poisson.
+This compares values of the dispersion in `ConwayMaxwellScorelines`. One is the same as
+a Poisson distribution, and higher values are narrower. They are scored with
+`prediction.evaluation.backtest_team_model`: for each gameweek, fit to the matches
+before it and score the predicted scorelines for the next `--horizon` gameweeks.
 
-The dispersion is swept rather than fitted inside the model because one fitted
-to the same matches as the ratings comes out too narrow. Each season is reported
-as well as the pooled score, since their optima differ.
+The dispersion isn't fitted with the team ratings, as using the same matches for both
+makes it too narrow. The best value varies by season, so the scores for each season are
+shown as well as the total.
 """
 
 import argparse
@@ -34,7 +34,7 @@ logger = get_logger(__name__)
 
 
 def build(dispersion: float, epsilon: float | None = None) -> ScorelineTeamModel:
-    """The xG model with one dispersion, built fresh because a fit is in place."""
+    """Create a new xG model with the given dispersion."""
     config = XGTeamConfig() if epsilon is None else XGTeamConfig(epsilon=epsilon)
     return ConwayMaxwellScorelines(XGTeamModel(config), dispersion=dispersion)
 
@@ -47,7 +47,7 @@ def evaluate_dispersion(
     first_gameweek: int = 5,
     last_gameweek: int | None = None,
 ) -> dict[str, ModelScore]:
-    """Score one dispersion on each season separately, walking each forward."""
+    """Backtest one dispersion on each season separately."""
     scores = {}
     for season in seasons:
         with session_scope() as dbsession:
