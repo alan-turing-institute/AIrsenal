@@ -7,6 +7,8 @@ error (stop trying). Otherwise the pipeline could build a new squad for an entry
 already has one, if the API is down.
 """
 
+from types import SimpleNamespace
+
 import pytest
 from curl_cffi import requests
 
@@ -99,7 +101,7 @@ class _Sequence:
 def waits(monkeypatch):
     """The times waited between attempts, without waiting."""
     seconds: list[float] = []
-    monkeypatch.setattr(fpl_http.time, "sleep", seconds.append)
+    monkeypatch.setattr(fpl_http, "time", SimpleNamespace(sleep=seconds.append))
     return seconds
 
 

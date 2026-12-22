@@ -5,6 +5,8 @@ Uses `FakeFPL` instead of the real API, to test what happens as gameweeks are pl
 and when a request fails part of the way through.
 """
 
+from types import SimpleNamespace
+
 import pytest
 from curl_cffi.requests.exceptions import ConnectionError, Timeout
 from sqlalchemy import delete, func, select
@@ -70,7 +72,8 @@ class Season:
 @pytest.fixture
 def start_season(monkeypatch, tmp_path):
     """A function that creates a `Season`, with its own database."""
-    monkeypatch.setattr(fpl_http.time, "sleep", lambda _seconds: None)
+    # not `time.sleep` itself, as threads left by other tests would never pause
+    monkeypatch.setattr(fpl_http, "time", SimpleNamespace(sleep=lambda _seconds: None))
     # this is downloaded from GitHub, and has none of the fake players
     for module in (player_attributes, player_scores):
         monkeypatch.setattr(module, "load_attributes_history", lambda _season: None)
