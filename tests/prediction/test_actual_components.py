@@ -41,20 +41,20 @@ def check_reconciles(score: PlayerScore, position: str) -> dict[str, float]:
     return components
 
 
-def test_a_blank_ninety_minutes_is_two_points():
+def test_ninety_minutes_gives_two_points():
     components = check_reconciles(performance(points=2, conceded=2), Position.MID)
     assert components["appearance"] == 2
     assert components["attacking"] == 0
 
 
-def test_coming_on_for_ten_minutes_is_one_point():
+def test_ten_minutes_gives_one_point():
     components = check_reconciles(
         performance(minutes=10, points=1, conceded=2), Position.MID
     )
     assert components["appearance"] == 1
 
 
-def test_a_midfielder_who_scored_and_kept_a_clean_sheet():
+def test_midfielder_with_goal_and_clean_sheet():
     """2 appearance + 5 goal + 1 clean sheet + 3 bonus."""
     components = check_reconciles(
         performance(points=11, goals=1, clean_sheets=1, bonus=3), Position.MID
@@ -64,13 +64,13 @@ def test_a_midfielder_who_scored_and_kept_a_clean_sheet():
     assert components["bonus"] == 3
 
 
-def test_a_defender_conceding_three_loses_a_point_per_two():
+def test_defender_loses_point_for_three_conceded():
     """2 appearance - 1 for three conceded."""
     components = check_reconciles(performance(points=1, conceded=3), Position.DEF)
     assert components["defending"] == -1
 
 
-def test_a_clean_sheet_needs_the_hour():
+def test_no_clean_sheet_points_before_60_minutes():
     """Players must play at least 60 minutes to get clean sheet points."""
     components = check_reconciles(
         performance(minutes=45, points=1, clean_sheets=1), Position.DEF
@@ -78,7 +78,7 @@ def test_a_clean_sheet_needs_the_hour():
     assert components["defending"] == 0
 
 
-def test_a_keeper_gets_a_point_per_three_saves():
+def test_goalkeeper_gets_point_per_three_saves():
     """2 appearance + 4 clean sheet + 2 for seven saves."""
     components = check_reconciles(
         performance(points=8, clean_sheets=1, saves=7), Position.GKP
@@ -87,14 +87,14 @@ def test_a_keeper_gets_a_point_per_three_saves():
     assert components["defending"] == 4
 
 
-def test_cards_come_off():
+def test_yellow_card_loses_one_point():
     components = check_reconciles(
         performance(points=1, conceded=1, yellow_cards=1), Position.MID
     )
     assert components["cards"] == -1
 
 
-def test_a_sending_off_costs_three():
+def test_red_card_loses_three_points():
     components = check_reconciles(
         performance(minutes=30, points=-2, conceded=1, red_cards=1), Position.FWD
     )
@@ -105,7 +105,7 @@ def test_a_sending_off_costs_three():
     ("field", "total", "expected"),
     [("own_goals", 0, -2), ("penalties_saved", 7, 5), ("penalties_missed", 0, -2)],
 )
-def test_the_events_no_component_predicts_go_to_the_residual(field, total, expected):
+def test_events_without_component_are_in_residual(field, total, expected):
     """
     We don't predict points for own goals, or for penalties saved or missed.
 
@@ -118,7 +118,7 @@ def test_the_events_no_component_predicts_go_to_the_residual(field, total, expec
     assert components[RESIDUAL] == expected
 
 
-def test_a_defensive_contribution_counts_only_when_it_was_recorded():
+def test_defensive_contribution_only_included_if_recorded():
     """Seasons before 25/26 don't have this component (rather than it being zero)."""
     before = actual_component_points(performance(points=2, conceded=1), Position.DEF)
     assert "def_con" not in before
@@ -134,6 +134,6 @@ def test_a_defensive_contribution_counts_only_when_it_was_recorded():
     assert short["def_con"] == 0
 
 
-def test_a_position_with_no_scoring_rules_is_refused():
+def test_unknown_position_raises():
     with pytest.raises(ValueError, match="not a position"):
         actual_component_points(performance(points=2), "MNG")

@@ -35,7 +35,7 @@ def _log_in_child(queue) -> None:
         queue.put(traceback.format_exc())
 
 
-def test_forked_child_can_log_while_the_console_lock_is_held() -> None:
+def test_forked_child_can_log_if_console_was_locked() -> None:
     """A child can log even if the console was locked when it was forked."""
     configure_logging()
     ctx = multiprocessing.get_context("fork")
@@ -70,7 +70,7 @@ def _connection_id_in_child(queue) -> None:
     queue.put(id(session.connection().connection.dbapi_connection))
 
 
-def test_forked_child_does_not_share_the_parents_connection() -> None:
+def test_forked_child_has_own_database_connection() -> None:
     """The parent and child must have their own database connections."""
     parent_connection = id(get_session().connection().connection.dbapi_connection)
 
@@ -85,14 +85,14 @@ def test_forked_child_does_not_share_the_parents_connection() -> None:
     assert child_connection != parent_connection
 
 
-def test_reset_console_after_fork_replaces_a_held_lock() -> None:
+def test_reset_console_after_fork_replaces_lock() -> None:
     console._lock.acquire()
     _reset_console_after_fork()
     assert console._lock.acquire(blocking=False), "lock was not replaced"
     console._lock.release()
 
 
-def test_reset_engine_after_fork_drops_the_inherited_session() -> None:
+def test_reset_engine_after_fork_removes_session() -> None:
     get_session()
     assert _db.default_session is not None
     _reset_engine_after_fork()
@@ -166,7 +166,7 @@ def _run_stdout_lock_probe(*, fix: bool) -> str:
     return finished.stderr.decode()[-16:]
 
 
-def test_forked_child_can_write_while_stdout_is_being_written_to() -> None:
+def test_forked_child_can_write_if_stdout_was_locked() -> None:
     """
     A child can write to stdout even if it was locked when the child was forked.
 
@@ -178,6 +178,6 @@ def test_forked_child_can_write_while_stdout_is_being_written_to() -> None:
 
 
 @pytest.mark.slow
-def test_the_stdout_lock_probe_would_catch_a_regression() -> None:
+def test_forked_child_hangs_if_stdout_is_not_reset() -> None:
     """Check that the child does get stuck if stdout is not reset."""
     assert _run_stdout_lock_probe(fix=False).endswith("HUNG")

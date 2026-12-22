@@ -54,7 +54,7 @@ def _history(rows):
     return frame
 
 
-def test_the_row_on_a_gameweeks_first_matchday_is_the_one_used():
+def test_uses_row_from_first_day_of_gameweek():
     """The data for each day is from before that day's matches."""
     frame = _history(
         [
@@ -71,7 +71,7 @@ def test_the_row_on_a_gameweeks_first_matchday_is_the_one_used():
     )
 
 
-def test_a_gameweek_the_history_does_not_cover_has_no_answer():
+def test_missing_gameweek_returns_none():
     """The daily data starts partway through 25/26, and has a few days missing."""
     frame = _history([(GAMEWEEK_DATES[1], "p1", "Bob", None, 0, 3)])
 
@@ -80,7 +80,7 @@ def test_a_gameweek_the_history_does_not_cover_has_no_answer():
     assert index.get(_player(), 2) is None
 
 
-def test_a_player_the_history_does_not_cover_has_no_answer():
+def test_missing_player_returns_none():
     frame = _history([(GAMEWEEK_DATES[1], "p2", "Alice", None, 0, 3)])
 
     index = get_availability_by_gameweek(frame, GAMEWEEK_DATES)
@@ -88,7 +88,7 @@ def test_a_player_the_history_does_not_cover_has_no_answer():
     assert index.get(_player(), 1) is None
 
 
-def test_an_empty_news_and_chance_come_back_as_none():
+def test_blank_values_are_none():
     """
     Blanks are NaN in the dataframe, but should be None in the database.
 
@@ -103,7 +103,7 @@ def test_an_empty_news_and_chance_come_back_as_none():
     )
 
 
-def test_a_chance_of_playing_is_an_int_not_a_float():
+def test_chance_of_playing_is_int():
     frame = _history([(GAMEWEEK_DATES[1], "p1", "Bob", "Knock", 50, 2)])
 
     found = get_availability_by_gameweek(frame, GAMEWEEK_DATES).get(_player(), 1)
@@ -112,7 +112,7 @@ def test_a_chance_of_playing_is_an_int_not_a_float():
     assert isinstance(found.return_gameweek, int)
 
 
-def test_a_player_with_no_opta_code_is_matched_by_name():
+def test_player_without_opta_code_is_matched_by_name():
     """As in `filter_attributes_for_player`."""
     frame = _history([(GAMEWEEK_DATES[1], "p9", "Bob", "Knock", 0, None)])
 
@@ -123,7 +123,7 @@ def test_a_player_with_no_opta_code_is_matched_by_name():
     assert index.get(_player(), 1) is None
 
 
-def test_news_is_truncated_to_the_column_width():
+def test_long_news_is_truncated():
     frame = _history([(GAMEWEEK_DATES[1], "p1", "Bob", "x" * 150, 0, None)])
 
     found = get_availability_by_gameweek(frame, GAMEWEEK_DATES).get(_player(), 1)
@@ -134,10 +134,10 @@ def test_news_is_truncated_to_the_column_width():
 @pytest.mark.parametrize(
     ("season", "expected"), [("2425", False), ("2526", True), ("2627", True)]
 )
-def test_which_seasons_the_daily_dump_covers(season, expected):
+def test_has_attributes_history(season, expected):
     assert has_attributes_history(season) is expected
 
 
-def test_a_season_before_the_dump_started_loads_nothing():
+def test_load_attributes_history_before_first_season():
     assert load_attributes_history("2425") is None
     assert ATTRIBUTES_HISTORY_FIRST_SEASON == "2526"

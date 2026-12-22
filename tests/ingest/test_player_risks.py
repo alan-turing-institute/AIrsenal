@@ -55,7 +55,7 @@ def _recorded(dbsession):
     )
 
 
-def test_each_risk_is_recorded_against_its_player(dbsession, monkeypatch):
+def test_risks_are_saved_for_each_player(dbsession, monkeypatch):
     _use_api(monkeypatch, {101: [_risk(12), _risk(30)], 102: [], 999: [_risk(15)]})
     fill_player_risks_from_api(SEASON, dbsession=dbsession)
     assert _recorded(dbsession) == [
@@ -66,14 +66,14 @@ def test_each_risk_is_recorded_against_its_player(dbsession, monkeypatch):
     assert note == "Out in 12"
 
 
-def test_a_second_update_does_not_duplicate(dbsession, monkeypatch):
+def test_updating_twice_does_not_duplicate_risks(dbsession, monkeypatch):
     _use_api(monkeypatch, {101: [_risk(12)]})
     fill_player_risks_from_api(SEASON, dbsession=dbsession)
     fill_player_risks_from_api(SEASON, dbsession=dbsession)
     assert _recorded(dbsession) == [(1, 12, "loan_ineligible")]
 
 
-def test_a_withdrawn_future_risk_goes_and_a_passed_one_stays(dbsession, monkeypatch):
+def test_removed_risks_are_only_deleted_for_future_gameweeks(dbsession, monkeypatch):
     dbsession.add_all(
         [
             PlayerRisk(

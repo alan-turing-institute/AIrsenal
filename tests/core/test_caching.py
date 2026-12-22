@@ -45,7 +45,7 @@ def _add_fixture(session, gameweek):
     session.commit()
 
 
-def test_two_sessions_share_a_cached_answer(sessions):
+def test_cache_is_shared_between_sessions(sessions):
     first, second = sessions
     _add_fixture(first, 20)
 
@@ -56,7 +56,7 @@ def test_two_sessions_share_a_cached_answer(sessions):
     assert get_max_gameweek.cache_info().hits == info_before.hits + 1
 
 
-def test_the_cache_actually_caches(sessions):
+def test_repeated_queries_use_cache(sessions):
     first, _ = sessions
     _add_fixture(first, 20)
 
@@ -68,7 +68,7 @@ def test_the_cache_actually_caches(sessions):
     assert get_max_gameweek.cache_info().misses == misses
 
 
-def test_different_seasons_are_cached_separately(sessions):
+def test_seasons_are_cached_separately(sessions):
     """
     Results for two seasons can be cached at the same time.
 
@@ -85,7 +85,7 @@ def test_different_seasons_are_cached_separately(sessions):
     assert get_max_gameweek.cache_info().misses == misses
 
 
-def test_clearing_invalidates(sessions):
+def test_clear_query_caches(sessions):
     first, _ = sessions
     _add_fixture(first, 20)
     assert get_max_gameweek("9999", dbsession=first) == 20
@@ -98,11 +98,11 @@ def test_clearing_invalidates(sessions):
     assert get_max_gameweek("9999", dbsession=first) == 25
 
 
-def test_every_cache_is_registered():
+def test_caches_are_registered():
     assert list(registered_caches())
 
 
-def test_the_decorator_passes_the_session_through_on_a_miss():
+def test_session_is_passed_to_uncached_query():
     seen = []
 
     @cache_ignoring_session(maxsize=4)
@@ -116,7 +116,7 @@ def test_the_decorator_passes_the_session_through_on_a_miss():
     assert seen == ["A"]
 
 
-def test_a_player_id_is_not_looked_up_before_the_cache(monkeypatch):
+def test_player_id_does_not_query_database(monkeypatch):
     """
     Passing a player id must not query the database.
 

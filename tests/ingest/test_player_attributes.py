@@ -46,7 +46,7 @@ def dbsession():
     session.close()
 
 
-def test_a_player_under_two_names_is_filled_once(dbsession):
+def test_player_with_two_names_is_added_once(dbsession):
     """A past season's file can have the same player with two different spellings."""
     rows = [{"gameweek": "1", "value": "45", "played_for": "BRE", "position": "MID"}]
     mapping = PlayerMapping()
@@ -141,13 +141,13 @@ def current_rows(dbsession):
     return {row.player_id: row for row in rows}
 
 
-def test_every_player_gets_a_row_for_the_gameweek_being_filled(dbsession, api):
+def test_every_player_has_row_for_current_gameweek(dbsession, api):
     """The gameweek should not be affected by the previous player's history."""
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     assert sorted(current_rows(dbsession)) == [1, 2]
 
 
-def test_the_second_players_row_carries_that_players_own_price(dbsession, api):
+def test_each_row_has_correct_player_price(dbsession, api):
     """Each player's row has their own price."""
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     rows = current_rows(dbsession)
@@ -155,7 +155,7 @@ def test_the_second_players_row_carries_that_players_own_price(dbsession, api):
     assert rows[2].price == 152
 
 
-def test_the_live_only_fields_land_on_the_gameweek_being_filled(dbsession, api):
+def test_current_gameweek_has_live_fields(dbsession, api):
     """Status, set-piece orders and FPL's expected points, with nulls kept as nulls."""
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     row = current_rows(dbsession)[1]
@@ -167,7 +167,7 @@ def test_the_live_only_fields_land_on_the_gameweek_being_filled(dbsession, api):
     assert row.team_join_date == "2024-07-01"
 
 
-def test_a_players_birth_date_and_region_are_kept_on_the_player(dbsession, api):
+def test_player_birth_date_and_region(dbsession, api):
     """The region id is stored by name."""
     fill_attributes_table_from_api(SEASON, dbsession=dbsession)
     player = dbsession.get(Player, 1)
@@ -175,7 +175,7 @@ def test_a_players_birth_date_and_region_are_kept_on_the_player(dbsession, api):
     assert player.region == "England"
 
 
-def test_nothing_is_written_for_a_gameweek_that_was_only_walked_over(dbsession, api):
+def test_no_row_for_past_gameweek_without_fixture(dbsession, api):
     """
     Rows are only added for past gameweeks if the fixture is found.
 
@@ -264,7 +264,7 @@ def _absences(monkeypatch, availability):
     )
 
 
-def test_the_history_wins_where_it_has_something_to_say(availability_db, monkeypatch):
+def test_history_is_used_instead_of_absences(availability_db, monkeypatch):
     """
     The history is used instead of the absences csv if a gameweek is in both.
 
@@ -293,9 +293,7 @@ def test_the_history_wins_where_it_has_something_to_say(availability_db, monkeyp
     assert rows[2].news == "Scraped injury"
 
 
-def test_the_absences_csv_fills_the_gameweeks_the_history_does_not_reach(
-    availability_db, monkeypatch
-):
+def test_absences_used_for_gameweeks_missing_from_history(availability_db, monkeypatch):
     """The daily data doesn't include the first few gameweeks of 25/26."""
     _absences(monkeypatch, {(1, 1): Availability("Knee injury", 0, 2)})
     _fake_history(monkeypatch, [])
@@ -353,7 +351,7 @@ def api_mid_deadline(monkeypatch):
     )
 
 
-def test_the_gameweek_being_filled_gets_one_row_not_two(dbsession, api_mid_deadline):
+def test_current_gameweek_has_one_row_per_player(dbsession, api_mid_deadline):
     """
     After the deadline, the current gameweek is also in the player's history.
 
@@ -370,9 +368,7 @@ def test_the_gameweek_being_filled_gets_one_row_not_two(dbsession, api_mid_deadl
     assert sorted(row.player_id for row in rows) == [1, 2]
 
 
-def test_the_summary_data_wins_for_the_gameweek_being_filled(
-    dbsession, api_mid_deadline
-):
+def test_current_gameweek_uses_summary_data(dbsession, api_mid_deadline):
     """
     The summary data has the latest price, news and chance of playing.
 

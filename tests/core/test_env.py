@@ -22,31 +22,31 @@ def unset_login():
         save_env("FPL_LOGIN", original)
 
 
-def test_an_unset_setting_is_none(unset_login):
+def test_get_env_returns_none_if_not_set(unset_login):
     assert get_env("FPL_LOGIN", str) is None
 
 
-def test_a_setting_is_converted_to_the_type_asked_for():
+def test_get_env_converts_type():
     os.environ["FPL_TEAM_ID"] = "123456"
     assert get_env("FPL_TEAM_ID", int) == 123456
 
 
-def test_an_unrecognised_key_is_refused():
+def test_get_env_unknown_key_raises():
     with pytest.raises(KeyError):
         get_env("INVALID_KEY", str)
 
 
-def test_a_saved_setting_is_read_back(unset_login):
+def test_save_env(unset_login):
     save_env("FPL_LOGIN", "TEST")
     assert get_env("FPL_LOGIN", str) == "TEST"
 
 
-def test_a_deleted_setting_is_gone(unset_login):
+def test_delete_env(unset_login):
     save_env("FPL_LOGIN", "TEST")
     delete_env("FPL_LOGIN")
     assert get_env("FPL_LOGIN", str) is None
 
 
-def test_every_secret_key_is_a_known_key():
+def test_secret_keys_are_known_keys():
     """A key with a typo in SECRET_ENV_KEYS would not be hidden."""
     assert set(AIRSENAL_ENV_KEYS) >= SECRET_ENV_KEYS

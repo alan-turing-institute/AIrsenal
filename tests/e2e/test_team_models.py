@@ -47,12 +47,12 @@ def test_model_fits(fitted):
     assert model is not None
 
 
-def test_model_knows_every_team(fitted):
+def test_model_has_every_team(fitted):
     _name, model = fitted
     assert set(model.teams) >= set(TEAMS)
 
 
-def test_score_probabilities_are_usable(fitted):
+def test_score_probabilities_are_valid(fitted):
     name, model = fitted
     probabilities = np.asarray(
         model.predict_score_n_proba(np.arange(4), TEAMS[0], TEAMS[1], home=True)
@@ -138,7 +138,7 @@ def _wrapped_average_goals():
     return PoissonScorelines(AverageGoalsModel())
 
 
-def test_a_mean_only_model_can_be_fitted(pipeline_db):
+def test_expected_goals_model_can_be_fitted(pipeline_db):
     """The wrapped model works with `get_fitted_team_model`."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, FIT_SEASON, pipeline_db, model=_wrapped_average_goals()
@@ -147,7 +147,7 @@ def test_a_mean_only_model_can_be_fitted(pipeline_db):
     assert model.predict_expected_goals(TEAMS[0], TEAMS[1]) > 0
 
 
-def test_a_mean_only_model_reaches_the_points_calculation(pipeline_db):
+def test_expected_goals_model_can_predict_points(pipeline_db):
     """
     A model with only `predict_expected_goals` can be used to predict points.
 
@@ -170,7 +170,7 @@ def test_a_mean_only_model_reaches_the_points_calculation(pipeline_db):
     assert any(p > 0 for p in points)
 
 
-def test_a_mean_only_model_can_be_scored(pipeline_db):
+def test_expected_goals_model_can_be_scored(pipeline_db):
     """It is scored with the same function as the other team models."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, FIT_SEASON, pipeline_db, model=_wrapped_average_goals()

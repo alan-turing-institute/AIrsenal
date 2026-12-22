@@ -42,14 +42,14 @@ ENTRIES = [(kind, name) for kind, (table, _) in TABLES.items() for name in table
 
 
 @pytest.mark.parametrize(("kind", "name"), ENTRIES)
-def test_every_entry_builds_with_no_arguments(kind, name):
+def test_every_component_can_be_created_without_arguments(kind, name):
     """Every component can be created without any arguments."""
     table, _methods = TABLES[kind]
     assert table[name]() is not None
 
 
 @pytest.mark.parametrize(("kind", "name"), ENTRIES)
-def test_every_entry_provides_its_protocol(kind, name):
+def test_every_component_has_protocol_methods(kind, name):
     """
     Every component has the methods in its protocol.
 
@@ -78,7 +78,7 @@ NAMING_FLAGS = {
 @pytest.mark.parametrize(
     ("kind", "command", "flag"), [(k, c, f) for k, (c, f) in NAMING_FLAGS.items()]
 )
-def test_every_name_is_reachable_from_the_command_line(kind, command, flag):
+def test_every_name_is_a_command_line_option(kind, command, flag):
     """Every name in a table can be selected by its command-line flag."""
     table, _methods = TABLES[kind]
     # use a wide terminal, so that long names aren't split across lines

@@ -59,7 +59,7 @@ def arithmetic_squad_opt():
         )
 
 
-def test_reporting_each_generation_does_not_change_the_search():
+def test_reporting_progress_does_not_change_result():
     """Running one generation at a time gives the same result as one eaSimple call.
 
     We run the generations one at a time to report progress, but this should give the
@@ -313,7 +313,7 @@ def test_deap_optimization_creates_valid_squad():
                 )
 
 
-def test_a_search_that_finds_no_legal_squad_says_so():
+def test_no_valid_squad_raises():
     """
     There is an error if the budget is too small for fifteen players.
 
@@ -353,7 +353,7 @@ def test_a_search_that_finds_no_legal_squad_says_so():
         (1, 1),
     ],
 )
-def test_the_root_gameweek_is_what_the_search_reads_prices_at(root_gameweek, expected):
+def test_prices_are_from_root_gameweek(root_gameweek, expected):
     """
     `list_players` and `add_player` both use the root gameweek.
 
@@ -397,7 +397,7 @@ def _players_with_points(points_by_position):
         {"GKP": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 0.0},
     ],
 )
-def test_each_position_keeps_its_own_players_when_another_has_no_points(
+def test_position_without_predicted_points_keeps_all_players(
     points_by_position,
 ):
     """If no one in a position has any points, its players are all kept."""
@@ -427,7 +427,7 @@ def test_each_position_keeps_its_own_players_when_another_has_no_points(
         assert {p.position() for p in block} == {pos}
 
 
-def test_players_with_no_points_are_dropped_where_enough_remain():
+def test_players_without_predicted_points_are_removed():
     """The search only includes players with predicted points."""
     players = _players_with_points({"GKP": 5.0, "DEF": 5.0, "MID": 5.0, "FWD": 5.0})
     for player in players[::2]:

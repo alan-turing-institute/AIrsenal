@@ -42,7 +42,7 @@ def a_request(position=Position.MID, minutes=90.0):
 
 
 @pytest.mark.parametrize("name", sorted(POINT_COMPONENTS))
-def test_every_component_fits_and_answers(pipeline_db, name):
+def test_every_component_can_be_fitted_and_predicts_points(pipeline_db, name):
     component = build_point_component(name)
     fitted = component.fit(FIT_GAMEWEEK, FIT_SEASON, pipeline_db)
     assert fitted is component, "fit returns self, like the other models"
@@ -53,7 +53,7 @@ def test_every_component_fits_and_answers(pipeline_db, name):
 
 
 @pytest.mark.parametrize("name", sorted(POINT_COMPONENTS))
-def test_no_component_pays_a_player_who_did_not_appear(pipeline_db, name):
+def test_every_component_is_zero_for_zero_minutes(pipeline_db, name):
     """
     Every component gives zero points for zero minutes.
 
@@ -83,7 +83,7 @@ class DoubleAppearance:
         return 2.0 if request.minutes > 0 else 0.0
 
 
-def test_a_component_no_table_knows_about_can_be_predicted_with(pipeline_db):
+def test_custom_component_can_be_used(pipeline_db):
     """
     A component doesn't need to be in the table to be used.
 
@@ -110,7 +110,7 @@ def test_a_component_no_table_knows_about_can_be_predicted_with(pipeline_db):
     assert 2.0 in set(points)
 
 
-def test_turning_a_component_off_leaves_it_out_of_the_total(pipeline_db):
+def test_disabled_component_is_not_in_total(pipeline_db):
     """`PointsConfig` sets which components are included."""
     assert PointsConfig().component_names() == list(POINT_COMPONENTS)
     without = PointsConfig(bonus=False).component_names()

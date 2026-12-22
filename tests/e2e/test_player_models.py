@@ -43,13 +43,13 @@ def test_model_fits(fitted):
     assert len(df) > 0
 
 
-def test_every_player_gets_all_three_probabilities(fitted):
+def test_every_player_has_all_probabilities(fitted):
     _name, df = fitted
     assert set(df.columns) >= set(PROBABILITY_COLUMNS)
     assert df[PROBABILITY_COLUMNS].notna().all().all()
 
 
-def test_the_three_outcomes_partition_a_goal(fitted):
+def test_probabilities_sum_to_one(fitted):
     """Each player's score, assist and neither probabilities sum to one."""
     _name, df = fitted
     assert np.allclose(df[PROBABILITY_COLUMNS].sum(axis=1), 1.0, atol=1e-5)
@@ -70,7 +70,7 @@ def test_every_position_is_fitted(pipeline_db, name):
         assert len(df) > 0, f"no players fitted for {position}"
 
 
-def test_fitting_without_naming_a_model_uses_the_default_one(pipeline_db):
+def test_default_model_is_used_if_none_given(pipeline_db):
     """
     The default is the same model as in a normal run.
 

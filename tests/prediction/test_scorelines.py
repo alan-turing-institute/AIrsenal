@@ -60,7 +60,7 @@ def wrapped():
     return PoissonScorelines(FlatExpectedGoals())
 
 
-def test_the_distribution_sums_to_one(wrapped):
+def test_distribution_sums_to_one(wrapped):
     """
     The probabilities add up to one, even though there is a maximum number of goals.
 
@@ -73,7 +73,7 @@ def test_the_distribution_sums_to_one(wrapped):
     assert all(0.0 <= float(p) <= 1.0 for p in probabilities)
 
 
-def test_the_last_count_carries_the_tail(wrapped):
+def test_last_value_includes_higher_scores(wrapped):
     """So very high scores are unlikely rather than impossible."""
     rate = wrapped.predict_expected_goals(TEAMS[0], TEAMS[1])
     last = wrapped.predict_score_n_proba(np.array([MAX_GOALS]), TEAMS[0], TEAMS[1])
@@ -81,7 +81,7 @@ def test_the_last_count_carries_the_tail(wrapped):
     assert float(last[0]) == pytest.approx(float(poisson.sf(MAX_GOALS - 1, rate)))
 
 
-def test_the_mean_survives_the_wrapping(wrapped):
+def test_mean_is_expected_goals(wrapped):
     """The mean of the distribution is the model's expected goals."""
     goals = np.arange(MAX_GOALS + 1)
     probabilities = wrapped.predict_score_n_proba(goals, TEAMS[0], TEAMS[1])
@@ -91,7 +91,7 @@ def test_the_mean_survives_the_wrapping(wrapped):
     )
 
 
-def test_negative_goal_counts_have_no_probability(wrapped):
+def test_negative_goals_have_zero_probability(wrapped):
     probabilities = wrapped.predict_score_n_proba(
         np.array([-1, 0, 1]), TEAMS[0], TEAMS[1]
     )
@@ -99,7 +99,7 @@ def test_negative_goal_counts_have_no_probability(wrapped):
     assert float(probabilities[1]) > 0.0
 
 
-def test_home_advantage_reaches_the_distribution(wrapped):
+def test_distribution_includes_home_advantage(wrapped):
     """The wrapper uses the model's prediction for the home and away teams."""
     at_home = wrapped.predict_score_n_proba(
         np.arange(MAX_GOALS + 1), TEAMS[0], TEAMS[1], home=True
@@ -111,7 +111,7 @@ def test_home_advantage_reaches_the_distribution(wrapped):
     assert float((goals * at_home).sum()) > float((goals * away).sum())
 
 
-def test_fitting_and_new_teams_reach_the_wrapped_model(wrapped):
+def test_fit_and_add_new_team_use_wrapped_model(wrapped):
     """The wrapper uses the model for everything except scorelines."""
     training_data = {"home_team": np.array(TEAMS), "away_team": np.array(TEAMS[::-1])}
     assert wrapped.fit(training_data) is wrapped
@@ -121,7 +121,7 @@ def test_fitting_and_new_teams_reach_the_wrapped_model(wrapped):
     assert "CCC" in wrapped.teams
 
 
-def test_outcome_probabilities_are_derived_not_required(wrapped):
+def test_outcome_probabilities_from_scorelines(wrapped):
     """
     The wrapper calculates win, draw and loss probabilities from the scorelines.
 
@@ -134,7 +134,7 @@ def test_outcome_probabilities_are_derived_not_required(wrapped):
     assert outcomes["home_win"][0] > outcomes["away_win"][0]
 
 
-def test_the_helper_and_the_method_agree(wrapped):
+def test_outcome_function_and_method_agree(wrapped):
     direct = outcome_proba_from_scores(wrapped, [TEAMS[0]], [TEAMS[1]])
     through = wrapped.predict_outcome_proba([TEAMS[0]], [TEAMS[1]])
     for key in direct:
@@ -152,20 +152,20 @@ class TestConwayMaxwellPmf:
     MEANS = np.array([0.4, 1.45, 2.9])
 
     @pytest.mark.parametrize("dispersion", [0.7, 1.0, 1.3, 2.0])
-    def test_every_row_is_a_distribution(self, dispersion):
+    def test_rows_sum_to_one(self, dispersion):
         pmf = conway_maxwell_pmf(self.MEANS, dispersion)
         assert pmf.shape == (len(self.MEANS), MAX_GOALS + 1)
         assert pmf.sum(axis=1) == pytest.approx(1.0)
         assert (pmf >= 0.0).all()
 
     @pytest.mark.parametrize("dispersion", [0.7, 1.0, 1.3, 2.0])
-    def test_the_mean_is_the_mean_whatever_the_dispersion(self, dispersion):
+    def test_dispersion_does_not_change_mean(self, dispersion):
         """The dispersion only changes the spread."""
         counts = np.arange(MAX_GOALS + 1)
         pmf = conway_maxwell_pmf(self.MEANS, dispersion)
         assert pmf @ counts == pytest.approx(self.MEANS)
 
-    def test_a_dispersion_of_one_is_a_poisson(self):
+    def test_dispersion_of_one_is_poisson(self):
         """
         It is the same as a Poisson if the dispersion is one.
 
@@ -178,7 +178,7 @@ class TestConwayMaxwellPmf:
         want = want / want.sum(axis=1, keepdims=True)
         assert got == pytest.approx(want, abs=1e-3)
 
-    def test_a_higher_dispersion_is_narrower(self):
+    def test_higher_dispersion_is_narrower(self):
         """The variance decreases as the dispersion increases."""
         counts = np.arange(MAX_GOALS + 1)
         mean = 1.45
@@ -190,10 +190,10 @@ class TestConwayMaxwellPmf:
         # with a dispersion of one the variance equals the mean, as in a Poisson
         assert variances[1] == pytest.approx(mean, rel=1e-3)
 
-    def test_a_scalar_mean_is_accepted(self):
+    def test_scalar_mean(self):
         assert conway_maxwell_pmf(1.45, 1.1).shape == (1, MAX_GOALS + 1)
 
-    def test_a_mean_of_zero_does_not_blow_up(self):
+    def test_zero_mean(self):
         """This is unlikely to happen, but should not be an error."""
         pmf = conway_maxwell_pmf(0.0, 1.1)
         assert pmf.sum() == pytest.approx(1.0)
@@ -207,7 +207,7 @@ class TestConwayMaxwellScorelines:
     def wrapped(self):
         return ConwayMaxwellScorelines(FlatExpectedGoals())
 
-    def test_it_is_narrower_than_a_poisson_by_default(self, wrapped):
+    def test_narrower_than_poisson_by_default(self, wrapped):
         """
         The Premier League has fewer clean sheets and big scores than a Poisson.
 
@@ -223,13 +223,13 @@ class TestConwayMaxwellScorelines:
         assert float(narrow[0]) < float(wide[0])
         assert float(narrow[1]) > float(wide[1])
 
-    def test_the_distribution_sums_to_one(self, wrapped):
+    def test_distribution_sums_to_one(self, wrapped):
         probabilities = wrapped.predict_score_n_proba(
             np.arange(MAX_GOALS + 1), TEAMS[0], TEAMS[1]
         )
         assert probabilities.sum() == pytest.approx(1.0)
 
-    def test_the_mean_survives_the_wrapping(self, wrapped):
+    def test_mean_is_expected_goals(self, wrapped):
         """Changing the spread must not change the expected goals."""
         goals = np.arange(MAX_GOALS + 1)
         probabilities = wrapped.predict_score_n_proba(goals, TEAMS[0], TEAMS[1])
@@ -237,14 +237,14 @@ class TestConwayMaxwellScorelines:
             wrapped.predict_expected_goals(TEAMS[0], TEAMS[1]), rel=1e-6
         )
 
-    def test_negative_goal_counts_have_no_probability(self, wrapped):
+    def test_negative_goals_have_zero_probability(self, wrapped):
         probabilities = wrapped.predict_score_n_proba(
             np.array([-1, 0, 1]), TEAMS[0], TEAMS[1]
         )
         assert float(probabilities[0]) == 0.0
         assert float(probabilities[1]) > 0.0
 
-    def test_counts_above_the_support_read_the_last_bin(self, wrapped):
+    def test_scores_above_maximum_use_last_value(self, wrapped):
         """So very high scores are unlikely rather than impossible."""
         probabilities = wrapped.predict_score_n_proba(
             np.array([MAX_GOALS, MAX_GOALS + 3]), TEAMS[0], TEAMS[1]
@@ -252,7 +252,7 @@ class TestConwayMaxwellScorelines:
         assert float(probabilities[0]) > 0.0
         assert float(probabilities[0]) == float(probabilities[1])
 
-    def test_a_dispersion_of_one_is_the_poisson_wrapper(self):
+    def test_dispersion_of_one_matches_poisson_scorelines(self):
         """It is the same as `PoissonScorelines` if the dispersion is one."""
         poisson_like = ConwayMaxwellScorelines(
             FlatExpectedGoals(), dispersion=POISSON_DISPERSION
@@ -267,7 +267,7 @@ class TestConwayMaxwellScorelines:
             abs=1e-3,
         )
 
-    def test_everything_else_is_inherited(self, wrapped):
+    def test_other_methods_match_poisson_scorelines(self, wrapped):
         """Only the spread is different to `PoissonScorelines`."""
         assert isinstance(wrapped, PoissonScorelines)
         outcomes = wrapped.predict_outcome_proba([TEAMS[0]], [TEAMS[1]])
@@ -276,7 +276,7 @@ class TestConwayMaxwellScorelines:
         assert outcomes["home_win"][0] > outcomes["away_win"][0]
 
 
-def test_a_wrapper_names_the_model_inside_it(wrapped):
+def test_description_includes_wrapped_model(wrapped):
     """
     The description of a wrapper includes the model inside it.
 
@@ -289,7 +289,7 @@ def test_a_wrapper_names_the_model_inside_it(wrapped):
     )
 
 
-def test_the_wrapped_model_is_reachable(wrapped):
+def test_wrapped_model_is_available(wrapped):
     """
     The model inside the wrapper is available as `.model`.
 

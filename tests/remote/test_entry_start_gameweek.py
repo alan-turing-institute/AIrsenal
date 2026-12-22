@@ -4,7 +4,7 @@ from airsenal.remote.errors import RemoteConnectionError, RemoteHTTPError
 from airsenal.squad import state
 
 
-def test_a_missing_gameweek_scans_forward(monkeypatch):
+def test_tries_next_gameweek_if_missing(monkeypatch):
     # The API gives a 404 error for gameweeks 1-3, then has picks for 4.
     monkeypatch.setattr(state, "next_gameweek", lambda *a, **k: 10)
 
@@ -18,7 +18,7 @@ def test_a_missing_gameweek_scans_forward(monkeypatch):
     assert state.get_entry_start_gameweek(123, fetcher=object()) == 4
 
 
-def test_an_unreachable_api_gives_up_and_assumes_gameweek_one(monkeypatch):
+def test_returns_gameweek_one_if_connection_fails(monkeypatch):
     monkeypatch.setattr(state, "next_gameweek", lambda *a, **k: 10)
 
     def unreachable(gameweek, fpl_team_id=None, fetcher=None):
@@ -29,7 +29,7 @@ def test_an_unreachable_api_gives_up_and_assumes_gameweek_one(monkeypatch):
     assert state.get_entry_start_gameweek(123, fetcher=object()) == 1
 
 
-def test_a_connection_failure_does_not_scan_the_whole_season(monkeypatch):
+def test_stops_after_connection_error(monkeypatch):
     # Don't make a request for every gameweek if the API can't be reached.
     monkeypatch.setattr(state, "next_gameweek", lambda *a, **k: 38)
     calls = []

@@ -3,7 +3,7 @@
 from airsenal.game.enums import Chip, Position
 
 
-def test_position_compares_equal_to_its_string():
+def test_position_equals_string():
     """
     The enum can be used like a string.
 
@@ -13,7 +13,7 @@ def test_position_compares_equal_to_its_string():
     assert "GKP" in {Position.GKP: 1}
 
 
-def test_position_formats_as_a_bare_string():
+def test_position_converts_to_string():
     """
     `str()` of a member is its value, not "Position.GKP".
 
@@ -24,7 +24,7 @@ def test_position_formats_as_a_bare_string():
     assert "{}".format(Position.DEF) == "DEF"  # noqa: UP032
 
 
-def test_position_orderings_are_reverses_of_each_other():
+def test_position_orders():
     assert Position.back_to_front() == (
         Position.GKP,
         Position.DEF,
@@ -34,12 +34,12 @@ def test_position_orderings_are_reverses_of_each_other():
     assert Position.front_to_back() == tuple(reversed(Position.back_to_front()))
 
 
-def test_every_position_is_covered_by_both_orderings():
+def test_position_orders_include_every_position():
     assert set(Position.back_to_front()) == set(Position)
     assert set(Position.front_to_back()) == set(Position)
 
 
-def test_chip_values_match_what_is_stored_in_the_database():
+def test_chip_values_match_database():
     """These strings are saved in TransferSuggestion.chip_played."""
     assert {c.value for c in Chip} == {
         "wildcard",
@@ -49,7 +49,7 @@ def test_chip_values_match_what_is_stored_in_the_database():
     }
 
 
-def test_only_wildcard_and_free_hit_rebuild_the_squad():
+def test_only_wildcard_and_free_hit_rebuild_squad():
     assert Chip.WILDCARD.rebuilds_squad
     assert Chip.FREE_HIT.rebuilds_squad
     assert not Chip.BENCH_BOOST.rebuilds_squad

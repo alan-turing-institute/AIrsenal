@@ -103,7 +103,7 @@ def replayed(pipeline_db, tmp_path_factory):
     return result, out
 
 
-def test_replay_returns_a_result(replayed):
+def test_replay_returns_every_gameweek(replayed):
     result, _ = replayed
     assert result.season == REPLAY_SEASON
     assert [gameweek.gameweek for gameweek in result.gameweeks] == [
@@ -112,7 +112,7 @@ def test_replay_returns_a_result(replayed):
     ]
 
 
-def test_every_gameweek_picks_a_full_team(replayed):
+def test_every_gameweek_has_full_team(replayed):
     result, _ = replayed
     for gameweek in result.gameweeks:
         assert len(gameweek.starting_11) == 11
@@ -121,7 +121,7 @@ def test_every_gameweek_picks_a_full_team(replayed):
         assert gameweek.vice_captain != gameweek.captain
 
 
-def test_totals_agree_with_the_gameweeks(replayed):
+def test_totals_match_gameweeks(replayed):
     result, _ = replayed
     assert result.total_points == sum(
         gameweek.actual_points for gameweek in result.gameweeks
@@ -132,7 +132,7 @@ def test_totals_agree_with_the_gameweeks(replayed):
     assert result.mean_absolute_error >= 0
 
 
-def test_the_result_says_what_produced_it(replayed):
+def test_result_includes_settings(replayed):
     """Replays save their settings, so they can be compared."""
     result, _ = replayed
     assert result.config["team_model"] == "ConstantTeamModel"
@@ -140,7 +140,7 @@ def test_the_result_says_what_produced_it(replayed):
     assert result.config["transfer_optimizer"] == "NoTransferOptimizer"
 
 
-def test_it_writes_where_it_was_told(replayed):
+def test_result_is_saved_to_given_file(replayed):
     result, out = replayed
     path = out / "test_replay.json"
     assert path.exists()
@@ -156,7 +156,7 @@ def test_it_writes_where_it_was_told(replayed):
     }
 
 
-def test_mean_absolute_error_is_zero_for_no_gameweeks():
+def test_mean_absolute_error_is_zero_without_gameweeks():
     """A replay with no gameweeks doesn't cause a ZeroDivisionError."""
     empty = ReplayResult(tag="t", season=REPLAY_SEASON, n_gameweeks=None, config={})
     assert empty.mean_absolute_error == 0.0
@@ -228,7 +228,7 @@ def _plan_playing(chip):
         (None, (False, False)),
     ],
 )
-def test_a_replayed_gameweek_is_scored_with_the_chip_it_played(chip, expected_flags):
+def test_points_include_chip_played(chip, expected_flags):
     """
     The expected and actual points both include the chip.
 
@@ -243,7 +243,7 @@ def test_a_replayed_gameweek_is_scored_with_the_chip_it_played(chip, expected_fl
     assert row.chip_played == (str(chip) if chip else None)
 
 
-def test_a_gameweek_with_no_plan_is_scored_without_chips():
+def test_no_chip_if_gameweek_has_no_plan():
     """There is no plan, so no chip, when building a new squad."""
     squad = ChipRecordingSquad()
     row = _gameweek_outcome("tag", 1, squad, None, "2526")
@@ -286,7 +286,7 @@ class WildcardWheneverAllowed:
         return TransferSearchResult(best=plan, baseline=plan)
 
 
-def test_a_chip_the_replay_played_is_not_offered_again(pipeline_db, tmp_path):
+def test_played_chips_are_not_available_again(pipeline_db, tmp_path):
     """
     Each gameweek's search knows which chips have already been played.
 
@@ -319,7 +319,7 @@ class FailingOptimizer:
         raise RuntimeError(msg)
 
 
-def test_a_replay_that_fails_partway_keeps_what_it_did(pipeline_db, tmp_path):
+def test_failed_replay_keeps_completed_gameweeks(pipeline_db, tmp_path):
     """The results are saved after every gameweek, not just at the end."""
     pipeline = replace(_pipeline(), transfer_optimizer=FailingOptimizer())
 

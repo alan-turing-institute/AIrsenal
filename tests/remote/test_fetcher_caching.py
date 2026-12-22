@@ -19,7 +19,7 @@ class CountingFetcher(FPLDataFetcher):
         return {"url": url}
 
 
-def test_our_own_team_data_is_fetched_once_per_gameweek():
+def test_own_team_data_is_cached():
     """A second request for the same gameweek uses the cache."""
     fetcher = CountingFetcher(fpl_team_id=OWN_TEAM)
 
@@ -30,7 +30,7 @@ def test_our_own_team_data_is_fetched_once_per_gameweek():
     assert len(fetcher.urls) == 1
 
 
-def test_another_teams_data_is_never_cached_as_our_own():
+def test_other_team_data_is_separate():
     fetcher = CountingFetcher(fpl_team_id=OWN_TEAM)
 
     other = fetcher.get_fpl_team_data(3, fpl_team_id=OTHER_TEAM)
@@ -41,7 +41,7 @@ def test_another_teams_data_is_never_cached_as_our_own():
     assert str(OWN_TEAM) in own["url"]
 
 
-def test_history_for_another_team_does_not_poison_our_own():
+def test_other_team_history_is_separate():
     """Getting another team's history doesn't change our own cached history."""
     fetcher = CountingFetcher(fpl_team_id=OWN_TEAM)
 
@@ -53,7 +53,7 @@ def test_history_for_another_team_does_not_poison_our_own():
     assert fetcher.get_fpl_team_history_data() == own
 
 
-def test_the_default_team_gets_one_client_however_it_is_asked_for(monkeypatch):
+def test_default_team_always_uses_same_fetcher(monkeypatch):
     """
     The same fetcher is used for each way of asking for the default team.
 

@@ -30,7 +30,7 @@ def test_get_previous_season_keeps_two_digits_per_year():
     assert get_previous_season(get_next_season("0809")) == "0809"
 
 
-def test_default_seasons_are_this_one_and_the_three_before():
+def test_default_seasons():
     seasons = default_seasons()
     assert seasons[0] == CURRENT_SEASON
     assert seasons == sort_seasons(seasons)

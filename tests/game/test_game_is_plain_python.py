@@ -33,7 +33,7 @@ def imported_roots(tree: ast.AST):
 
 
 @pytest.mark.parametrize("path", game_modules(), ids=lambda p: p.name)
-def test_imports_only_the_standard_library_or_a_sibling(path):
+def test_game_only_imports_standard_library(path):
     offenders = [
         f"{path.name}: {module}"
         for module, root in imported_roots(ast.parse(path.read_text()))
@@ -46,7 +46,7 @@ def test_imports_only_the_standard_library_or_a_sibling(path):
     )
 
 
-def test_there_is_something_to_check():
+def test_game_has_modules():
     """The tests above would always pass if no files were found."""
     assert {p.name for p in game_modules()} >= {
         "enums.py",

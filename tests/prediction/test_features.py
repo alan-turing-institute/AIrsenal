@@ -36,7 +36,7 @@ def test_get_player_history_df():
                 assert fixture.gameweek < 12
 
 
-def test_a_padding_row_covers_every_column():
+def test_padding_row_has_every_column():
     """
     Any columns missing from a padding row would be `nan` in the dataframe.
 
@@ -46,7 +46,7 @@ def test_a_padding_row_covers_every_column():
     assert set(row) == set(PLAYER_HISTORY_COLUMNS)
 
 
-def test_a_padding_row_cannot_be_mistaken_for_a_performance():
+def test_padding_row_is_zero():
     """
     Padding rows are zero for everything except the player's details.
 
@@ -60,7 +60,7 @@ def test_a_padding_row_cannot_be_mistaken_for_a_performance():
     assert row["minutes"] == 0
 
 
-def test_the_frame_has_the_columns_it_says_it_has():
+def test_player_history_columns():
     """The columns should always be in the same order."""
     with past_data_session_scope() as ts:
         df = get_player_history_df(season="1819", gameweek=12, dbsession=ts)

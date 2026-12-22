@@ -21,7 +21,7 @@ from airsenal.optimization.strategies import (
 )
 
 
-def test_all_six_strategies_are_registered():
+def test_transfer_strategies():
     assert sorted(TRANSFER_STRATEGIES) == [
         "double",
         "full_squad",
@@ -33,7 +33,7 @@ def test_all_six_strategies_are_registered():
 
 
 @pytest.mark.parametrize("name", sorted(TRANSFER_STRATEGIES))
-def test_every_strategy_can_size_its_own_progress_bar(name):
+def test_every_strategy_has_num_increments(name):
     """
     Every strategy must have `num_increments`, although it isn't in the protocol.
 
@@ -42,7 +42,7 @@ def test_every_strategy_can_size_its_own_progress_bar(name):
     assert callable(TRANSFER_STRATEGIES[name]().num_increments)
 
 
-def test_unknown_strategy_lists_the_valid_ones():
+def test_unknown_strategy_lists_valid_names():
     with pytest.raises(ConfigError, match="Choose from: double, full_squad"):
         StrategySet(rebuild="wildcard-ish").create(GameweekMove(chip=Chip.WILDCARD))
 
@@ -72,7 +72,7 @@ def test_strategy_name_for(move, expected):
 @pytest.mark.parametrize(
     "chip", [None, Chip.BENCH_BOOST, Chip.TRIPLE_CAPTAIN, Chip.WILDCARD, Chip.FREE_HIT]
 )
-def test_every_move_maps_to_a_registered_strategy(n_transfers, chip):
+def test_every_move_has_a_strategy(n_transfers, chip):
     if chip is not None and chip.rebuilds_squad:
         move = GameweekMove(chip=chip)
     else:
@@ -80,7 +80,7 @@ def test_every_move_maps_to_a_registered_strategy(n_transfers, chip):
     assert DEFAULT_STRATEGIES.name_for(move) in TRANSFER_STRATEGIES
 
 
-def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
+def test_none_strategy_keeps_squad_and_updates_progress():
     steps = 0
 
     def count_step() -> None:
@@ -111,7 +111,7 @@ def test_none_strategy_keeps_the_squad_and_advances_the_progress_bar():
         (Chip.TRIPLE_CAPTAIN, None, 3),
     ],
 )
-def test_request_resolves_the_chip_gameweeks(chip, bench_boost, triple_captain):
+def test_request_chip_gameweeks(chip, bench_boost, triple_captain):
     request = TransferRequest(
         move=GameweekMove(1, chip),
         squad=object(),  # ty: ignore[invalid-argument-type]
@@ -139,7 +139,7 @@ def test_request_resolves_the_chip_gameweeks(chip, bench_boost, triple_captain):
         (GameweekMove(2, Chip.TRIPLE_CAPTAIN), 105),
     ],
 )
-def test_a_strategy_sizes_its_own_progress_bar(move, expected):
+def test_num_increments(move, expected):
     """
     Strategies can calculate how many squads they will consider for a request.
 

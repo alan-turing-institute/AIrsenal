@@ -51,7 +51,7 @@ def _commands(command=None, path=("airsenal",)):
 
 
 @pytest.mark.parametrize("module", _modules())
-def test_every_module_is_on_the_map(module):
+def test_every_module_is_in_architecture_docs(module):
     rows = _map_rows()
     in_a_mapped_directory = any(
         module.startswith(row) for row in rows if row.endswith("/")
@@ -61,12 +61,12 @@ def test_every_module_is_on_the_map(module):
     )
 
 
-def test_every_map_row_exists():
+def test_architecture_docs_paths_exist():
     missing = sorted(row for row in _map_rows() if not (PACKAGE / row).exists())
     assert not missing, f"docs/architecture.md maps paths that do not exist: {missing}"
 
 
-def test_every_command_is_in_where_to_look():
+def test_every_command_is_in_where_to_look_docs():
     documented = _first_cells(WHERE_TO_LOOK, r"airsenal[\w -]*")
     commands = set(_commands())
     assert commands - documented == set(), "commands missing from docs/where-to-look.md"
@@ -81,6 +81,6 @@ def test_every_command_is_in_where_to_look():
         p.parent.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("__init__.py")
     ),
 )
-def test_every_package_says_what_it_owns(package):
+def test_every_package_has_docstring(package):
     init = PACKAGE / package / "__init__.py"
     assert ast.get_docstring(ast.parse(init.read_text())), f"{init} has no docstring"

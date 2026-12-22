@@ -45,7 +45,7 @@ def test_xg_is_the_default_player_model():
     assert build_player_model("conjugate").config == ConjugatePlayerConfig()
 
 
-def test_numpyro_is_selected_by_name_not_a_boolean():
+def test_numpyro_is_selected_by_name():
     """The numpyro model is in the table like any other."""
     assert isinstance(build_player_model("numpyro"), NumpyroPlayerModel)
 
@@ -75,7 +75,7 @@ def test_xg_is_the_default_team_model():
     assert isinstance(build_team_model(), ConwayMaxwellScorelines)
 
 
-def test_a_bpl_team_model_holds_the_arguments_it_fits_with():
+def test_bpl_team_model_uses_epsilon_in_fit():
     """
     Epsilon is set when creating the model, and used when it is fitted.
 
@@ -87,7 +87,7 @@ def test_a_bpl_team_model_holds_the_arguments_it_fits_with():
     assert model.rescale_weights is True
 
 
-def test_build_team_model_forwards_a_first_class_epsilon():
+def test_build_team_model_sets_epsilon():
     assert build_team_model("extended", epsilon=0.5).epsilon == 0.5
     assert build_team_model("neutral", epsilon=0.5).epsilon == 0.5
 
@@ -98,7 +98,7 @@ def test_neutral_and_extended_are_different_bpl_models():
 
 
 @pytest.mark.parametrize("name", ["random", "constant"])
-def test_a_model_without_time_weighting_rejects_epsilon(name):
+def test_epsilon_raises_for_model_without_time_weighting(name):
     """Setting epsilon is an error for models that don't use it."""
     build_team_model(name)  # fine without one
     with pytest.raises(ConfigError, match="no time weighting"):

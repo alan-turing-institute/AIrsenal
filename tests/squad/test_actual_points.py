@@ -59,7 +59,7 @@ def scores(monkeypatch):
     return table
 
 
-def test_a_substitution_cannot_leave_an_illegal_formation(fill_players, scores):
+def test_substitutions_keep_valid_formation(fill_players, scores):
     """
     Each substitution must give a valid formation, after any previous substitutions.
 
@@ -84,7 +84,7 @@ def test_a_substitution_cannot_leave_an_illegal_formation(fill_players, scores):
     assert points == 8 * 2 + 2 * 5
 
 
-def test_the_vice_captain_is_doubled_across_a_double_gameweek(fill_players, scores):
+def test_vice_captain_points_in_double_gameweek(fill_players, scores):
     """The vice-captain's points are doubled for both matches, not just the last."""
     starting = [GKS[0], *DEFS, *MIDS[:4], FWDS[0]]
     # the substitute keeper is last, as they can't replace an outfield player

@@ -13,13 +13,13 @@ from airsenal.prediction.team_models import build_team_model
 from airsenal.prediction.team_models.constant import ConstantTeamModel
 
 
-def test_a_component_is_named_by_its_class():
+def test_description_is_class_name():
     """The class name is used by default."""
     assert describe_component(ConstantTeamModel()) == "ConstantTeamModel"
     assert describe_component(ConstantPlayerModel()) == "ConstantPlayerModel"
 
 
-def test_a_wrapped_model_names_both():
+def test_wrapped_model_description_includes_both_names():
     """
     The default team model is a wrapper around `XGTeamModel`.
 
@@ -32,7 +32,7 @@ def test_a_wrapped_model_names_both():
     )
 
 
-def test_the_points_model_records_the_model_inside_its_wrapper():
+def test_points_model_description_includes_wrapped_model():
     """
     The points model's description includes the wrapped team model.
 
@@ -44,6 +44,6 @@ def test_the_points_model_records_the_model_inside_its_wrapper():
     assert described["player_model"] == "XGPlayerModel"
 
 
-def test_a_named_team_model_that_does_not_wrap_is_named_alone():
+def test_description_of_model_without_wrapper():
     """Models that already predict scorelines don't have a wrapper."""
     assert describe_component(build_team_model("constant")) == "ConstantTeamModel"

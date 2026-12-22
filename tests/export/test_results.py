@@ -5,7 +5,7 @@ import pandas as pd
 from airsenal.export import results
 
 
-def test_the_results_file_names_both_teams(monkeypatch, tmp_path):
+def test_results_file_has_team_names(monkeypatch, tmp_path):
     """The home and away teams are saved with their names, rather than ids."""
     monkeypatch.setattr(
         results, "FIXTURE_DATA_FILE", str(tmp_path / "fixture_data_{}.json")

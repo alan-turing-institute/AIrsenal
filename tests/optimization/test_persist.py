@@ -37,7 +37,7 @@ class FakeSquad:
         return 50.0
 
 
-def test_initial_suggestions_are_stamped_with_the_requested_gameweek():
+def test_initial_suggestions_have_requested_gameweek():
     """
     Rows have the gameweek the squad was built for, not `next_gameweek()`.
 
@@ -95,7 +95,7 @@ def suggestions_for(dbsession, fpl_team_id):
     )
 
 
-def test_a_plan_is_written_as_one_row_per_player_moved():
+def test_plan_has_one_row_per_player_transferred():
     fpl_team_id = 987655
     with session_scope() as ts:
         fill_suggestion_table(
@@ -115,7 +115,7 @@ def test_a_plan_is_written_as_one_row_per_player_moved():
     ]
 
 
-def test_every_row_of_a_plan_carries_the_points_gain_over_the_baseline():
+def test_every_row_has_points_gain_over_baseline():
     fpl_team_id = 987656
     with session_scope() as ts:
         fill_suggestion_table(
@@ -134,7 +134,7 @@ def test_every_row_of_a_plan_carries_the_points_gain_over_the_baseline():
     assert set(gains) == {40.0}
 
 
-def test_a_chip_played_is_recorded_on_the_rows_of_its_gameweek():
+def test_rows_have_chip_played():
     fpl_team_id = 987657
     with session_scope() as ts:
         fill_suggestion_table(

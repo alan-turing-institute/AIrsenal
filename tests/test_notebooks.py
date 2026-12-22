@@ -36,7 +36,7 @@ def airsenal_imports(path):
 
 
 @pytest.mark.parametrize("path", NOTEBOOKS, ids=lambda p: p.name)
-def test_notebook_imports_resolve(path):
+def test_notebook_imports_exist(path):
     missing = []
     for module_name, name in airsenal_imports(path):
         try:
@@ -49,6 +49,6 @@ def test_notebook_imports_resolve(path):
     assert not missing, f"{path.name}:\n" + "\n".join(dict.fromkeys(missing))
 
 
-def test_there_are_notebooks_to_check():
+def test_notebooks_exist():
     """Without any notebooks, the test above wouldn't check anything."""
     assert NOTEBOOKS

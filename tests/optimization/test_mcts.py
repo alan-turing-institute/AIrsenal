@@ -148,7 +148,7 @@ def _brute_force(request: TransferSearchRequest) -> tuple[float, int]:
     ids=["defaults", "no hit limit", "wildcard any gameweek"],
 )
 @pytest.mark.parametrize("num_thread", [1, 4])
-def test_a_budget_as_big_as_the_tree_finds_the_best_plan(request_, num_thread):
+def test_finds_best_plan_if_budget_covers_tree(request_, num_thread):
     """If every node is searched, it must find the best plan."""
     best, n_nodes = _brute_force(request_)
     optimizer = MCTSOptimizer(
@@ -170,7 +170,7 @@ def test_a_budget_as_big_as_the_tree_finds_the_best_plan(request_, num_thread):
     ],
     ids=["defaults", "no hit limit", "wildcard any gameweek"],
 )
-def test_the_tree_is_sized_in_the_nodes_a_search_makes(request_):
+def test_tree_size_matches_number_of_nodes(request_):
     """The automatic optimizer compares this with the MCTS budget."""
     _, n_nodes = _brute_force(request_)
 
@@ -178,7 +178,7 @@ def test_the_tree_is_sized_in_the_nodes_a_search_makes(request_):
 
 
 @pytest.mark.parametrize("num_thread", [1, 4])
-def test_the_search_stops_once_every_node_is_made(made_up_scores, num_thread):
+def test_search_stops_after_every_node(made_up_scores, num_thread):
     """
     Using the rest of the budget would only repeat plans already searched.
 
@@ -194,7 +194,7 @@ def test_the_search_stops_once_every_node_is_made(made_up_scores, num_thread):
     assert len(made_up_scores) == n_nodes
 
 
-def test_no_node_is_made_twice(made_up_scores):
+def test_nodes_are_not_repeated(made_up_scores):
     request = _request(TransferConstraints(max_total_hit=None, max_opt_transfers=3))
 
     result = MCTSOptimizer(MCTSConfig(max_expansions=1000, seed=0)).search(request)
@@ -205,9 +205,7 @@ def test_no_node_is_made_twice(made_up_scores):
 
 @pytest.mark.parametrize("num_thread", [1, 4])
 @pytest.mark.parametrize("max_expansions", [1, 5, 12])
-def test_the_budget_is_counted_in_nodes_made(
-    made_up_scores, max_expansions, num_thread
-):
+def test_budget_is_number_of_nodes(made_up_scores, max_expansions, num_thread):
     MCTSOptimizer(
         MCTSConfig(max_expansions=max_expansions, num_thread=num_thread, seed=0)
     ).search(_request(TransferConstraints(max_total_hit=None, max_opt_transfers=3)))
@@ -215,7 +213,7 @@ def test_the_budget_is_counted_in_nodes_made(
     assert len(made_up_scores) == max_expansions
 
 
-def test_the_result_is_the_best_plan_it_finished():
+def test_result_is_best_completed_plan():
     """The most visited path may not be the best plan."""
     result = MCTSOptimizer(MCTSConfig(max_expansions=15, seed=1)).search(
         _request(TransferConstraints(max_total_hit=None, max_opt_transfers=3))
@@ -224,14 +222,14 @@ def test_the_result_is_the_best_plan_it_finished():
     assert result.best.total_score == max(p.total_score for p in result.considered)
 
 
-def test_the_baseline_is_there_even_when_the_search_never_reached_it():
+def test_baseline_is_always_included():
     result = MCTSOptimizer(MCTSConfig(max_expansions=1, seed=0)).search(_request())
 
     assert result.baseline is not None
     assert result.baseline.is_baseline
 
 
-def test_a_budget_too_small_to_finish_a_plan_still_moves():
+def test_small_budget_uses_best_incomplete_plan():
     """The best incomplete plan is used, with no transfers for the rest of it."""
     request = _request(gameweeks=list(range(5, 15)))
 
@@ -249,7 +247,7 @@ def test_a_budget_too_small_to_finish_a_plan_still_moves():
     assert result.best.total_score == pytest.approx(value)
 
 
-def test_no_legal_move_leaves_the_baseline_alone():
+def test_no_legal_moves_returns_baseline():
     """No moves are legal with the most free transfers and --max-transfers 0."""
     request = _request(
         TransferConstraints(max_opt_transfers=0),
@@ -261,7 +259,7 @@ def test_no_legal_move_leaves_the_baseline_alone():
     assert result.best.is_baseline
 
 
-def test_a_seed_makes_a_single_worker_search_repeatable():
+def test_seed_is_repeatable_with_one_worker():
     """With several workers, nodes can finish in a different order each time."""
     request = _request(TransferConstraints(max_total_hit=None, max_opt_transfers=3))
     config = MCTSConfig(max_expansions=10, num_thread=1, seed=3)
@@ -274,7 +272,7 @@ def test_a_seed_makes_a_single_worker_search_repeatable():
     ]
 
 
-def test_workers_make_nodes_at_the_same_time(monkeypatch, made_up_scores):
+def test_workers_run_in_parallel(monkeypatch, made_up_scores):
     """Up to `num_thread` moves are searched at the same time."""
     num_thread = 3
     # no worker can continue until they have all reached this
@@ -296,7 +294,7 @@ def test_workers_make_nodes_at_the_same_time(monkeypatch, made_up_scores):
     assert len(made_up_scores) == num_thread
 
 
-def test_a_node_is_not_closed_off_while_a_move_below_it_is_out():
+def test_node_is_not_complete_while_workers_are_searching_it():
     """
     The search must wait for all the moves being searched by workers.
 
@@ -327,7 +325,7 @@ def test_a_node_is_not_closed_off_while_a_move_below_it_is_out():
     assert search.root.exhausted
 
 
-def test_a_move_being_made_steers_the_next_choice_away():
+def test_moves_being_searched_count_as_visits():
     """Moves being searched count as visits, so UCB1 prefers other parts of the tree."""
     search = mcts._Search(_request(), MCTSConfig(num_thread=2, seed=0))
     parent = search.root
@@ -344,7 +342,7 @@ def test_a_move_being_made_steers_the_next_choice_away():
     assert search.ucb(second, parent) > search.ucb(first, parent)
 
 
-def test_the_mcts_is_a_named_transfer_optimizer():
+def test_mcts_is_in_transfer_optimizers():
     """It can be used with `--transfer-optimizer mcts`."""
     assert "mcts" in TRANSFER_OPTIMIZERS
     assert isinstance(build_transfer_optimizer("mcts"), MCTSOptimizer)
