@@ -1,4 +1,4 @@
-"""Reading predicted points back out of the database."""
+"""Getting predicted points and suggested transfers from the database."""
 
 from collections.abc import Iterable, Sequence
 from operator import itemgetter
@@ -26,8 +26,8 @@ def get_predicted_points_for_player(
     """
     A player's predicted points for each gameweek, keyed by gameweek.
 
-    Cached on the player id, as the inner loop of the transfer search. An `int`
-    is taken on trust as a player id rather than costing a lookup per call.
+    The result is cached, as the transfer search calls this many times. If given a
+    player id, this doesn't check that the player exists.
     """
     player_id = player if isinstance(player, int) else player.player_id
     return _predicted_points_for_player_id(player_id, tag, season, dbsession=dbsession)
@@ -82,8 +82,7 @@ def get_predicted_points(
     """
     (player, predicted_points) pairs, best first.
 
-    Points are summed over the gameweeks given; callers wanting one gameweek
-    pass `[gameweek]`.
+    Points are summed over the given gameweeks. For one gameweek use `[gameweek]`.
     """
     dbsession = get_session(dbsession)
     gameweeks = list(gameweeks)
@@ -127,11 +126,10 @@ def get_predictions_for_gameweeks(
     dbsession: Session | None = None,
 ) -> list[PlayerPrediction]:
     """
-    Every prediction written under `tag` for the given gameweeks of a season.
+    All predictions with this `tag` for the given gameweeks of a season.
 
-    One row per player per fixture, unaggregated - a double gameweek yields two
-    rows for the same player, which is what scoring a prediction against a
-    single performance needs.
+    There is one row per player per fixture, so two for a player with a double gameweek.
+    This means each one can be compared to the player's score in that match.
     """
     dbsession = get_session(dbsession)
     return list(
@@ -155,15 +153,15 @@ def get_transfer_suggestions(
     dbsession: Session,
 ) -> Sequence[TransferSuggestion]:
     """
-    The rows of the most recent transfer suggestion, optionally filtered.
+    The most recent transfer suggestions, optionally filtered.
 
-    One row per player in-or-out per gameweek; rows belonging to the same
-    suggested plan share a timestamp, which is how the latest one is picked out.
+    There is one row for each player bought or sold in each gameweek. All rows from the
+    same optimization run have the same timestamp.
 
-    `season` and `fpl_team_id` say whose run to look for, so they narrow the
-    search for that timestamp. `gameweek` selects within the run that is found.
+    `season` and `fpl_team_id` filter which run to use, and `gameweek` filters the
+    suggestions from that run.
     """
-    # Which run: everything but the gameweek, which selects within it.
+    # Filters for which run to use (the gameweek is applied later)
     run = []
     if season:
         run.append(TransferSuggestion.season == season)

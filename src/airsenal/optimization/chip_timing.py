@@ -1,19 +1,19 @@
 """
 When to play each chip, decided by rules about the fixtures rather than by search.
 
-The rules look at each gameweek of a window in turn, holding the squad as it is:
+The rules look at each gameweek in turn, assuming the squad does not change:
 
 - More chips left than gameweeks to play them in before they expire: play one
   now, choosing by whether the gameweek is blank, double or neither.
 - A blank that leaves the squad unable to field eleven: free hit, or a wildcard
   if the blank is severe or the wildcard is about to expire.
-- A double: bench boost if nearly the whole squad plays twice, triple captain if
+- A double: bench boost if the whole squad plays twice, triple captain if
   the captain does and has a home game, otherwise a wildcard or free hit,
   depending on what is left and what else is coming.
 
-A search offered a chip in any gameweek plays every one of them early, because
-a plan's score gives nothing for a chip kept back. Deciding the gameweeks here
-and pinning them avoids that.
+A search that can play chips in any gameweek uses all of them early, because a plan's
+score does not include any value for saving a chip. Choosing the gameweeks here
+avoids that.
 """
 
 from collections import Counter
@@ -36,14 +36,13 @@ from airsenal.squad.player import SquadPlayer
 from airsenal.squad.squad import Squad
 
 NORMAL_GAMEWEEK_FIXTURES = 10
-# More doubled players than this makes a bench boost worth it: fifteen is all of
-# them.
+# Play a bench boost if more players than this have a double, i.e. all fifteen.
 BENCH_BOOST_DOUBLED_PLAYERS = 14
-# A blank leaving this few players available is bad enough to wildcard for.
+# Play a wildcard if a blank leaves this many players available or fewer.
 SEVERE_BLANK_AVAILABLE_PLAYERS = 9
-# A wildcard this close to expiring may as well be played on a blank.
+# Play a wildcard on a blank if it has fewer gameweeks than this left to expiry.
 URGENT_GAMEWEEKS_LEFT = 3
-# How far ahead another blank or double makes a wildcard better than a free hit.
+# Prefer a wildcard to a free hit if there is another blank or double this soon.
 LOOKAHEAD_GAMEWEEKS = 3
 
 # The order to play chips in when one is forced, by the kind of gameweek.
@@ -229,14 +228,14 @@ def decide_chips(
     dbsession: Session | None = None,
 ) -> list[tuple[int, Chip | None, str]]:
     """
-    Walk the window a gameweek at a time, deciding whether to play a chip in each.
+    Decide whether to play a chip in each gameweek of the window, in order.
 
-    Players' fitness is read as at the first gameweek of the window, which is all
-    a replay of a past season is allowed to know.
+    Uses players' availability at the first gameweek of the window, so that a replay
+    of a past season does not use information from the future.
 
     Args:
         available: The chips the entry has left going into the window. Those
-            the season gives twice come back at the start of the second half.
+            given twice per season are added back at the start of the second half.
 
     Returns:
         (gameweek, chip or None, why) for each gameweek.
@@ -301,10 +300,10 @@ def _decide(
 
 def chip_gameweeks(decisions: Iterable[tuple[int, Chip | None, str]]) -> ChipGameweeks:
     """
-    The gameweek to play each chip in, from `decide_chips`; -1 for one it leaves.
+    The gameweek to play each chip in, from `decide_chips`; -1 for chips not played.
 
-    A chip decided twice in the window, either side of the split, is pinned to
-    the first gameweek; the next window decides the second.
+    If a chip is played in both halves of the season, only the first is included.
+    The second will be decided again by a later run.
     """
     gameweek_for: dict[Chip, int] = {}
     for gameweek, chip, _ in decisions:

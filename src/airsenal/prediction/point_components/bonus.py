@@ -1,4 +1,4 @@
-"""Bonus points, as a shrunk average of what a player has been given before."""
+"""Bonus points, predicted from a shrunk average of a player's past bonuses."""
 
 import pandas as pd
 from sqlalchemy.orm import Session
@@ -44,11 +44,10 @@ def fit_bonus_points(
 
 class BonusComponent:
     """
-    What this player has averaged in bonus points, at two lengths of appearance.
+    A player's average bonus points, for full and for short appearances.
 
-    A player who only came on gets the average for a short appearance, which is
-    lower - bonus points go to whoever was on the pitch long enough to earn
-    them.
+    The two are averaged separately because players who are only on the pitch
+    briefly earn fewer bonus points.
     """
 
     name = "bonus"

@@ -57,7 +57,7 @@ class ReplayGameweek:
     players_in: list[str]
     players_out: list[str]
     expected_points: float
-    # Already net of the points hit, so it is what the entry actually scored.
+    # The points the entry actually scored, after subtracting any points hit.
     actual_points: float
     chip_played: str | None = None
 
@@ -69,7 +69,7 @@ class ReplayGameweek:
 
 @dataclass(frozen=True)
 class ReplayResult:
-    """What one replay of a season scored, and what produced it."""
+    """The results of one replay of a season, and the settings used."""
 
     tag: str
     season: str
@@ -94,11 +94,10 @@ class ReplayResult:
     @property
     def mean_absolute_error(self) -> float:
         """
-        Average size of the gap between a gameweek's prediction and its outcome.
+        Average absolute difference between predicted and actual points per gameweek.
 
-        Zero when the replay covered no gameweeks. Unlike `total_points` this
-        judges the prediction alone, so a model can be compared without the
-        optimizer's choices being part of the answer.
+        Zero when the replay covered no gameweeks. Unlike `total_points` this measures
+        how accurate the predictions were, rather than how good the squad was.
         """
         if not self.gameweeks:
             return 0.0
@@ -134,8 +133,8 @@ def describe_pipeline(pipeline: AIrsenalPipeline) -> dict[str, str]:
     """
     The components a replay ran with, by class name.
 
-    A points model with the optional `describe` method names its own parts; one
-    without is named by its class alone.
+    A points model can define a `describe` method to name its parts. Without it, only
+    the model's class name is recorded.
     """
     describe = getattr(pipeline.points_model, "describe", None)
     parts = (
@@ -153,7 +152,7 @@ def describe_pipeline(pipeline: AIrsenalPipeline) -> dict[str, str]:
 def default_tag_prefix(
     season: str, gameweek_start: int, gameweek_end: int, when: datetime
 ) -> str:
-    """The tag a replay is named after when the caller does not supply one."""
+    """The prefix of a replay's tag, if the caller does not provide one."""
     return (
         f"Replay_{season}_GW{gameweek_start}_GW{gameweek_end}_"
         f"{when.strftime('%Y%m%d%H%M%S')}"
@@ -199,8 +198,7 @@ def _gameweek_outcome(
 ) -> ReplayGameweek:
     """One gameweek's row, from the squad and plan the pipeline produced."""
     if plan is None:
-        # A squad built from scratch has no plan: there was nothing to transfer
-        # from, and unlimited transfers means no points hit.
+        # A squad built from scratch has no transfer plan, chip or points hit.
         chip = None
         points_hit = 0
         free_transfers = 0
@@ -303,11 +301,11 @@ def replay_season(pipeline: AIrsenalPipeline, replay: ReplaySettings) -> ReplayR
         outcomes.append(_gameweek_outcome(tag, gameweek, squad, plan, season))
         chip = plan.outcomes[0].chip if plan is not None else None
         if chip is not None:
-            # so the searches for the gameweeks after this one know it is spent
+            # so the searches for later gameweeks know it has been used
             pipeline = pipeline.with_settings(
                 chips=pipeline.settings.chips.after_playing(chip, gameweek)
             )
-        # rewritten every gameweek, so a replay that fails partway keeps the rest
+        # written every gameweek, so results are kept if the replay fails partway
         result_so_far().write(replay.output_dir)
         logger.info("-" * 30)
 

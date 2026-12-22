@@ -5,10 +5,9 @@ from airsenal.game.enums import Chip, Position
 
 def test_position_compares_equal_to_its_string():
     """
-    The enum has to keep behaving like a string.
+    The enum can be used like a string.
 
-    Query filters and string-keyed dicts compare against it directly, so `==`
-    and indexing must work with a plain literal on the other side.
+    It is compared with strings in database queries and dictionary keys.
     """
     assert Position.GKP == "GKP"
     assert "GKP" in {Position.GKP: 1}
@@ -18,8 +17,7 @@ def test_position_formats_as_a_bare_string():
     """
     `str()` of a member is its value, not "Position.GKP".
 
-    A mixin enum without an explicit `__str__` formats as the latter, which
-    would end up in log lines and database columns.
+    Otherwise "Position.GKP" would be used in the logs and database.
     """
     assert f"{Position.GKP}" == "GKP"
     assert str(Position.MID) == "MID"
@@ -42,7 +40,7 @@ def test_every_position_is_covered_by_both_orderings():
 
 
 def test_chip_values_match_what_is_stored_in_the_database():
-    """These strings are persisted in TransferSuggestion.chip_played."""
+    """These strings are saved in TransferSuggestion.chip_played."""
     assert {c.value for c in Chip} == {
         "wildcard",
         "free_hit",

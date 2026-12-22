@@ -1,8 +1,7 @@
 """
-Reading back the suggestions of one optimisation run.
+Getting the transfer suggestions from the latest optimisation run.
 
-An isolated database rather than the shared dummy one: what is being tested is
-which run `get_transfer_suggestions` decides is the current one, and that answer
+This has its own database rather than the shared dummy one, as which run is the latest
 depends on every row in the table.
 """
 
@@ -29,7 +28,7 @@ def dbsession():
 def add_run(
     dbsession, timestamp, fpl_team_id, season=SEASON, gameweek=5, player_ids=(1, 2)
 ):
-    """One optimisation run's rows: they share a timestamp, as a real run's do."""
+    """Add the rows for one optimisation run, which all have the same timestamp."""
     for player_id in player_ids:
         suggestion = TransferSuggestion()
         suggestion.player_id = player_id
@@ -58,10 +57,10 @@ def test_a_second_entrys_run_does_not_hide_the_first(dbsession):
 
 def test_a_replay_does_not_hide_the_season_being_played(dbsession):
     """
-    Replaying a past season leaves the current season's suggestions readable.
+    Suggestions for the current season can still be found after replaying a past one.
 
-    A replay optimises every gameweek and writes suggestions for each, stamped
-    with today's clock, so its rows are always the newest in the table.
+    A replay saves suggestions for every gameweek with the time it was run, so they
+    are usually the newest in the table.
     """
     add_run(dbsession, "2026-08-31 10:00:00.000000", fpl_team_id=111)
     add_run(
@@ -82,10 +81,10 @@ def test_a_superseded_plan_is_not_offered_for_a_gameweek_the_latest_one_missed(
     dbsession,
 ):
     """
-    The gameweek selects within the current run; it does not reach back past it.
+    Only suggestions from the latest run are used, for any gameweek.
 
-    Otherwise asking for a gameweek the latest plan does not cover would answer
-    with an older plan's transfers, which have already been superseded.
+    If the latest plan doesn't include a gameweek, transfers from an older plan should
+    not be used instead.
     """
     add_run(dbsession, "2026-08-31 10:00:00.000000", fpl_team_id=111, gameweek=5)
     add_run(dbsession, "2026-08-31 12:00:00.000000", fpl_team_id=111, gameweek=6)

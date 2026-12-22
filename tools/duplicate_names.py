@@ -1,4 +1,4 @@
-"""Find players sharing a name within a season, from the player summary data."""
+"""Find players with the same name in a season, from the player summary data."""
 
 import pandas as pd
 

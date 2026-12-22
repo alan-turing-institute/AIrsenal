@@ -28,12 +28,10 @@ def build_squad_optimizer(
     population_size: int | None = None,
 ) -> SquadOptimizer:
     """
-    The named whole-squad optimizer, sized by the two flags that describe it.
+    The named whole-squad optimizer, configured with the two CLI flags for it.
 
-    `--num-generations` and `--population-size` describe a genetic algorithm, so
-    like the tree search's flags they only reach the one component they are about.
-    The rest of the GA's defaults live in `GeneticAlgorithmConfig` and nowhere
-    else.
+    `--num-generations` and `--population-size` only apply to the genetic algorithm.
+    Its other defaults are in `GeneticAlgorithmConfig`.
     """
     if name != DEFAULT_SQUAD_OPTIMIZER:
         return lookup(SQUAD_OPTIMIZERS, name, "squad optimizer")()

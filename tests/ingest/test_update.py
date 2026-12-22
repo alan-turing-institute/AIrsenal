@@ -1,9 +1,7 @@
 """
-Which seasons an update is allowed to touch.
+Only the current season can be updated.
 
-Every read in `update_db` is of the live FPL API, which serves the current
-season only, so the season argument is not a choice of what to fetch - it is
-only the label the fetched rows are filed under.
+`update_db` gets its data from the FPL API, which only has the current season.
 """
 
 import pytest
@@ -16,10 +14,9 @@ from airsenal.ingest.update import update_db
 
 def test_updating_a_past_season_is_refused():
     """
-    It would file this season's prices, positions and fixtures under that one.
+    Otherwise this season's data would be saved as if it was from a past season.
 
-    Nothing downstream could tell them apart afterwards, and a past season is
-    what the models are fitted on and what a replay is scored against.
+    This would affect the data used to fit the models and run replays.
     """
     with pytest.raises(ValueError, match="current season"):
         update_db("2223", True, 123, None)
@@ -31,7 +28,7 @@ def test_the_message_says_how_to_rebuild_a_past_season_instead():
 
 
 def test_db_update_does_not_offer_a_season():
-    """Any season but the current one would be filed with the current one's data."""
+    """There is no season option, as it can only be the current one."""
     result = CliRunner().invoke(app, ["db", "update", "--help"])
 
     assert result.exit_code == 0
@@ -46,7 +43,7 @@ def test_db_update_rejects_a_season_argument():
 
 
 def test_the_current_season_runs(monkeypatch):
-    """The guard is on the season alone, and lets the current one through."""
+    """The current season can be updated."""
     ran = []
     for name, result in (
         ("update_players", 0),

@@ -1,4 +1,4 @@
-"""The renderers the transfer search and the from-scratch squad build share."""
+"""Tests for displaying the results of the transfer and squad optimizations."""
 
 from airsenal.reporting.optimization import (
     GameweekRow,
@@ -79,12 +79,12 @@ def test_the_lineup_is_the_message_body():
 
 
 # --------------------------- the tables ---------------------------
-# These write to a Rich console, so what is asserted is that they render at all
-# for the shapes both callers produce - including the ones only one of them hits.
+# These print to a Rich console, so we mostly check that they work with the results of
+# both the transfer and squad optimizations.
 
 
 def test_the_result_panel_omits_the_comparison_when_there_is_no_baseline(capsys):
-    """The from-scratch squad build has nothing to compare against."""
+    """There is no baseline to compare to when building a new squad."""
     print_result_panel(gameweeks=[1, 2], fpl_team_id=1, optimised_score=60.0)
     out = capsys.readouterr().out
     assert "Optimised Score" in out

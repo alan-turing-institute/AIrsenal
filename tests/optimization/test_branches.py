@@ -1,7 +1,7 @@
 """
-Which moves the tree search branches into, and how many plans that adds up to.
+Tests for the moves considered by the tree search, and the total number of plans.
 
-`next_gameweek_transfers` answers the first and `count_expected_outputs` the second.
+These use `next_gameweek_transfers` and `count_expected_outputs`.
 """
 
 import pytest
@@ -26,8 +26,7 @@ def as_labels(
     """
     Replace the GameweekMove in each result with its short label.
 
-    The labels ("W", "T2", "0") are the wire format written to the suggestion
-    table, so asserting on them keeps these tests readable and pins the encoding.
+    The labels ("W", "T2", "0") make the tests easier to read.
     """
     return [(move.label(), *rest) for move, *rest in results]
 
@@ -298,7 +297,7 @@ def test_next_gameweek_transfers_chips_already_used():
             max_total_hit=None,
             allow_unused_transfers=True,
             max_opt_transfers=2,
-            # every chip is allowed this week, but all of them are already spent
+            # every chip is allowed, but they have all been played already
             chips=GameweekChips(
                 chips_allowed=(
                     Chip.WILDCARD,
@@ -603,8 +602,8 @@ def test_count_expected_play_wildcard_no_constraints():
 
     Strategies: ("W", 0), ("W", 1), ("W", 2).
 
-    None of those is the baseline of no transfers at all, so the baseline is
-    excluded from the tree and counted separately - four strategies in total.
+    These don't include the baseline (no transfers in any gameweek), which is counted
+    separately, so there are four strategies in total.
     """
     count, baseline_excluded = count_expected_outputs(
         2,
@@ -638,11 +637,10 @@ def test_count_expected_play_free_hit_no_unused():
 
 def test_next_gameweek_transfers_offers_nothing_when_no_move_is_legal():
     """
-    A full bank plus --max-transfers 0 leaves no legal move.
+    There are no legal moves with the most free transfers and --max-transfers 0.
 
-    `allow_unused_transfers=False` forces at least one transfer once a free
-    transfer would be lost, and `max_opt_transfers=0` allows none, so the two
-    together rule out every count.
+    `allow_unused_transfers=False` means a transfer must be made if a free transfer
+    would be wasted, but `max_opt_transfers=0` doesn't allow any.
     """
     assert (
         next_gameweek_transfers(
@@ -657,10 +655,10 @@ def test_next_gameweek_transfers_offers_nothing_when_no_move_is_legal():
 
 def test_count_expected_outputs_with_no_legal_move_is_the_baseline_alone():
     """
-    Doing nothing is still a plan, so the count is one, not an IndexError.
+    Making no transfers is still a plan, so the count is one.
 
-    `airsenal run --max-transfers 0` reaches this for an entry with a full bank of
-    free transfers, and the progress bar is sized from the count.
+    This happens with `airsenal run --max-transfers 0` if an entry has the maximum
+    number of free transfers. The count is used for the progress bar.
     """
     count, baseline_excluded = count_expected_outputs(
         2,
@@ -669,7 +667,7 @@ def test_count_expected_outputs_with_no_legal_move_is_the_baseline_alone():
         allow_unused_transfers=False,
         max_opt_transfers=0,
     )
-    # the baseline falls outside the tree, so the search computes it separately
+    # the baseline is not in the tree, so the search calculates it separately
     assert (count, baseline_excluded) == (1, True)
 
 
@@ -682,7 +680,7 @@ def test_count_expected_outputs_with_no_legal_move_is_the_baseline_alone():
         (1, 0, 5, [0, 1, 2]),
         (3, 0, 5, [0, 1, 2, 3]),
         (5, 1, 5, [1, 2, 5]),
-        # every free transfer is more than may be made
+        # more free transfers than the maximum allowed
         (5, 0, 3, [0, 1, 2]),
         (0, 0, 5, [0, 1, 2]),
     ],
@@ -697,7 +695,7 @@ def test_only_the_likely_transfer_counts(free_transfers, fewest, most, expected)
 @pytest.mark.parametrize("free_transfers", range(6))
 @pytest.mark.parametrize("fewest", [0, 1])
 def test_up_to_two_transfers_every_count_is_a_likely_one(free_transfers, fewest):
-    """So with --max-transfers at its default of 2 the tree is unchanged."""
+    """So this makes no difference with the default --max-transfers of 2."""
     assert transfer_counts(
         free_transfers, fewest, 2, every_transfer_count=False
     ) == transfer_counts(free_transfers, fewest, 2)
@@ -719,7 +717,7 @@ def test_the_tree_offers_only_the_likely_counts_when_asked():
 
 
 def test_the_tree_is_counted_the_way_it_is_searched():
-    """The progress bar's total is the number of plans the workers will finish."""
+    """The count must match the number of plans in the search."""
     count, _ = count_expected_outputs(
         2,
         free_transfers=1,
@@ -730,7 +728,7 @@ def test_the_tree_is_counted_the_way_it_is_searched():
         chip_schedule=ChipSchedule(),
         every_transfer_count=False,
     )
-    # first gameweek 0, 1 or 2; the second from 2, 1 or 1 free transfers
+    # 0, 1 or 2 transfers, leaving 2, 1 or 1 free transfers for the second gameweek
     assert count == 3 * 3
 
 
@@ -744,11 +742,10 @@ def test_the_tree_search_branches_on_the_likely_counts_by_default():
 @pytest.mark.parametrize("season", ["2425", "2526"])
 def test_a_wildcard_played_before_the_split_is_offered_again_after_it(season):
     """
-    In any season: two gameweeks either side of the split, a wildcard in both.
+    In every season you get a wildcard for each half.
 
-    Plans: (0, 0), (0, W), (W, 0), (W, W) - the second W only because the
-    first was played in the first half. With --max-transfers 0 the moves
-    are no transfers or a wildcard.
+    There is one gameweek from each half, and --max-transfers is 0, so the plans are
+    (0, 0), (0, W), (W, 0) and (W, W).
     """
     count, _ = count_expected_outputs(
         2,
@@ -765,7 +762,7 @@ def test_a_wildcard_played_before_the_split_is_offered_again_after_it(season):
 
 @pytest.mark.parametrize(("season", "expected"), [("2526", 4), ("2425", 3)])
 def test_a_bench_boost_comes_back_after_the_split_from_2025_26(season, expected):
-    """(0, 0), (0, B0), (B0, 0), and (B0, B0) only where there are two."""
+    """(0, 0), (0, B0) and (B0, 0), and also (B0, B0) if there are two."""
     count, _ = count_expected_outputs(
         2,
         free_transfers=1,
@@ -797,14 +794,14 @@ def test_within_one_half_a_chip_is_played_once():
 @pytest.mark.parametrize(
     ("played_in", "window_start", "expected"),
     [
-        # spent earlier in the same half: no wildcard in the window
+        # already played in the same half, so no wildcard is available
         (5, 6, 1),
-        # spent in the first half: the second half's wildcard is there
+        # played in the first half, so there is another for the second half
         (18, 20, 2),
     ],
 )
 def test_a_chip_played_before_the_window_counts(played_in, window_start, expected):
-    """(0) alone, or (0) and (W): --max-transfers 0 over one gameweek."""
+    """For one gameweek with --max-transfers 0, the plans are (0) and maybe (W)."""
     count, _ = count_expected_outputs(
         1,
         free_transfers=1,

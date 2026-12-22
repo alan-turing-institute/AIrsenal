@@ -1,8 +1,8 @@
 """
 Tests for the Plan result type.
 
-Plans are serialised to JSON by the replay driver, so the round-trip tests below
-pin that a gameweek survives it as an int rather than becoming a string key.
+Replays save plans as JSON, so these also check that a plan is the same after being
+saved and loaded (gameweeks should be ints rather than strings, for example).
 """
 
 import json
@@ -37,8 +37,8 @@ def test_empty_strategy():
 
 
 def test_extend_does_not_mutate_the_original():
-    # Workers hand the same strategy to every child branch, so extending one
-    # branch must not be visible to its siblings.
+    # The same strategy is used for every branch below it in the tree, so extending it
+    # for one branch must not affect the others.
     root = Plan(root_gameweek=3)
     left = root.extend(outcome(3, GameweekMove(1)))
     right = root.extend(outcome(3, GameweekMove(2)))
@@ -64,7 +64,7 @@ def test_totals_and_labels():
 def test_outcome_lookup_is_by_gameweek_number():
     strategy = Plan(root_gameweek=3).extend(outcome(4, points=7.0))
     assert strategy.outcome(4).points == 7.0
-    # gameweek 3 is the root, but no outcome was recorded for it
+    # gameweek 3 is the root gameweek, but has no outcome
     with pytest.raises(KeyError, match="nothing for gameweek 3"):
         strategy.outcome(3)
 
@@ -103,8 +103,7 @@ def test_round_trip_through_json_shape(move):
             bank=15,
         )
     )
-    # a real dump goes through json, which turns tuples into lists and would
-    # turn any int dict key into a string - hence the explicit dumps/loads
+    # use dumps and loads, as json converts tuples to lists and int keys to strings
     restored = Plan.from_dict(json.loads(json.dumps(original.to_dict())))
     assert restored == original
     assert restored.outcome(3).move == move
@@ -118,7 +117,7 @@ def test_round_trip_of_a_multi_gameweek_strategy():
     )
     restored = Plan.from_dict(json.loads(json.dumps(original.to_dict())))
     assert restored == original
-    # gameweeks are list elements, not dict keys, so int lookup keeps working
+    # gameweeks should still be ints
     assert restored.outcome(11).chip is Chip.FREE_HIT
 
 

@@ -37,10 +37,10 @@ def fit_save_points(
 
 class SaveComponent:
     """
-    A point per three saves, from what this keeper has averaged.
+    A goalkeeper's average points from saves (one for every three saves).
 
-    Fitted on full matches only, and awarded only for one: a keeper who came on
-    at half time is not expected to make a full match's saves.
+    Fitted to full matches only, so the average is only awarded for appearances
+    of 60 minutes or more.
     """
 
     name = "saves"

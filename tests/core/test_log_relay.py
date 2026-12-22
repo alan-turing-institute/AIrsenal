@@ -1,10 +1,9 @@
 """
-A forked worker must not write to a terminal the parent is drawing on.
+Forked workers send their logs to the parent, rather than printing them.
 
-The transfer search forks its workers while the progress bars are on screen. A
-child that logs for itself lands in the middle of the display, which the parent
-then redraws below the displaced frame - leaving a frozen copy of the whole
-thing in the terminal. Records go back to the parent instead.
+The transfer search shows progress bars while its workers are running. If a worker
+prints anything, the parent draws the progress bars again below it and leaves the old
+ones in the terminal.
 """
 
 import logging
@@ -23,7 +22,7 @@ from airsenal.core.logging import (
 
 pytestmark = [
     pytest.mark.skipif(not hasattr(os, "fork"), reason="fork is posix-only"),
-    # Forking a multi-threaded process is what is under test here.
+    # Python warns about forking a multi-threaded process.
     pytest.mark.filterwarnings("ignore::DeprecationWarning"),
 ]
 
@@ -31,7 +30,7 @@ LOGGER_NAME = "airsenal.tests.relay"
 
 
 class _Recorder(logging.Handler):
-    """Collect the records this process emits, rather than printing them."""
+    """Save this process's log records, rather than printing them."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -43,7 +42,7 @@ class _Recorder(logging.Handler):
 
 @pytest.fixture
 def recorder() -> Iterator[_Recorder]:
-    """Replace the parent's Rich handler with one the test can read."""
+    """Replace the parent's Rich handler with a `_Recorder`."""
     configure_logging()
     logger = logging.getLogger("airsenal")
     original = logger.handlers

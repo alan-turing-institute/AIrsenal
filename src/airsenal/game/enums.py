@@ -4,7 +4,7 @@ from enum import StrEnum
 
 
 class Position(StrEnum):
-    """A position AIrsenal models a player in."""
+    """A player's position."""
 
     GKP = "GKP"
     DEF = "DEF"
@@ -36,5 +36,5 @@ class Chip(StrEnum):
 
     @property
     def rebuilds_squad(self) -> bool:
-        """Whether playing this chip replaces the squad rather than transferring."""
+        """Whether this chip gives unlimited transfers (wildcard or free hit)."""
         return self in (Chip.WILDCARD, Chip.FREE_HIT)

@@ -84,7 +84,7 @@ class FPLDataFetcher:
     def _get(
         self, url: str, err_msg: str = "Unable to access FPL API", **params: Any
     ) -> Any:
-        """A GET on this fetcher's session, with whatever header login produced."""
+        """A GET request using this fetcher's session, and login header if any."""
         return get_json(
             self.auth.session, url, headers=self.auth.headers, err_msg=err_msg, **params
         )
@@ -113,7 +113,7 @@ class FPLDataFetcher:
         """
         The players picked for the upcoming gameweek. Requires login.
 
-        Each carries its purchase and selling price and whether it is a sub.
+        Includes each player's purchase and selling price, and whether they are a sub.
         """
         squad_data = self.get_current_squad_data(fpl_team_id)
         return {pick["element"]: pick for pick in squad_data["picks"]}
@@ -145,7 +145,7 @@ class FPLDataFetcher:
         ]
 
     def get_current_summary_data(self) -> dict[str, Any]:
-        """The summary data, from the cache if it is there and the API if not."""
+        """The summary data, from the cache if available, otherwise the API."""
         if self.current_summary_data:
             return self.current_summary_data
         self.current_summary_data = self._get(FPL_SUMMARY_API_URL)
@@ -157,8 +157,7 @@ class FPLDataFetcher:
         """
         An entry's team data from the FPL API.
 
-        Without an `fpl_team_id` this is our own team, `$FPL_TEAM_ID`, and the
-        result is cached.
+        Without an `fpl_team_id` this uses `$FPL_TEAM_ID`, and the result is cached.
         """
         is_own_team = not fpl_team_id
         if is_own_team and gameweek in self.fpl_team_data:
@@ -196,7 +195,7 @@ class FPLDataFetcher:
         if fpl_team_id in self.fpl_transfer_history_data:
             return self.fpl_transfer_history_data[fpl_team_id]
         url = FPL_GET_TRANSFERS_URL.format(fpl_team_id)
-        # The API lists the newest transfer first; this keeps the oldest first.
+        # The API has the newest transfer first, so reverse it to have the oldest first.
         self.fpl_transfer_history_data[fpl_team_id] = list(
             reversed(
                 self._get(
@@ -284,8 +283,7 @@ class FPLDataFetcher:
         """
         A player's data for a gameweek, from the cache or the API.
 
-        A list, because a player can play more than one match in a double
-        gameweek.
+        This is a list, as players can have more than one match in a gameweek.
         """
         if player_api_id not in self.player_gameweek_data:
             self.player_gameweek_data[player_api_id] = {}
@@ -314,7 +312,7 @@ class FPLDataFetcher:
         return self.fixture_data
 
     def get_region_names(self) -> dict[int, str]:
-        """The name for each id a player's `region` can take, e.g. "England"."""
+        """The name for each region id, e.g. "England"."""
         if not self.region_names:
             self.region_names = {
                 region["id"]: region["name"] for region in self._get(FPL_REGIONS_URL)
@@ -346,10 +344,9 @@ class FPLDataFetcher:
     def post_transfers(self, transfer_payload: dict[str, Any]) -> None:
         """Make transfers via the API.
 
-        WARNING: This can't be undone and may incur points hits. The payload can
-        activate a wildcard or a free hit, which are part of a transfer; the bench
-        boost and triple captain are lineup chips and have to be played on the
-        website.
+        WARNING: This can't be undone and may incur points hits. The payload can be used
+        to play a wildcard or free hit, but bench boost and triple captain must be
+        played on the website.
         """
         self.login()
         err_msg = (
@@ -366,7 +363,7 @@ class FPLDataFetcher:
 
 @cache
 def _fetcher_for(fpl_team_id: int | None) -> FPLDataFetcher:
-    """One client per team, keyed on a single normalised id."""
+    """A cached client for each team."""
     return FPLDataFetcher(fpl_team_id)
 
 
@@ -374,16 +371,17 @@ def get_fetcher(fpl_team_id: int | None = None) -> FPLDataFetcher:
     """
     The shared FPL API client for a team, created on first use.
 
-    Every caller gets the same instance, and so the same response cache.
+    This always returns the same instance for a team, so API responses are only fetched
+    once.
     """
     if fpl_team_id == FPL_TEAM_ID:
-        # One cache key for every call that wants the configured team.
+        # So that the configured team has the same client whether or not its id is given
         fpl_team_id = None
     return _fetcher_for(fpl_team_id)
 
 
 def require_fpl_team_id(fpl_team_id: int | None = None) -> int:
-    """The FPL team id to act for, or a clear error saying how to set one."""
+    """The FPL team id to use, or an error saying how to set one."""
     resolved = fpl_team_id if fpl_team_id is not None else get_fetcher().FPL_TEAM_ID
     if resolved is None:
         msg = (

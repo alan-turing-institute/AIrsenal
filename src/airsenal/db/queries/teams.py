@@ -17,8 +17,8 @@ def get_team_name(
     """
     The three-letter name of a team, from its numerical id.
 
-    The ids run in alphabetical order within a season, so the same id means
-    different teams in different seasons.
+    Ids are in alphabetical order each season, so the same id can be a different team in
+    another season.
     """
     dbsession = get_session(dbsession)
     team = dbsession.scalars(
@@ -37,5 +37,5 @@ def get_teams_for_season(season: str, dbsession: Session) -> list[str]:
 
 
 def database_is_empty(dbsession: Session) -> bool:
-    """Whether the database has been filled yet: no teams means nothing else either."""
+    """Whether the database is empty, judged by whether there are any teams."""
     return dbsession.scalars(select(Team).limit(1)).first() is None

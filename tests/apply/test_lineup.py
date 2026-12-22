@@ -1,10 +1,8 @@
 """
-The payload that decides which eleven, which captain and which bench order get posted.
+Tests for the payload used to set the starting eleven, captain and bench order.
 
-Only the pure parts are tested, and nothing here reaches the network.
-`build_lineup_payload` turns a squad into the list the API wants, and
-`get_lineup_from_payload` reads one back; between them they are the whole of what
-`set_lineup` sends, so the numbering is asserted rather than assumed.
+`build_lineup_payload` converts a squad to the format used by the API, and
+`get_lineup_from_payload` does the opposite. Nothing here uses the network.
 """
 
 import pytest
@@ -18,14 +16,14 @@ from airsenal.game.season import CURRENT_SEASON
 from airsenal.squad.squad import Squad
 from tests.conftest import session_scope
 
-# The dummy database gives player_id 0-1 GKP, 2-6 DEF, 7-11 MID and 12-14 FWD, which
-# is one legal squad. A 4-4-2 out of it benches one of each outfield position.
+# The first 15 players in the dummy database are a legal squad: 0-1 GKP, 2-6 DEF, 7-11
+# MID and 12-14 FWD. A 4-4-2 has one player from each position on the bench.
 SQUAD_IDS = tuple(range(15))
 BENCHED_IDS = (1, 6, 11, 14)
 
 
 class FakePlayer:
-    """What `get_player` returns: enough of a row to be given an api id."""
+    """A fake result from `get_player`, with only the ids."""
 
     def __init__(self, player_id, fpl_api_id):
         self.player_id = player_id
@@ -35,10 +33,10 @@ class FakePlayer:
 @pytest.fixture
 def api_ids(monkeypatch):
     """
-    player_id N has FPL api id 100+N, without going near a database.
+    Give player_id N the FPL api id 100+N.
 
-    The dummy database gives a player the same api id as its player_id, which
-    would hide the payload naming players by the wrong one of the two.
+    They are the same in the dummy database, so using the wrong one in the payload
+    wouldn't be noticed.
     """
     monkeypatch.setattr(
         lineup_module, "require_player", lambda pid: FakePlayer(pid, 100 + pid)
@@ -49,8 +47,8 @@ def lineup_squad(dbsession, sub_positions=(0, 1, 2, 3), captain=0, vice_captain=
     """
     A complete squad with the lineup already chosen.
 
-    `sub_positions` is the bench order, given for `BENCHED_IDS` in that order -
-    `order_substitutes` numbers all four subs, the reserve keeper included.
+    `sub_positions` is the bench order of the players in `BENCHED_IDS`, including the
+    reserve keeper.
     """
     squad = Squad(season=CURRENT_SEASON)
     for player_id in SQUAD_IDS:
@@ -67,7 +65,7 @@ def lineup_squad(dbsession, sub_positions=(0, 1, 2, 3), captain=0, vice_captain=
 
 
 def by_slot(payload):
-    """{position slot: entry}, which is how the API reads the list."""
+    """The payload's entries by position slot."""
     return {entry["position"]: entry for entry in payload}
 
 
@@ -81,7 +79,7 @@ def test_the_payload_numbers_all_fifteen_slots_once(fill_players, api_ids):
 
 
 def test_the_starting_eleven_take_the_first_eleven_slots(fill_players, api_ids):
-    """Slots 1-11 are the eleven who play; 12-15 are the bench."""
+    """Slots 1-11 are the starting eleven, and 12-15 are the bench."""
     with session_scope() as ts:
         squad = lineup_squad(ts)
         starting = {p.player_id for p in squad.players if p.is_starting}
@@ -91,7 +89,7 @@ def test_the_starting_eleven_take_the_first_eleven_slots(fill_players, api_ids):
 
 
 def test_the_starting_eleven_are_ordered_back_to_front(fill_players, api_ids):
-    """The API reads the eleven positionally, so a keeper cannot follow a forward."""
+    """The API needs the starting eleven in order from goalkeeper to forwards."""
     with session_scope() as ts:
         squad = lineup_squad(ts)
         position_of = {p.player_id: p.position for p in squad.players}
@@ -108,27 +106,24 @@ def test_the_starting_eleven_are_ordered_back_to_front(fill_players, api_ids):
 
 def test_the_reserve_keeper_is_always_slot_twelve(fill_players, api_ids):
     """
-    Slot 12 is the keeper's, whatever the bench order says.
+    Slot 12 is always the reserve keeper, whatever the bench order.
 
-    FPL substitutes a keeper only for a keeper, so the reserve one does not
-    compete with the outfield bench for a slot - it has its own.
+    They can only replace the starting keeper, so are separate from the outfield subs.
     """
     with session_scope() as ts:
-        # bench the keeper last on points and it still takes slot 12
+        # the keeper is last in the bench order, but is still in slot 12
         payload = build_lineup_payload(lineup_squad(ts, sub_positions=(3, 0, 1, 2)))
     assert by_slot(payload)[12]["element"] == 101
 
 
 def test_the_outfield_bench_keeps_its_own_order(fill_players, api_ids):
     """
-    Slots 13-15 follow `sub_position` among the outfield subs.
+    Slots 13-15 are the outfield subs, in order of `sub_position`.
 
-    The keeper is numbered alongside them by `order_substitutes` but does not take
-    one of their slots, so the three that are left close up rather than leaving a
-    gap where the keeper's number was.
+    `sub_position` includes the keeper, but there shouldn't be a gap in the slots.
     """
     with session_scope() as ts:
-        # keeper second on points, so the outfield subs hold 0, 2 and 3
+        # the keeper is second, so the outfield subs are 0, 2 and 3
         payload = build_lineup_payload(lineup_squad(ts, sub_positions=(1, 3, 0, 2)))
     slots = by_slot(payload)
     assert [slots[slot]["element"] for slot in (13, 14, 15)] == [111, 114, 106]
@@ -145,7 +140,7 @@ def test_a_bench_ordered_the_other_way_round_reverses_the_slots(fill_players, ap
 
 
 def test_the_payload_names_players_by_their_fpl_api_id(fill_players, api_ids):
-    """Not by this database's player_id, which the API knows nothing about."""
+    """The API doesn't use the player_id from our database."""
     with session_scope() as ts:
         payload = build_lineup_payload(lineup_squad(ts))
     assert {entry["element"] for entry in payload} == {100 + i for i in SQUAD_IDS}
@@ -161,7 +156,7 @@ def test_exactly_one_captain_and_one_vice_captain_are_marked(fill_players, api_i
 
 
 def test_a_player_without_an_api_id_is_an_error(fill_players, monkeypatch):
-    """The payload has nothing to say about a player the API cannot be told about."""
+    """A player with no api id can't be included in the payload."""
     monkeypatch.setattr(
         lineup_module, "require_player", lambda pid: FakePlayer(pid, None)
     )
@@ -170,7 +165,7 @@ def test_a_player_without_an_api_id_is_an_error(fill_players, monkeypatch):
 
 
 def test_a_bench_that_was_never_ordered_is_an_error(fill_players, api_ids):
-    """`sub_position` is set by `optimize_lineup`; without it there is no bench."""
+    """The bench order is not known until `optimize_lineup` sets `sub_position`."""
     with session_scope() as ts:
         squad = lineup_squad(ts)
         for player in squad.players:
@@ -183,13 +178,13 @@ def test_a_bench_that_was_never_ordered_is_an_error(fill_players, api_ids):
 
 
 def picks(player_ids=SQUAD_IDS):
-    """A `get_lineup` response, cut down to what `get_lineup_from_payload` reads."""
+    """The parts of a `get_lineup` response used by `get_lineup_from_payload`."""
     return {"picks": [{"element": 100 + player_id} for player_id in player_ids]}
 
 
 @pytest.fixture
 def api_id_lookup(monkeypatch):
-    """`get_player_from_api_id` against the test database, keyed as 100+player_id."""
+    """Use the test database in `get_player_from_api_id`, with ids 100+player_id."""
     with session_scope() as ts:
         monkeypatch.setattr(
             lineup_module,
@@ -208,6 +203,6 @@ def test_a_full_set_of_picks_becomes_a_complete_squad(fill_players, api_id_looku
 
 
 def test_a_short_set_of_picks_is_an_error(fill_players, api_id_lookup):
-    """Fourteen players is not a squad, and posting one back would not be either."""
+    """Fourteen players is not a complete squad."""
     with pytest.raises(RuntimeError, match="Squad incomplete"):
         get_lineup_from_payload(picks(player_ids=SQUAD_IDS[:-1]))

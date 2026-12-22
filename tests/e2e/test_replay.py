@@ -1,10 +1,9 @@
 """
 Replaying a past season.
 
-`airsenal replay` is the only command that scores a configuration over real
-results, so it is what an experiment is judged with. These run it over two
-gameweeks of the seeded database, with a tiny squad search and a stub transfer
-search, so the whole thing runs in seconds and forks nothing.
+`airsenal replay` is used to test how well different settings do on past seasons. These
+replay a few gameweeks in the test database, with a very small squad search and a fake
+transfer search, so they are quick to run.
 """
 
 import json
@@ -42,11 +41,10 @@ LAST_GAMEWEEK = 2
 
 class NoTransferOptimizer:
     """
-    Satisfies TransferOptimizer by proposing nothing.
+    A TransferOptimizer that never makes any transfers.
 
-    A real search forks, and the replay driver is what these tests are about,
-    not the search. Keeping the starting squad makes every gameweek after the
-    first a plan with no moves, which is still a plan.
+    These tests are for the replay rather than the search, so the starting squad is
+    kept for every gameweek.
     """
 
     def search(self, request):
@@ -135,7 +133,7 @@ def test_totals_agree_with_the_gameweeks(replayed):
 
 
 def test_the_result_says_what_produced_it(replayed):
-    """Two replays are only comparable if each records its own configuration."""
+    """Replays save their settings, so they can be compared."""
     result, _ = replayed
     assert result.config["team_model"] == "ConstantTeamModel"
     assert result.config["player_model"] == "ConstantPlayerModel"
@@ -149,7 +147,7 @@ def test_it_writes_where_it_was_told(replayed):
     written = json.loads(path.read_text())
     assert written["total_points"] == result.total_points
     assert written["config"] == result.config
-    # the per-gameweek keys the replay plotting notebook reads
+    # the keys used by the replay plotting notebook
     assert set(written["gameweeks"][0]) >= {
         "gameweek",
         "starting_11",
@@ -159,7 +157,7 @@ def test_it_writes_where_it_was_told(replayed):
 
 
 def test_mean_absolute_error_is_zero_for_no_gameweeks():
-    """The summary of an empty replay is a number, not a ZeroDivisionError."""
+    """A replay with no gameweeks doesn't cause a ZeroDivisionError."""
     empty = ReplayResult(tag="t", season=REPLAY_SEASON, n_gameweeks=None, config={})
     assert empty.mean_absolute_error == 0.0
     assert empty.total_points == 0
@@ -184,7 +182,7 @@ def test_run_replays_returns_one_result_per_loop(pipeline_db, tmp_path_factory):
 
 
 class ChipRecordingSquad:
-    """Records the chip flags it was scored with, and nothing else."""
+    """A squad that records the chip arguments used to score it."""
 
     players: ClassVar[list] = []
 
@@ -232,11 +230,10 @@ def _plan_playing(chip):
 )
 def test_a_replayed_gameweek_is_scored_with_the_chip_it_played(chip, expected_flags):
     """
-    Both point totals are scored with the chip, not without it.
+    The expected and actual points both include the chip.
 
-    A bench boost scores the bench and a triple captain trebles, so scoring a
-    chip week as though no chip were played understates exactly the weeks the
-    chip was meant to win - and `total_points` is what two replays are compared on.
+    Otherwise a replay's `total_points` would be missing the extra points from its
+    bench boost and triple captain.
     """
     squad = ChipRecordingSquad()
     row = _gameweek_outcome("tag", 1, squad, _plan_playing(chip), "2526")
@@ -247,7 +244,7 @@ def test_a_replayed_gameweek_is_scored_with_the_chip_it_played(chip, expected_fl
 
 
 def test_a_gameweek_with_no_plan_is_scored_without_chips():
-    """A squad built from scratch has no plan to read a chip off."""
+    """There is no plan, so no chip, when building a new squad."""
     squad = ChipRecordingSquad()
     row = _gameweek_outcome("tag", 1, squad, None, "2526")
 
@@ -256,7 +253,7 @@ def test_a_gameweek_with_no_plan_is_scored_without_chips():
 
 
 class WildcardWheneverAllowed:
-    """Plays a wildcard in the first gameweek of every window that allows one."""
+    """A TransferOptimizer that plays a wildcard as soon as it is allowed to."""
 
     def __init__(self):
         self.requests = []
@@ -291,10 +288,9 @@ class WildcardWheneverAllowed:
 
 def test_a_chip_the_replay_played_is_not_offered_again(pipeline_db, tmp_path):
     """
-    Each gameweek's search is told which chips earlier gameweeks spent.
+    Each gameweek's search knows which chips have already been played.
 
-    Otherwise every weekly search starts with every chip unplayed, and a
-    replay allowed a wildcard in any gameweek plays one every week.
+    Otherwise a replay could play a wildcard every gameweek.
     """
     optimizer = WildcardWheneverAllowed()
     pipeline = replace(
@@ -312,7 +308,7 @@ def test_a_chip_the_replay_played_is_not_offered_again(pipeline_db, tmp_path):
     )
 
     chips = [gameweek.chip_played for gameweek in result.gameweeks]
-    # the first gameweek builds a squad from scratch; the second wildcards
+    # a new squad is built in the first gameweek, and the wildcard is in the second
     assert chips == [None, "wildcard", None]
     assert optimizer.requests[-1].chips_played == ((2, Chip.WILDCARD),)
 
@@ -324,7 +320,7 @@ class FailingOptimizer:
 
 
 def test_a_replay_that_fails_partway_keeps_what_it_did(pipeline_db, tmp_path):
-    """The result is rewritten every gameweek, not only at the end."""
+    """The results are saved after every gameweek, not just at the end."""
     pipeline = replace(_pipeline(), transfer_optimizer=FailingOptimizer())
 
     with pytest.raises(RuntimeError, match="the search broke"):
@@ -339,7 +335,7 @@ def test_a_replay_that_fails_partway_keeps_what_it_did(pipeline_db, tmp_path):
         )
 
     written = json.loads((tmp_path / "test_replay_partial.json").read_text())
-    # the first gameweek builds a squad and needs no search
+    # the first gameweek builds a new squad, so doesn't use the transfer optimizer
     assert [gameweek["gameweek"] for gameweek in written["gameweeks"]] == [
         FIRST_GAMEWEEK
     ]

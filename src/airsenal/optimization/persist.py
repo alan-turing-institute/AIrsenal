@@ -17,8 +17,8 @@ from airsenal.squad.squad import Squad
 
 logger = get_logger(__name__)
 
-# (player id, price) - what a Transaction row needs beyond the fields every row
-# in one write shares.
+# (player id, price): the fields that differ between the Transaction rows written
+# together.
 type PricedPlayer = tuple[int, int]
 
 
@@ -82,7 +82,7 @@ def _buy_prices(
     season: str,
     dbsession: Session,
 ) -> Iterable[PricedPlayer]:
-    """What each player cost, skipping any the database cannot price."""
+    """What each player cost, skipping any with no price in the database."""
     for player_id in player_ids:
         player = get_player(player_id, dbsession=dbsession)
         if player is None:
@@ -153,8 +153,8 @@ def fill_transaction_table(
     outcome = best_plan.outcomes[0]
     fill_gameweek = outcome.gameweek
     free_hit = int(outcome.chip is Chip.FREE_HIT)
-    # A wildcard or free hit replaces the squad without spending a free transfer,
-    # so the gameweek after must not be charged for the players it brought in.
+    # A wildcard or free hit does not use any free transfers, so its players are not
+    # counted when calculating the free transfers for the next gameweek.
     counts_as_transfer = int(not outcome.move.rebuilds_squad)
     time = datetime.now().isoformat()
 
@@ -235,7 +235,7 @@ def fill_initial_transaction_table(
         season=season,
         tag=tag,
         free_hit=0,
-        # An opening squad is not fifteen transfers, so it costs none.
+        # Picking an initial squad does not use any transfers.
         counts_as_transfer=0,
         fpl_team_id=fpl_team_id,
         time=datetime.now().isoformat(),

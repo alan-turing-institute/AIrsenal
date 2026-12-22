@@ -3,8 +3,8 @@ from typer.testing import CliRunner
 
 from airsenal.cli.main import app
 
-# Rich wraps help output to the terminal width, and a long option name wraps
-# mid-word - so ask for a terminal wide enough that a flag stays one token.
+# Use a wide terminal, so that Rich doesn't split long option names over two lines in
+# the help output.
 runner = CliRunner(env={"COLUMNS": "200"})
 
 
@@ -98,7 +98,7 @@ def test_plot_help():
 
 
 class TestModelSelection:
-    """The model tables reach the user through these options."""
+    """Models and optimizers can be chosen with these options."""
 
     @pytest.mark.parametrize(
         ("command", "option"),
@@ -145,11 +145,10 @@ ALL_COMMANDS = [
 
 class TestFlagSpelling:
     """
-    Every boolean option reads as the thing it turns on.
+    Boolean options are named after what they turn on.
 
-    Typer derives `--no-X` from the parameter name, so a parameter named for the
-    negative produces `--no-bonus --no-no-bonus`. The parameter has to be the
-    positive.
+    Typer adds `--no-X` for each parameter, so a parameter called `no_bonus` would give
+    `--no-bonus` and `--no-no-bonus`.
     """
 
     @pytest.mark.parametrize("command", ALL_COMMANDS, ids=" ".join)
@@ -178,33 +177,33 @@ class TestFlagSpelling:
         assert f"--no-{positive.removeprefix('--')}" in text
 
     def test_apply_asks_before_acting_unless_told_not_to(self):
-        """The flag that skips the prompt is `--yes`, and it reads that way."""
+        """The confirmation can only be skipped with `--yes`."""
         text = _flatten(runner.invoke(app, ["apply", "transfers", "--help"]).stdout)
         assert "--yes" in text
         assert "--confirm" not in text
 
     def test_an_unattended_run_can_apply_without_a_prompt(self):
-        """`run --apply-transfers` must be skippable, or an unattended run hangs."""
+        """Otherwise `run --apply-transfers` would wait for an answer forever."""
         text = _flatten(runner.invoke(app, ["run", "--help"]).stdout)
         assert "--apply-transfers" in text
         assert "--yes" in text
 
     def test_the_internal_persistence_mode_is_not_offered(self):
-        """`--is-replay` is how `replay` stores suggestions, not a user choice."""
+        """`is_replay` is only used internally by `replay`."""
         for command in (["optimize", "transfers"], ["optimize", "squad"]):
             text = _flatten(runner.invoke(app, [*command, "--help"]).stdout)
             assert "--is-replay" not in text
 
 
 class TestUserFacingSettings:
-    """Settings a user chooses between each have a flag."""
+    """There are flags for settings that users may want to change."""
 
     @pytest.mark.parametrize(
         ("command", "option"),
         [
-            # "re-optimise without re-fetching"
+            # run again without updating the database
             (["run"], "--no-refresh-database"),
-            # the mode that exists for an unattended run
+            # used for automated runs
             (["run"], "--on-stale"),
             (["run"], "--gameweek-start"),
             (["predict"], "--no-def-con"),
@@ -227,5 +226,5 @@ def test_env_names_prints_one_key_per_line():
 
 
 def _flatten(text: str) -> str:
-    """Rich wraps help output, so join it back up before searching for a flag."""
+    """Join up the lines of the help output, as Rich wraps it."""
     return " ".join(text.split())

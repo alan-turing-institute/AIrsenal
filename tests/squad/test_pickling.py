@@ -1,11 +1,9 @@
 """
-Objects that cross a process boundary must be picklable.
+Tests for pickling squads and players.
 
-The transfer optimiser passes Squad objects to multiprocessing workers over a queue,
-and `core.copy.fastcopy` round-trips them through pickle in the inner loop. A live
-SQLAlchemy Session cannot be pickled, so no object reachable from a Squad may hold one -
-and resolving a session eagerly would open a database connection per candidate player
-anyway.
+The transfer optimizer sends Squads to worker processes, and copies them with
+`core.copy.fastcopy`. Both of these use pickle, which doesn't work with SQLAlchemy
+Sessions, so a Squad and its players must not have one.
 """
 
 import pickle
@@ -19,7 +17,7 @@ from tests.conftest import session_scope
 
 
 def _session_attributes(obj, seen=None, path="squad"):
-    """Every attribute reachable from obj that holds a Session."""
+    """Find any Sessions in obj, or in the objects it contains."""
     seen = seen if seen is not None else set()
     if id(obj) in seen:
         return []
@@ -49,10 +47,9 @@ def test_empty_squad_survives_fastcopy():
 
 def test_squad_with_players_is_picklable(fill_players):
     """
-    Nothing reachable from a Squad may hold a Session.
+    There must not be a Session in a Squad or its players.
 
-    A Squad holding CandidatePlayers is what actually goes onto the optimiser's
-    queue.
+    The optimizer sends Squads with CandidatePlayers to its workers.
     """
     with session_scope() as ts:
         squad = Squad()
@@ -66,12 +63,11 @@ def test_squad_with_players_is_picklable(fill_players):
 
 def test_candidate_player_built_with_a_session_is_still_picklable(fill_players):
     """
-    A CandidatePlayer holding a Session must still pickle.
+    A CandidatePlayer with a Session can still be pickled.
 
-    A session is legitimately passed in for the constructor's own lookups, so the
-    player cannot simply refuse to hold one; it drops it on pickle instead.
-    Without that, every Squad contains a live Session and the transfer optimiser
-    cannot put one on its queue.
+    Players can be given a session when they are created, to look up their details. It
+    is removed when they are pickled, so that the transfer optimizer can send Squads to
+    its workers.
     """
     with session_scope() as ts:
         player = CandidatePlayer(1, dbsession=ts)
@@ -85,9 +81,9 @@ def test_candidate_player_built_with_a_session_is_still_picklable(fill_players):
 
 def test_add_player_does_not_put_a_session_in_the_squad(fill_players):
     """
-    `Squad.add_player` passes its dbsession through rather than resolving it.
+    A Squad must not have a session after it is pickled.
 
-    So a squad built the way the optimiser builds one carries no session at all.
+    This includes when `Squad.add_player` is given one.
     """
     with session_scope() as ts:
         squad = Squad()

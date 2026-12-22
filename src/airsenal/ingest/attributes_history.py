@@ -2,10 +2,10 @@
 Reading the per-day player attributes history CSV.
 
 `export/attributes.py` appends one row per player per day to
-`player_attributes_history_{season}.csv` while a season is active, giving a record
-of what the FPL API said about each player on each day. This is what reads it back,
-for `ingest/player_attributes.py` (the status on a gameweek's first matchday) and
-`ingest/player_scores.py` (the status on the morning of a particular kickoff).
+`player_attributes_history_{season}.csv` while a season is active, to record what the
+FPL API said about each player on each day. This module reads that file, for use by
+`ingest/player_attributes.py` (each player's status on the first day of a gameweek) and
+`ingest/player_scores.py` (their status on the morning of a match).
 """
 
 import datetime
@@ -26,15 +26,15 @@ from airsenal.remote.errors import RemoteError
 
 logger = get_logger(__name__)
 
-# The first day the packaged per-day attributes history covers - the daily
-# `airsenal dump attributes` job started appending on this date.
+# The first day in the attributes history, when the daily `airsenal dump attributes` job
+# started.
 ATTRIBUTES_HISTORY_START = datetime.date(2025, 9, 12)
 
-# The season that day falls in. There is no history at all before it.
+# The season of the first day in the history.
 ATTRIBUTES_HISTORY_FIRST_SEASON = "2526"
 
-# Only these are read. The file is 23MB for a full season, and the columns left
-# out (price, selected, the transfer counts) come from player_details instead.
+# Only read these columns, as the file is 23MB for a full season. The others (price,
+# selected and transfer counts) come from player_details instead.
 ATTRIBUTES_HISTORY_COLUMNS = (
     "timestamp",
     "gameweek",
@@ -53,7 +53,7 @@ _ATTRIBUTES_HISTORY_URL = (
 
 @dataclass(frozen=True)
 class Availability:
-    """What the availability columns of one PlayerAttributes row should say."""
+    """The values of the availability columns for one PlayerAttributes row."""
 
     news: str | None
     chance_of_playing_next_round: int | None
@@ -98,10 +98,9 @@ def load_attributes_history(season: str) -> pd.DataFrame | None:
     """
     The per-day attributes history for a season, or None if there is none.
 
-    A finished season's file never changes, so the packaged copy is read first and
-    the download is the fallback. The current season's grows every day, so the
-    download comes first and the packaged copy is the fallback - which is what
-    keeps this working offline.
+    For past seasons this uses the packaged file if there is one, and otherwise
+    downloads it. The current season's file is updated every day, so this tries to
+    download the latest version first, and uses the packaged one if that fails.
     """
     if not has_attributes_history(season):
         logger.info(
@@ -130,15 +129,15 @@ def load_attributes_history(season: str) -> pd.DataFrame | None:
 
 
 def _as_news(value: Any) -> str | None:
-    """The news column of one history row, as the database wants it."""
+    """Convert a news value from the history to the format used in the database."""
     # `str100` column, and the longest news seen so far is 99 characters.
     return None if pd.isna(value) else str(value)[:100]
 
 
 def _as_gameweek_or_chance(value: Any) -> int | None:
-    """One of the two integer availability columns, as the database wants it."""
-    # pandas reads a column with any blanks as float64, so these arrive as
-    # `numpy.float64` and need narrowing back before they reach an INTEGER column.
+    """Convert an integer availability value to the format used in the database."""
+    # pandas reads integer columns with missing values as float64, so convert them back
+    # to integers.
     return None if pd.isna(value) else int(value)
 
 
@@ -156,11 +155,10 @@ def availability_from_row(row: "pd.Series[Any]") -> Availability:
 @dataclass(frozen=True)
 class AvailabilityIndex:
     """
-    Availability by gameweek, for every player the history covers.
+    Availability by gameweek, for every player in the history.
 
-    Keyed by opta code and by name, the same two-step lookup
-    `filter_attributes_for_player` does, so that one pass over the file serves
-    every player instead of one boolean mask each.
+    Players are found by opta code or name, like `filter_attributes_for_player`, but
+    this is much faster for all players as it only goes through the file once.
     """
 
     by_opta_code: dict[tuple[str, int], Availability]
@@ -179,10 +177,9 @@ def get_availability_by_gameweek(
     """
     Every player's availability as of the first matchday of each gameweek.
 
-    `gameweek_dates` maps a gameweek to the date of its earliest fixture. The
-    daily snapshot is taken before that day's kickoffs and so before the
-    gameweek's deadline, which is what makes `chance_of_playing_next_round` on
-    that row refer to that gameweek.
+    `gameweek_dates` has the date of the first fixture in each gameweek. The attributes
+    are saved before the deadline that day, so `chance_of_playing_next_round` is for
+    that gameweek.
     """
     gameweek_by_date = {day: gameweek for gameweek, day in gameweek_dates.items()}
     covered = player_attributes[player_attributes["day"].isin(gameweek_by_date)]
@@ -213,11 +210,10 @@ def filter_attributes_for_player(
 
 def covers_date(date: datetime.date, player_attributes: pd.DataFrame) -> bool:
     """
-    Whether the history has an answer for this player on this day.
+    Whether the history includes this player on this day.
 
-    Distinct from that answer being "nothing to report": a day the dump covers on
-    which a player is fine is a fact about them, where a day it does not cover is
-    the caller's cue to look somewhere else.
+    Use this to tell the difference between a player with no news because they were
+    available, and one with no data for that day.
     """
     return (
         date >= ATTRIBUTES_HISTORY_START
@@ -231,9 +227,9 @@ def get_availability_on_date(
     """
     A player's news and chance of playing on one day, or `(None, None)`.
 
-    Both are None when there is nothing to report rather than when something
-    went wrong: the packaged attributes history only starts on 12 September 2025,
-    and a day with no row - or more than one - is skipped with a warning.
+    Both are None if the player had no news, if the date is before the start of the
+    history (12 September 2025), or, with a warning, if there isn't exactly one row for
+    that day.
     """
     if date < ATTRIBUTES_HISTORY_START:
         return None, None

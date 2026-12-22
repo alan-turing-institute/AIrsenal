@@ -1,8 +1,8 @@
 """
-The chip-timing rules, on made-up fixtures and a made-up squad.
+Tests for the chip timing rules, with made-up fixtures and a made-up squad.
 
-Every club in the squad is its own, so a club's fixtures are one player's, and
-a blank or a double can be aimed at exactly the players it should hit.
+Every player in the squad is from a different club, so each one can be given a blank or
+a double gameweek separately.
 """
 
 from dataclasses import dataclass, field
@@ -79,7 +79,7 @@ class _Fit:
 
 @pytest.fixture
 def fixtures(monkeypatch):
-    """Set a gameweek's fixtures with `fixtures[gameweek] = [...]`; normal otherwise."""
+    """Change a gameweek's fixtures with `fixtures[gameweek] = [...]`."""
     by_gameweek: dict[int, list[_Fixture]] = {}
 
     def get_fixtures_for_gameweeks(gameweeks, season=None, dbsession=None):
@@ -108,7 +108,7 @@ def test_normal_gameweeks_early_in_a_half_play_nothing(fixtures):
 
 
 def test_a_blank_that_breaks_the_eleven_is_a_free_hit(fixtures):
-    # both goalkeepers' clubs blank
+    # both goalkeepers have a blank
     fixtures[4] = _blank({CLUBS[0], CLUBS[1]})
 
     decisions = decide_chips(_squad(), ALL_CHIPS, [3, 4, 5], "tag", season="2526")
@@ -142,10 +142,10 @@ def test_a_captain_with_a_home_double_is_a_triple_captain(fixtures):
 
 def test_a_captain_doubled_away_twice_is_not(fixtures):
     """
-    Two away games for the captain: no triple captain.
+    Triple captain isn't played if both of the captain's games are away.
 
-    Both squad chips are left, and nothing else unusual is coming, so the
-    double gets a free hit instead.
+    The wildcard and free hit are both available, and there are no other blanks or
+    doubles coming up, so a free hit is played instead.
     """
     fixtures[6] = [
         f for f in _normal() if CLUBS[9] not in (f.home_team, f.away_team)
@@ -166,10 +166,10 @@ def test_a_double_with_another_close_behind_is_a_wildcard(fixtures):
 
 
 def test_more_chips_than_gameweeks_before_they_expire_forces_one(fixtures):
-    """Four chips, and gameweeks 17, 18 and 19 to play them in: play one now."""
+    """There are four chips left for gameweeks 17, 18 and 19, so play one now."""
     decisions = decide_chips(_squad(), ALL_CHIPS, [17], "tag", season="2526")
 
-    # in a normal gameweek the forced order starts with the triple captain
+    # triple captain is the first choice in a normal gameweek
     assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN]
 
 
@@ -181,7 +181,7 @@ def test_before_2025_26_only_the_wildcard_expires_at_the_split(fixtures):
 
 
 def test_the_second_half_brings_the_chips_back(fixtures):
-    """Nothing left in the first half, and a full set again from gameweek 20."""
+    """All the chips have been played, but there is a new set from gameweek 20."""
     decisions = decide_chips(_squad(), frozenset(), [19, 20], "tag", season="2526")
 
     assert decisions[0][1] is None
@@ -199,9 +199,9 @@ def test_a_player_who_cannot_play_does_not_count_towards_the_eleven(
     fixtures, monkeypatch, second_goalkeeper
 ):
     """
-    Only the first goalkeeper's club blanks, but the second is injured or unknown.
+    One goalkeeper has a blank, and the other is injured or unknown.
 
-    With the second goalkeeper fit, the same blank is left alone.
+    No chip would be needed if the second goalkeeper was fit.
     """
     fixtures[4] = [_Fixture(CLUBS[1], CLUBS[18]), *_normal()[1:9]]
     monkeypatch.setattr(
@@ -231,10 +231,9 @@ def test_a_blank_without_a_free_hit_wildcards_only_if_the_wildcard_is_expiring(
     fixtures, gameweek, chip
 ):
     """
-    Thirteen players left, but neither goalkeeper: bad, but not severe.
+    Thirteen players are available but no goalkeepers, so it isn't a severe blank.
 
-    In 2425 only the wildcard expires at gameweek 19, so none of the other chips
-    is forced.
+    In 2425 only the wildcard expires at gameweek 19, so the other chips can be saved.
     """
     fixtures[gameweek] = _blank({CLUBS[0]})
 
@@ -274,7 +273,7 @@ BOOSTS = frozenset({Chip.BENCH_BOOST, Chip.TRIPLE_CAPTAIN})
 def test_a_last_chip_goes_on_the_biggest_double_before_it_expires(
     fixtures, available, chip
 ):
-    """One club doubled, not the captain's, and nothing bigger to come."""
+    """One club has a double, but not the captain's, and there are no bigger ones."""
     fixtures[6] = _double([CLUBS[3]])
 
     decisions = decide_chips(_squad(), available, [6], "tag", season="2526")
@@ -319,7 +318,7 @@ def test_a_chip_decided_twice_is_pinned_to_the_first_gameweek():
     assert chip_gameweeks(decisions) == ChipGameweeks(wildcard=19, bench_boost=21)
 
 
-# ------------------------------------------ what the heuristic starts from
+# ------------------------------------------ which chips are available
 
 
 class _Fetcher:
@@ -351,7 +350,7 @@ def test_a_replay_works_the_chips_left_out_from_what_it_played():
         Chip.FREE_HIT,
         Chip.TRIPLE_CAPTAIN,
     }
-    # a new half, a new set
+    # there is a new set of chips for the second half
     assert rt.available_chips(chips, 20, season="2526") == ALL_CHIPS
 
 

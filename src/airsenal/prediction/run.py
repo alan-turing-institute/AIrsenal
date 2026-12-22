@@ -43,9 +43,8 @@ def calc_all_predicted_points(
 ) -> None:
     """Predict every player's points for the given gameweeks, and write them out."""
     model = points_model if points_model is not None else build_points_model()
-    # Everything is fitted as at the first gameweek of the window - the one we
-    # are predicting *from* - which is also what decides which players there are
-    # to predict for.
+    # Everything is fitted using data from before the first gameweek of the window,
+    # and the players to predict are those in the game at that gameweek.
     root_gameweek = min(gameweeks)
     model = model.fit(
         PointsFitRequest(gameweeks=gameweeks, season=season, dbsession=dbsession)

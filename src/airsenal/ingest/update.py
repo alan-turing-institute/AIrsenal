@@ -65,10 +65,9 @@ def update_transactions(season: str, fpl_team_id: int, dbsession: Session) -> No
 
 def update_results(season: str, dbsession: Session) -> None:
     """
-    Fill in the gameweeks that have finished since the database was last updated.
+    Add results and player scores for gameweeks finished since the last update.
 
-    Updates the result and player_score tables. A no-op when both are already
-    level with the last finished gameweek.
+    Does nothing if both tables are already up to date.
     """
     fetcher = get_fetcher()
     gameweek = next_gameweek(fetcher=fetcher)
@@ -81,8 +80,7 @@ def update_results(season: str, dbsession: Session) -> None:
         logger.info("No complete gameweeks - skipping result updates")
         return
 
-    # The two tables are filled by separate calls that commit separately, so they
-    # can be at different gameweeks.
+    # The two tables are filled separately, so may be up to different gameweeks.
     last_results = get_last_complete_gameweek_in_db(season, dbsession=dbsession) or 0
     last_scores = (
         get_last_complete_gameweek_of_player_scores_in_db(season, dbsession=dbsession)
@@ -114,7 +112,7 @@ def update_results(season: str, dbsession: Session) -> None:
 
 
 def update_players(season: str, dbsession: Session) -> int:
-    """Add any players the FPL API has that the player table does not."""
+    """Add any players in the FPL API who are not in the player table."""
     players_from_db = list_players(
         position="all", team="all", season=season, dbsession=dbsession
     )
@@ -163,10 +161,10 @@ def add_players_to_db(
 
 def update_attributes(season: str, dbsession: Session) -> None:
     """
-    Refresh player attributes from the last complete gameweek onwards, and risks.
+    Update player attributes from the last complete gameweek onwards, and risks.
 
-    That gameweek is included rather than skipped: prices and availability can
-    change after its matches finish but before the next deadline.
+    The last complete gameweek is included as prices and availability can change between
+    its matches finishing and the next deadline.
     """
     # 0 when there are no results in the database for this season yet
     last_in_db = get_last_complete_gameweek_in_db(season, dbsession=dbsession) or 0
@@ -177,8 +175,8 @@ def update_attributes(season: str, dbsession: Session) -> None:
         gameweek_start=last_in_db,
         dbsession=dbsession,
     )
-    # The API answers for the next gameweek only, so the gameweeks already played
-    # get their availability the way a past season's do.
+    # The API only has availability for the next gameweek, so fill it for previous
+    # gameweeks in the same way as for past seasons.
     fill_availability_for_season(season, dbsession)
     fill_player_risks_from_api(season, dbsession=dbsession)
 
@@ -190,9 +188,8 @@ def update_db(
     Update every table from the FPL API.
 
     Raises:
-        ValueError: `season` is not the current one. Every read here is of the
-            live API, which serves the current season only, so a past season
-            would be filled with this season's prices, positions and fixtures.
+        ValueError: `season` is not the current season, which is the only one available
+            from the live API.
     """
     if season != CURRENT_SEASON:
         msg = (
@@ -214,8 +211,8 @@ def update_db(
         # update fixtures (which may have been rescheduled)
         logger.info("Updating fixture table...")
         fill_fixtures_from_api(season, session)
-        # fixtures may have moved between gameweeks, so any cached gameweek
-        # a lookup from earlier in this process would be stale
+        # fixtures may have moved to a different gameweek, so clear any cached
+        # gameweek queries
         clear_query_caches()
         update_results(season, session)
         update_transactions(season, fpl_team_id, session)

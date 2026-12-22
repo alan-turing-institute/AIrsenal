@@ -1,12 +1,11 @@
 """
-The exhaustive tree search on a small plan tree, the Monte Carlo search on a big one.
+Uses the exhaustive tree search for small trees, and Monte Carlo search for big ones.
 
-Both make the same nodes at the same cost each, so the choice is only how many
-to make. The exhaustive search makes every node and is certain of the best plan;
-the Monte Carlo search makes at most its budget. Once the tree is several times
-the budget, the Monte Carlo search is the cheaper one, and on six- and
-seven-gameweek windows it found the exhaustive search's best plan well within
-its default budget.
+The time taken depends on the number of nodes (partial plans) evaluated. The
+exhaustive search evaluates all of them and always finds the best plan, but the Monte
+Carlo search stops at a maximum number. This makes it much faster for big trees, and
+for six and seven gameweeks it found the same best plan as the exhaustive search well
+within its default limit.
 """
 
 from airsenal.core.logging import get_logger
@@ -18,9 +17,9 @@ from airsenal.optimization.transfer_optimizers.tree_search import TreeSearchOpti
 
 logger = get_logger(__name__)
 
-# The Monte Carlo search is used once the tree has more than this many times as
-# many nodes as its budget. Below that it would make most of the tree anyway,
-# for no certainty that it found the best plan.
+# Use the Monte Carlo search if the tree has more than this many times its maximum
+# number of nodes. For smaller trees it would evaluate most of the nodes anyway, but
+# without being certain of finding the best plan.
 TREE_TO_BUDGET_RATIO = 2
 
 

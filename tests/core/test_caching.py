@@ -1,8 +1,8 @@
 """
 Tests for the query caches.
 
-The rule: no cache key may contain a database session. See
-`airsenal/core/caching.py` for why.
+The database session must not be part of a cache's key. See `airsenal/core/caching.py`
+for why.
 """
 
 import pytest
@@ -21,7 +21,7 @@ from airsenal.db.queries.gameweeks import get_max_gameweek
 
 @pytest.fixture
 def sessions(tmp_path):
-    """Two independent sessions onto the same database."""
+    """Two separate sessions for the same database."""
     engine = create_engine(f"sqlite:///{tmp_path}/cache.db")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
@@ -50,7 +50,7 @@ def test_two_sessions_share_a_cached_answer(sessions):
     _add_fixture(first, 20)
 
     assert get_max_gameweek("9999", dbsession=first) == 20
-    # Keyed on the session, this would miss and re-query. It must hit.
+    # This would query the database again if the session was part of the key
     info_before = get_max_gameweek.cache_info()
     assert get_max_gameweek("9999", dbsession=second) == 20
     assert get_max_gameweek.cache_info().hits == info_before.hits + 1
@@ -64,17 +64,15 @@ def test_the_cache_actually_caches(sessions):
     misses = get_max_gameweek.cache_info().misses
     for _ in range(10):
         get_max_gameweek("9999", dbsession=first)
-    # This is the inner loop of the optimisation; losing the cache here turns a
-    # two-minute run into a much longer one, with nothing failing.
+    # The optimisation calls this many times, so would be much slower without the cache
     assert get_max_gameweek.cache_info().misses == misses
 
 
 def test_different_seasons_are_cached_separately(sessions):
     """
-    Two seasons are cached side by side, not one at a time.
+    Results for two seasons can be cached at the same time.
 
-    A cache of size one would evict on every call of a replay that alternates
-    between seasons, which is exactly the workload here.
+    Replays switch between seasons, so would never use a cache of size one.
     """
     first, _ = sessions
     _add_fixture(first, 20)
@@ -93,7 +91,7 @@ def test_clearing_invalidates(sessions):
     assert get_max_gameweek("9999", dbsession=first) == 20
 
     _add_fixture(first, 25)
-    # still the old answer, which is the whole point of a cache
+    # still the old result, from the cache
     assert get_max_gameweek("9999", dbsession=first) == 20
 
     clear_query_caches()
@@ -120,11 +118,10 @@ def test_the_decorator_passes_the_session_through_on_a_miss():
 
 def test_a_player_id_is_not_looked_up_before_the_cache(monkeypatch):
     """
-    Passing an int must not cost a database query.
+    Passing a player id must not query the database.
 
-    The optimiser calls this once per candidate player per candidate squad, so
-    validating the id with `get_player` first roughly doubles the time of a
-    transfer optimisation, and nothing else would fail.
+    The optimiser calls this for every player in every squad it tries, so checking the
+    id with `get_player` first would make it about twice as slow.
     """
 
     def fail(*args, **kwargs):

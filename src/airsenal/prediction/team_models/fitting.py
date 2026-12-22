@@ -1,4 +1,4 @@
-"""Getting a team model fitted, and reading predictions off it."""
+"""Fitting a team model, and getting predictions from it."""
 
 import numpy as np
 import pandas as pd
@@ -144,7 +144,7 @@ def add_new_teams_to_model[ModelT: TeamModel](
     """
     Add teams with no previous results, such as promoted ones, to the model.
 
-    Their FIFA ratings stand in as covariates for the results we do not have.
+    Their FIFA ratings, if available, are used in place of past results.
     """
     teams = get_teams_for_season(season=season, dbsession=dbsession)
     for t in teams:

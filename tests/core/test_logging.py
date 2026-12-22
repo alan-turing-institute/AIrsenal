@@ -1,4 +1,4 @@
-"""At debug level a log line names the module that wrote it."""
+"""Logs include the module they came from at debug level."""
 
 import logging
 from collections.abc import Iterator

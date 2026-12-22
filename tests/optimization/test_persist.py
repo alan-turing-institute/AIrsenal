@@ -1,4 +1,4 @@
-"""Writing an optimised plan, or a from-scratch squad, into the database."""
+"""Tests for saving a transfer plan or a new squad to the database."""
 
 from dataclasses import dataclass
 
@@ -14,11 +14,10 @@ from airsenal.optimization.persist import (
 from airsenal.optimization.plan import GameweekOutcome, Plan
 from tests.conftest import session_scope
 
-# conftest pins next_gameweek() to 1, so a squad built for any other gameweek is
-# what tells the two apart.
+# next_gameweek() is always 1 in the tests, so use something different to that
 FUTURE_GAMEWEEK = 7
 
-# unique to this test, so the rows it writes cannot be confused with another's
+# not used by any other tests, so we can find the rows added here
 FPL_TEAM_ID = 987654
 
 
@@ -28,7 +27,7 @@ class FakePlayer:
 
 
 class FakeSquad:
-    """Only what `fill_initial_suggestion_table` reads off a Squad."""
+    """The parts of a Squad used by `fill_initial_suggestion_table`."""
 
     def __init__(self, n_players: int = 15) -> None:
         self.players = [FakePlayer(player_id=i) for i in range(n_players)]
@@ -40,9 +39,9 @@ class FakeSquad:
 
 def test_initial_suggestions_are_stamped_with_the_requested_gameweek():
     """
-    Rows carry the gameweek the squad was built for, not `next_gameweek()`.
+    Rows have the gameweek the squad was built for, not `next_gameweek()`.
 
-    Otherwise a replay or a back-test stamps every suggestion with the wrong one.
+    Otherwise replays would save their suggestions with the wrong gameweek.
     """
     with session_scope() as ts:
         fill_initial_suggestion_table(

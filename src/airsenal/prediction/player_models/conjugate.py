@@ -29,11 +29,11 @@ class ConjugatePlayerModel:
     """
     A Dirichlet prior updated in closed form, with no sampling.
 
-    The posterior is Dirichlet(alpha + n), where n is `scale_goals_by_minutes`
-    per player - goal involvements weighted by time on the pitch. The prior
-    pools every player in the data it is fitted to, normalised so that
-    `sum(alpha)` is `n_goals_prior`, which is therefore what sets how strongly
-    the prior pulls an individual player towards the pool.
+    The posterior is Dirichlet(alpha + n), where n is each player's goal
+    involvements, weighted by time on the pitch (`scale_goals_by_minutes`). The
+    prior pools every player in the training data, normalised so that `sum(alpha)`
+    is `n_goals_prior`. A larger `n_goals_prior` pulls individual players more
+    strongly towards the average.
     """
 
     def __init__(self, config: ConjugatePlayerConfig | None = None) -> None:
@@ -101,7 +101,7 @@ def involvement_from_mean(
     not_fitted: str,
 ) -> PlayerInvolvement:
     """
-    The involvement a fitted Dirichlet mean gives each player.
+    Convert each player's fitted Dirichlet mean to a `PlayerInvolvement`.
 
     Raises:
         RuntimeError: With `not_fitted` as its message, if either is None.

@@ -23,8 +23,8 @@ from airsenal.game.season import CURRENT_SEASON
 logger = get_logger(__name__)
 
 
-# list_players is called once per candidate player per strategy, so this warning
-# is given once per condition rather than once per call.
+# list_players is called many times by the optimizer, so avoid repeating the same
+# warning.
 _warned_incomplete: set[tuple[str, int, int]] = set()
 
 
@@ -90,20 +90,19 @@ def get_player(
     ).first()
 
 
-# Letters NFKD leaves whole, so a folded comparison has to spell them out.
-# Transfermarkt and the FPL API disagree about every one of these.
+# Letters that are not changed by NFKD normalisation, so need to be replaced
+# separately. Transfermarkt and the FPL API write all of these differently.
 _TRANSLITERATIONS = str.maketrans(
     {"ł": "l", "ø": "o", "đ": "d", "ð": "d", "þ": "th", "ß": "ss", "æ": "ae", "œ": "oe"}
 )
 
-# How much of a given name has to be written before it may stand in for a longer
-# one, so that "Dan" matches "Daniel" but "Jo" does not match everyone called Joe,
-# Jonny and Joao at once.
+# Minimum length of a shortened first name, so that "Dan" matches "Daniel" but "Jo"
+# does not match everyone called Joe, Jonny or Joao.
 SHORTEST_GIVEN_NAME = 3
 
 
 def fold_name(name: str) -> str:
-    """A name reduced to unaccented lower case, for comparing two spellings."""
+    """A name in lower case without accents, to compare different spellings."""
     decomposed = unicodedata.normalize(
         "NFKD", name.casefold().translate(_TRANSLITERATIONS)
     )
@@ -111,12 +110,12 @@ def fold_name(name: str) -> str:
 
 
 def name_tokens(name: str) -> frozenset[str]:
-    """The words of a folded name, split on everything that is not alphanumeric."""
+    """The words in a folded name, split on any non-alphanumeric characters."""
     return frozenset(word for word in re.split(r"[^0-9a-z]+", fold_name(name)) if word)
 
 
 def _stands_in_for(wanted: frozenset[str], known: frozenset[str]) -> bool:
-    """Whether every wanted word is in `known`, or shortens a word that is."""
+    """Whether every wanted word is in `known`, or is short for one that is."""
     return all(
         word in known
         or (
@@ -132,11 +131,10 @@ def _name_tokens_by_player(
     dbsession: Session | None = None,
 ) -> tuple[tuple[int, frozenset[str]], ...]:
     """
-    One (player id, folded words) pair for every name every player goes by.
+    A (player id, folded words) pair for every name of every player.
 
-    Rebuilt from scratch, so anything that adds a player has to call
-    `clear_query_caches`. Ids rather than Players: a cached answer outlives the
-    session that produced it.
+    This is cached, so call `clear_query_caches` after adding any players. It returns
+    ids rather than Players because the cache can outlive the database session.
     """
     dbsession = get_session(dbsession)
     names = [
@@ -156,19 +154,16 @@ def get_player_by_similar_name(
     player_name: str, dbsession: Session | None = None
 ) -> Player | None:
     """
-    Look a player up by a name spelled differently from any on file.
+    Find a player whose name may be written differently in the database.
 
-    Matches across the ways two sources disagree about the same person: accents
-    ("Josko Gvardiol" for "Joško Gvardiol"), word order ("Ao Tanaka" for
-    "Tanaka Ao"), the family names one source keeps and the other drops
-    ("Matheus Cunha" for "Matheus Santos Carneiro da Cunha"), and shortened
-    given names ("Dan Ballard" for "Daniel Ballard"). The best match wins,
-    counted by how many words it has that the name asked for does not.
+    Names can differ by accents ("Josko Gvardiol" for "Joško Gvardiol"), word order
+    ("Ao Tanaka" for "Tanaka Ao"), missing middle or family names ("Matheus Cunha" for
+    "Matheus Santos Carneiro da Cunha"), or shortened first names ("Dan Ballard" for
+    "Daniel Ballard"). The best match is the one with the fewest extra words.
 
-    This can be wrong, so it is for names that arrive from a scrape rather than
-    from a person: `get_player` is the exact lookup. A name that matches two
-    players equally well is no match, because guessing between them would file
-    one player's absence against another.
+    This can give the wrong player, so only use it for scraped names, and use
+    `get_player` for exact matches. If two players match equally well it returns
+    neither, to avoid giving one player's absences to another.
 
     Returns:
         None if nothing matches, or if the closest match is a tie.
@@ -206,8 +201,8 @@ def get_player_from_api_id(
     """
     The player with this `fpl_api_id`, or None.
 
-    A missing player is a warning and None, not an error - the FPL API lists
-    players before they reach a database that was seeded earlier.
+    A missing player logs a warning rather than raising an error, as the FPL API may
+    have new players that haven't been added to the database yet.
     """
     dbsession = get_session(dbsession)
     if p := dbsession.scalars(
@@ -218,8 +213,8 @@ def get_player_from_api_id(
     return None
 
 
-# The `require_` lookups are for callers that cannot carry on without the player,
-# such as `apply/` building a request for the FPL API.
+# Use the `require_` functions when the player must exist, such as in `apply/` when
+# creating a request for the FPL API.
 
 
 def require_player(
@@ -244,10 +239,9 @@ def require_player_from_api_id(api_id: int, dbsession: Session | None = None) ->
 
 def require_api_id(player: Player) -> int:
     """
-    A player's `fpl_api_id`, raising when the database does not have one.
+    A player's `fpl_api_id`, with an error if they don't have one.
 
-    Players seeded from historical data alone never had one, and the FPL API
-    cannot be told about a player it has no id for.
+    Players who are only in past seasons' data don't have an id for the current API.
     """
     if player.fpl_api_id is None:
         msg = f"Player {player} has no FPL API ID"
@@ -256,7 +250,7 @@ def require_api_id(player: Player) -> int:
 
 
 def get_player_name(player_id: int, dbsession: Session | None = None) -> str | None:
-    """Look a player's name up from their id, for human readability."""
+    """Get a player's name from their id."""
     if p := get_player(player_id, dbsession):
         return str(p)
     logger.warning("Unknown player_id %s", player_id)
@@ -265,9 +259,9 @@ def get_player_name(player_id: int, dbsession: Session | None = None) -> str | N
 
 def _latest_filled_gameweek(gameweek: int, season: str, dbsession: Session) -> int:
     """
-    `gameweek`, or the latest gameweek with attributes if it is after that.
+    `gameweek`, or the latest gameweek with attributes if that is earlier.
 
-    Current season only: a past season is complete.
+    This only applies to the current season, as past seasons are complete.
     """
     if season != CURRENT_SEASON:
         return gameweek
@@ -297,9 +291,9 @@ def _gameweeks_covering(
     """
     `gameweek`, then the neighbouring gameweeks needed for `team` to have a fixture.
 
-    A team without a fixture in a gameweek may have no attributes for it, so the
-    gameweeks up to two either side fill in for it. `team` may be "all", which
-    needs all 20 teams.
+    A team with a blank gameweek may have no attributes for it, so this adds up to two
+    gameweeks either side. If `team` is "all" it includes enough gameweeks for all 20
+    teams to have a fixture.
     """
     gameweeks = [gameweek]
     teams_with_fixture = _teams_playing(gameweek, season, dbsession)

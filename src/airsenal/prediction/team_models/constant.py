@@ -1,8 +1,8 @@
 """
 A team model that gives every scoreline the same probability.
 
-A null baseline for `airsenal replay`. Also a fast path when debugging something
-downstream of prediction, since fitting it costs nothing.
+A null baseline for `airsenal replay`. Also useful for debugging anything downstream
+of prediction, as it needs no time to fit.
 """
 
 from collections.abc import Iterable, Sequence
@@ -26,7 +26,7 @@ def teams_in(training_data: TeamFitData) -> list[str]:
 
 
 def with_team(teams: list[str] | None, team_name: str) -> list[str]:
-    """`teams`, or a new list, with `team_name` appended if it was not there."""
+    """Add `team_name` to `teams` if not already there, creating a list if None."""
     teams = [] if teams is None else teams
     if team_name not in teams:
         teams.append(team_name)

@@ -38,8 +38,8 @@ def points_by_appearance_length(
     """
     A player's fitted points for this many minutes.
 
-    `fitted` is the per-player means for a full appearance and for a short one;
-    a player who did not appear, or who is not in them, gets zero.
+    `fitted` holds the per-player means for full and for short appearances.
+    Players who did not appear, or are not in `fitted`, get zero.
     """
     if minutes >= MIN_MINUTES_FULL:
         return float(fitted[0].get(player_id, 0.0))

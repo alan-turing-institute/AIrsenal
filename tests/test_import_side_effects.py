@@ -1,12 +1,11 @@
 """
-Importing a module must not talk to the network or open a database.
+Importing a module must not use the network or open a database.
 
-Creating an engine, running create_all, or resolving a constant with a query at module
-scope all break this, and the symptom is a test suite that cannot be collected without
-network access.
+For example, modules should not create an engine, run create_all, or use a query to set
+a constant when they are imported. Otherwise the tests would need network access to run.
 
-Tests run in a subprocess because an in-process check is defeated by everything conftest
-has already imported.
+The imports are done in a subprocess, as conftest has already imported most modules in
+this one.
 """
 
 import ast
@@ -21,8 +20,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = REPO_ROOT / "src" / "airsenal"
 
-# Modules that fail to import for reasons unrelated to I/O (missing optional
-# third-party packages). They are reported, not failed.
+# Modules that need optional packages, so are allowed to fail to import.
 OPTIONAL_DEPENDENCY_MODULES = {
     "airsenal.reporting.plots",  # matplotlib, in the "plot" extra
 }
@@ -93,7 +91,7 @@ _GUARD_SCRIPT = textwrap.dedent(
 
 @pytest.fixture(scope="module")
 def import_guard():
-    """The one run of the guard subprocess, which imports the whole package."""
+    """Import the whole package in a subprocess, once for all the tests."""
     result = subprocess.run(
         [sys.executable, "-c", _GUARD_SCRIPT],
         capture_output=True,
@@ -115,10 +113,9 @@ def test_importing_airsenal_performs_no_io(import_guard):
 
 def test_no_module_fails_to_import_for_unexpected_reasons(import_guard):
     """
-    Every module in the package imports.
+    Every module in the package can be imported.
 
-    One that cannot is dead weight. Missing *optional* dependencies are allowed,
-    and listed explicitly.
+    The only exceptions are the modules listed above that need optional packages.
     """
     failures = import_guard["other_failures"]
     unexpected = {
@@ -135,9 +132,8 @@ def _cached_functions_with_session_params():
     """
     Find functions decorated with lru_cache/cache that take a database session.
 
-    functools caches key on argument identity, so a cache keyed on a Session caches
-    on the identity of that object: stale reads after a commit, the session held
-    alive forever, and leakage between tests that each have their own session.
+    Caching on a Session can give out-of-date results after a commit, and stops the
+    session from being deleted.
     """
     offenders = []
     for path in sorted(PACKAGE_ROOT.rglob("*.py")):

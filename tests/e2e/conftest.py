@@ -1,14 +1,12 @@
 """
-A small but complete database, for exercising the whole pipeline.
+A small but complete database, for testing the whole pipeline.
 
-Built in code rather than loaded from CSV so that there is no second data format
-to keep in step with the schema - the builder fails to compile if a column is
-renamed, where a CSV would just load the wrong thing.
+It is created here rather than loaded from CSV, so there are no files to update when
+the schema changes.
 
-Deliberately tiny: eight teams and enough players to fill a squad twice over,
-two past seasons of results to fit on and three future gameweeks to predict.
-Everything is derived from the indices, so the whole database is reproducible
-and there is no RNG to seed.
+There are eight teams, enough players for more than two squads, results from two past
+seasons to fit the models, and three future gameweeks to predict. Nothing is random, so
+the database is always the same.
 """
 
 from datetime import date, timedelta
@@ -37,19 +35,17 @@ from airsenal.prediction.player_models import (
 )
 from airsenal.prediction.protocols import PlayerModel
 
-# The real current season: `next_gameweek()` answers for the current season and
-# reads this database, so a season string fixed here would leave it nothing to work
-# from. The past seasons are the real ones before it, and are the played ones - the
-# current season's gameweeks are all still to come, which is what makes the next
-# gameweek FUTURE_GAMEWEEKS[0].
+# This must be the real current season, as `next_gameweek()` looks for its fixtures in
+# this database. Only the past seasons have been played, so the next gameweek is
+# FUTURE_GAMEWEEKS[0].
 SEASON = CURRENT_SEASON
 PAST_SEASONS = sort_seasons(get_past_seasons(2), desc=False)
 TEAMS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"]
 GAMEWEEKS_PER_PAST_SEASON = 8
 FUTURE_GAMEWEEKS = [1, 2, 3]
 
-# Enough of each position to build a legal squad (2/5/5/3) with room to transfer,
-# while staying under three players per team.
+# Enough players in each position for a legal squad (2/5/5/3) and transfers, with no
+# more than three players per team.
 SQUAD_SHAPE = {Position.GKP: 8, Position.DEF: 16, Position.MID: 16, Position.FWD: 8}
 
 BASE_PRICE = {Position.GKP: 40, Position.DEF: 40, Position.MID: 50, Position.FWD: 60}
@@ -65,7 +61,7 @@ def _players() -> list[tuple[int, str, Position, str, int]]:
     for position, count in SQUAD_SHAPE.items():
         for i in range(count):
             team = TEAMS[i % len(TEAMS)]
-            # tiered prices, so the optimiser has both cheap and expensive options
+            # a range of prices, so the optimiser has cheap and expensive options
             price = BASE_PRICE[position] + PRICE_STEP[position] * (i % 5)
             rows.append((player_id, f"{position}_{i}", position, team, price))
             player_id += 1
@@ -133,8 +129,7 @@ def _build(session: Session) -> None:
             range(1, GAMEWEEKS_PER_PAST_SEASON + 1) if played else FUTURE_GAMEWEEKS
         )
         if not played:
-            # Still to be played, so dated from tomorrow rather than carrying on from
-            # the past seasons. `next_gameweek()` reads these dates.
+            # `next_gameweek()` uses these dates, so start from tomorrow
             match_day = date.today() + timedelta(days=1)
         for gameweek in gameweeks:
             for home, away in _round_robin(gameweek):
@@ -154,8 +149,8 @@ def _build(session: Session) -> None:
                     continue
 
                 result_id += 1
-                # scorelines vary with the gameweek so the team model has
-                # something to fit, but stay small and deterministic
+                # small scores that change each gameweek, so the team model has
+                # something to fit
                 home_score = (gameweek + fixture_id) % 4
                 away_score = (gameweek + fixture_id) % 3
                 session.add(
@@ -195,19 +190,17 @@ def _add_player_scores(
         opponent = away if team == home else home
         scored = home_score if team == home else away_score
         conceded = away_score if team == home else home_score
-        # A fixed share of the team's goals, so the player model has signal.
-        # Every position has to both score and assist somewhere in the data:
-        # a position that does neither gets a Dirichlet prior with a zero
-        # concentration, which is not a valid prior, and NumpyroPlayerModel
-        # refuses to build one. The moduli are chosen so that each of the four
-        # positions contains at least one scorer and at least one assister.
+        # The same players always score and assist, so the player model has something
+        # to fit. NumpyroPlayerModel can't be fitted for a position with no goals or
+        # no assists, as its Dirichlet prior would have a zero concentration, so these
+        # are chosen to give at least one scorer and one assister in each position.
         scorer = player_id % 3 == 0 if position is Position.FWD else player_id % 7 == 1
         assister = (
             player_id % 4 == 0 if position is Position.MID else player_id % 11 == 0
         )
         goals = scored if scorer else 0
-        # never both in the same match: goals + assists must not exceed the team's
-        # goals, or `neither` goes negative and process_player_data zeroes the row
+        # never both in the same match: if goals + assists is more than the team's
+        # goals, `neither` is negative and process_player_data sets the row to zero
         assists = scored if assister and not scorer else 0
         session.add(
             PlayerScore(
@@ -219,9 +212,8 @@ def _add_player_scores(
                 minutes=90 if player_id % 5 else 45,
                 goals=goals,
                 assists=assists,
-                # derived from the goals so the whole database stays
-                # reproducible, and so a model fitted to expected goals has
-                # something to fit to
+                # based on the goals, so the expected goals models have
+                # something to fit
                 expected_goals=0.1 + 0.4 * goals,
                 expected_assists=0.1 + 0.3 * assists,
                 conceded=conceded,
@@ -242,11 +234,10 @@ def _add_player_scores(
 @pytest.fixture(scope="session")
 def pipeline_db(tmp_path_factory):
     """
-    A complete, tiny database, built once for the whole e2e module.
+    A small, complete database, created once and shared by the e2e tests.
 
-    The package default session is pointed here too, so that code which falls
-    back to it reads this database rather than whatever conftest set up for the
-    unit tests.
+    The package's default session also uses it, instead of the database for the unit
+    tests.
     """
     path = tmp_path_factory.mktemp("e2e") / "pipeline.db"
     connection_string = f"sqlite:///{path}"
@@ -264,10 +255,8 @@ def pipeline_db(tmp_path_factory):
         configure_database(None)
 
 
-# MCMC at its shipped sample count is minutes, not seconds, and these suites run
-# on every commit. The point is that a model fits and answers, which a short
-# chain establishes as well as a long one. This is the only place a player model
-# is named: everything else parametrizes over PLAYER_MODELS.
+# MCMC takes minutes with the default number of samples. These tests only check that the
+# models can be fitted and used, so a few samples are enough.
 SLOW_PLAYER_MODELS = {
     "numpyro": lambda: NumpyroPlayerModel(
         NumpyroPlayerConfig(num_warmup=20, num_samples=40)
@@ -276,7 +265,7 @@ SLOW_PLAYER_MODELS = {
 
 
 def build_player_model_for_test(name: str) -> PlayerModel:
-    """The named player model, sized so the whole table can be fitted per commit."""
+    """Create a player model by name, with fewer samples if it is slow to fit."""
     if name in SLOW_PLAYER_MODELS:
         return SLOW_PLAYER_MODELS[name]()
     return PLAYER_MODELS[name]()

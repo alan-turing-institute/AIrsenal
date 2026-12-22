@@ -1,12 +1,10 @@
 """
-The distinction the remote error hierarchy exists to preserve.
+Tests for the different types of remote error.
 
-`get_entry_start_gameweek` walks forward until the API has picks for a gameweek.
-It has to tell "this gameweek is a 404, ask about the next one" from "there is no
-network, stop asking" - if those merge, a total outage looks like "this team was
-entered in GW1", which is the answer that makes the pipeline rebuild a squad that
-already exists. A single flat error class would pass every other test in the
-suite and still get that wrong.
+`get_entry_start_gameweek` looks for the first gameweek with picks in the API. It needs
+to know the difference between a 404 error (try the next gameweek) and a connection
+error (stop trying). Otherwise the pipeline could build a new squad for an entry that
+already has one, if the API is down.
 """
 
 import pytest
@@ -21,13 +19,13 @@ from airsenal.remote.fpl_http import get_json
 
 
 def test_every_remote_error_is_catchable_as_one():
-    # The "any failure -> fall back to the DB" sites catch only the base.
+    # Code that uses the database if the API fails only catches the base class.
     assert issubclass(RemoteConnectionError, RemoteError)
     assert issubclass(RemoteHTTPError, RemoteError)
 
 
 def test_remote_error_is_a_runtime_error():
-    # As NoFixtureDataError is, so a bare `except RuntimeError` upstream catches it.
+    # So it is caught by `except RuntimeError`, like NoFixtureDataError.
     assert issubclass(RemoteError, RuntimeError)
 
 
@@ -41,7 +39,7 @@ def test_a_connection_failure_is_not_mistaken_for_a_status():
 
 
 class _Boom:
-    """A session whose every request fails the way `exc` says."""
+    """A session where every request raises `exc`."""
 
     def __init__(self, exc: Exception) -> None:
         self.exc = exc
@@ -52,7 +50,7 @@ class _Boom:
 
 def test_get_request_translates_a_connection_failure():
     session = _Boom(requests.exceptions.ConnectionError("x"))
-    # attempts=1 so the retry loop does not sleep.
+    # attempts=1 so it doesn't wait to retry.
     with pytest.raises(RemoteConnectionError):
         get_json(session, "https://example.com/x", attempts=1)
 

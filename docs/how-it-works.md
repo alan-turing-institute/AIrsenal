@@ -181,8 +181,8 @@ for 60 or more (`get_appearance_points` in `airsenal.game.scoring`).
 - Forwards score no defending points.
 
 **The other components** each predict the player's past average for that part of the
-game, shrunk towards the average for their position. Each can be switched off with a
-flag:
+game, shrunk towards the average for their position (or for all players, for cards).
+Each can be switched off with a flag:
 
 | Component | Module in `prediction/point_components/` | Flag |
 |---|---|---|

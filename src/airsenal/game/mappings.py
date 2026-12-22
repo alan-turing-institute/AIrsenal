@@ -4,9 +4,8 @@ from airsenal.game.enums import Chip
 
 positions = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD", 5: "MNG"}
 
-# What an entry's `active_chip` says when each chip was played that gameweek.
-# The API's spellings, which are its own: no underscore in "freehit", and short
-# forms for the two lineup chips.
+# The FPL API's names for each chip, as given by an entry's `active_chip`. These are
+# different to our names for them.
 chips_by_api_name = {
     "wildcard": Chip.WILDCARD,
     "freehit": Chip.FREE_HIT,

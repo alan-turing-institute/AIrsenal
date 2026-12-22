@@ -32,7 +32,7 @@ def get_bank(
     fetcher: FPLDataFetcher | None = None,
 ) -> int:
     """
-    How much this entry had in the bank before a gameweek.
+    How much money this entry had in the bank before a gameweek.
 
     `gameweek` defaults to the most recent, and `fpl_team_id` to `$FPL_TEAM_ID`.
     """
@@ -68,7 +68,7 @@ def get_bank(
 def get_entry_start_gameweek(
     fpl_team_id: int, fetcher: FPLDataFetcher | None = None
 ) -> int:
-    """The gameweek an entry joined, being the first the API has picks for."""
+    """The gameweek an entry started, i.e. the first one with picks in the API."""
     fetcher = fetcher if fetcher is not None else get_fetcher()
     starting_gameweek = 1
     while starting_gameweek < next_gameweek():
@@ -89,8 +89,8 @@ def get_entry_start_gameweek(
             )
             return 1
 
-    # No picks in any gameweek, or the season has not started: assume the entry
-    # joins in the next gameweek.
+    # No picks in any gameweek, or the season has not started, so assume the entry
+    # starts in the next gameweek.
     return next_gameweek()
 
 
@@ -99,8 +99,8 @@ def rebuilt_gameweeks_from_history(data: dict[str, Any]) -> set[int]:
     The gameweeks an entry played a wildcard or free hit in, from its history.
 
     Args:
-        data: A `get_fpl_team_history_data` payload, whose "chips" entries name
-            a chip in the API's spelling and the gameweek it was played in.
+        data: From `get_fpl_team_history_data`. Its "chips" list has the API's name for
+            each chip and the gameweek it was played in.
     """
     return {
         chip["event"]
@@ -132,9 +132,8 @@ def get_free_transfers(
             msg = "FPL team ID is required to estimate free transfers from the API"
             raise RuntimeError(msg)
 
-        # The logged in count is what the game itself says, so it is preferred
-        # over any estimate - but it is the count for the gameweek being played,
-        # and says nothing about one further ahead.
+        # If logged in we can get the actual number of free transfers, but only for the
+        # next gameweek.
         if gameweek is None or gameweek == next_gameweek():
             try:
                 return fetcher.get_num_free_transfers(fpl_team_id)
@@ -154,9 +153,8 @@ def get_free_transfers(
                     fpl_team_id, fetcher=fetcher
                 )
                 rebuilt_in_history = rebuilt_gameweeks_from_history(data)
-                # Every gameweek strictly between the one the entry joined and
-                # the one being asked about, in the order they were played:
-                # accrual is a fold.
+                # Update the number of free transfers for each gameweek in order, from
+                # the one after the entry started to the one before `gameweek`.
                 for entry in sorted(data["current"], key=lambda e: e["event"]):
                     if entry["event"] <= starting_gameweek:
                         continue
@@ -191,11 +189,10 @@ def get_free_transfers(
     gameweek_transactions: Counter[int] = Counter()
     rebuilt_gameweeks: set[int] = set()
     for t in transactions:
-        # A wildcard, a free hit and the opening fifteen all put players in the
-        # squad without spending a free transfer, so counting rows would charge
-        # the following gameweek for fifteen transfers nobody made. The two are
-        # not the same afterwards, though: the accrual below starts the gameweek
-        # after the opening fifteen, whereas a chip freezes the count.
+        # Players added by a wildcard, a free hit or in the initial squad don't use any
+        # free transfers. You start gaining free transfers the gameweek after the
+        # initial squad, but the number doesn't change in a gameweek with one of these
+        # chips.
         if not t.counts_as_transfer:
             if t.gameweek != starting_gameweek:
                 rebuilt_gameweeks.add(t.gameweek)
@@ -248,6 +245,6 @@ def chip_used_in_gameweek(
     fpl_team_data = fetcher.get_fpl_team_data(gameweek, fpl_team_id)
     if not fpl_team_data:
         return None
-    # The key is absent for a gameweek with no chip, and null for some of them.
+    # This may be missing or null if no chip was played.
     active_chip = fpl_team_data.get("active_chip")
     return chips_by_api_name.get(active_chip) if active_chip else None

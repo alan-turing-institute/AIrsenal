@@ -1,9 +1,8 @@
 """
-The strategy-tree expansion, run for real on the small database.
+Tests for the transfer tree search, using the small test database.
 
-The worker is run in a thread rather than a forked process. What is checked is
-everything the worker does - pick a strategy for each move, score the resulting squad,
-extend the strategy, and put the children back on the queue for the next gameweek.
+The worker is run in a thread rather than a forked process. For each move, it picks a
+strategy, scores the new squad, and adds the next gameweek's moves to the queue.
 """
 
 import math
@@ -68,14 +67,14 @@ def starting_squad(pipeline_db, tag):
 
 
 def grow_tree(request, config):
-    """Grow the whole tree with one in-thread worker, and return its finished plans."""
+    """Run the whole search with one worker in a thread, and return its plans."""
     work: CustomQueue = CustomQueue()
     finished: queue_module.Queue = queue_module.Queue()
     worker = threading.Thread(
         target=optimize, args=(work, 0, finished, request, config), daemon=True
     )
     worker.start()
-    # the root node, which exists only to put this gameweek's moves on the queue
+    # the root node, which adds the first gameweek's moves to the queue
     squad = request.starting_squad
     work.put((GameweekMove(), request.num_free_transfers, 0, 0, squad, None))
     work.join()
@@ -110,7 +109,7 @@ def test_the_tree_produces_finished_strategies(result):
 
 
 def test_the_tree_branches(result):
-    # one node per legal move per gameweek; a single result means it did not expand
+    # there should be more than one plan, as several moves are possible each gameweek
     assert len(result.considered) > 1
 
 
@@ -148,7 +147,7 @@ def test_no_strategy_goes_into_the_red(result):
 
 
 class RecordingSquadOptimizer:
-    """Satisfies SquadOptimizer, records what it was asked, builds a real squad."""
+    """A SquadOptimizer that records its requests and builds a real squad."""
 
     def __init__(self):
         self.requests = []
@@ -168,11 +167,10 @@ def test_the_squad_optimizer_on_the_request_rebuilds_a_wildcard_squad(
     tag, starting_squad
 ):
     """
-    A wildcard rebuilds with the squad optimizer the caller passed.
+    Wildcards use the squad optimizer from the request.
 
-    `StrategySet` carries strategy *names*, so `FullSquadStrategy` is built with
-    no arguments and a constructor argument could never reach it. The optimizer
-    travels on the request instead, and this checks that end to end.
+    `FullSquadStrategy` is created without any arguments, as `StrategySet` only has the
+    names of the strategies, so the optimizer can't be passed to it directly.
     """
     optimizer = RecordingSquadOptimizer()
     gameweeks = SEARCH_GAMEWEEKS[:1]
@@ -181,7 +179,7 @@ def test_the_squad_optimizer_on_the_request_rebuilds_a_wildcard_squad(
         gameweeks=gameweeks,
         tag=tag,
         season=SEASON,
-        # forced, so every node of this one-gameweek tree plays it
+        # always play the wildcard in this gameweek
         chip_schedule=ChipSchedule.from_gameweeks(
             gameweeks, {Chip.WILDCARD: gameweeks[0]}
         ),
@@ -193,7 +191,7 @@ def test_the_squad_optimizer_on_the_request_rebuilds_a_wildcard_squad(
     grow_tree(request, config)
 
     assert optimizer.requests, "the wildcard rebuild did not reach the given optimizer"
-    # the search's --num-iterations arrives as the effort budget to size to
+    # the search's --num-iterations is used as the squad optimizer's effort
     assert all(r.effort == config.num_iterations for r in optimizer.requests)
 
 
@@ -202,10 +200,9 @@ def test_the_bench_weighting_on_the_request_reaches_the_search(
     tag, starting_squad, chip
 ):
     """
-    The bench weighting reaches the transfer search, not just the squad builder.
+    The transfer search uses the bench weighting, not just the squad builder.
 
-    Otherwise the two score benches differently, so scoring the same window with
-    and without the bench must not agree.
+    So the scores should be different with and without the bench.
     """
     gameweeks = SEARCH_GAMEWEEKS[:1]
     chips = {chip: gameweeks[0]} if chip is not None else {}

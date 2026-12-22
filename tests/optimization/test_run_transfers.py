@@ -1,4 +1,4 @@
-"""Replaying a plan's transfers to find the price each was made at."""
+"""Tests for running the transfer search, and the prices of a plan's transfers."""
 
 import pytest
 
@@ -43,11 +43,10 @@ def _outcome(gameweek, move, players_out, players_in):
 
 def test_transfer_rows_reverts_a_free_hit(fill_players):
     """
-    A free hit is undone before the next gameweek's transfers are priced.
+    The squad goes back to how it was in the gameweek after a free hit.
 
-    The search plans the gameweek after a free hit from the pre-free-hit squad
-    (`GameweekMove.carry_forward`), so the walk has to do the same - otherwise it
-    is asked to sell a player the free-hit squad does not hold.
+    Otherwise the next transfer could sell a player who isn't in the free hit squad. The
+    search also does this (`GameweekMove.carry_forward`).
     """
     with session_scope() as ts:
         plan = Plan(
@@ -66,14 +65,14 @@ def test_transfer_rows_reverts_a_free_hit(fill_players):
             plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
         )
 
-    # 15 for the free hit, then the one real transfer made off the original squad
+    # 15 for the free hit, then one transfer from the original squad
     assert len(rows) == 16
     assert rows[-1].gameweek == 2
     assert rows[-1].sale_price is not None
 
 
 def test_transfer_rows_carries_a_wildcard_forward(fill_players):
-    """A wildcard is kept, so the next gameweek transfers out of the new squad."""
+    """The next gameweek's transfers are made from the wildcard squad."""
     with session_scope() as ts:
         plan = Plan(
             root_gameweek=1,
@@ -96,7 +95,7 @@ def test_transfer_rows_carries_a_wildcard_forward(fill_players):
 
 
 def test_transfer_rows_replays_a_partial_wildcard(fill_players):
-    """A wildcard's ins and outs need not pair up by position."""
+    """The players in and out on a wildcard may be in a different position order."""
     with session_scope() as ts:
         plan = Plan(
             root_gameweek=1,
@@ -116,7 +115,7 @@ def test_transfer_rows_replays_a_partial_wildcard(fill_players):
 
 
 class RecordingOptimizer:
-    """Returns a fixed result, so a test can drive run_optimization without a search."""
+    """A fake optimizer that always returns the same result, without searching."""
 
     def __init__(self, plan: Plan) -> None:
         self.result = TransferSearchResult(best=plan, baseline=plan)
@@ -128,7 +127,7 @@ class RecordingOptimizer:
 
 
 def _stub_reporting(monkeypatch, posted, dbsession):
-    """Everything run_optimization does with a result except decide whether to post."""
+    """Replace everything run_optimization does to print, save and post results."""
     monkeypatch.setattr(rt, "get_fetcher", lambda *a, **k: None)
     monkeypatch.setattr(rt, "get_starting_squad", lambda *a, **k: _squad(dbsession))
     monkeypatch.setattr(rt, "get_free_transfers", lambda *a, **k: 1)
@@ -152,10 +151,9 @@ def test_only_a_real_run_posts_to_discord(
     monkeypatch, fill_players, is_replay, n_posts
 ):
     """
-    A replay does not announce its transfers to the Discord channel.
+    Replays don't post their transfers to Discord.
 
-    It optimises every gameweek of a past season, so posting would send a
-    season's worth of transfers - times `--loop` - for a season nobody is playing.
+    Otherwise they would post transfers for every gameweek of a past season.
     """
     plan = Plan(root_gameweek=1, outcomes=(_outcome(1, GameweekMove(1), (0,), (30,)),))
     posted: list[bool] = []
@@ -174,7 +172,7 @@ def test_only_a_real_run_posts_to_discord(
 
 
 def test_the_search_plays_the_chips_the_heuristic_decides(monkeypatch, fill_players):
-    """The chips the heuristic picks are pinned, and the ones played are kept."""
+    """The search must play the heuristic's chips, and knows which have been used."""
     decided = []
 
     def decide_chips(squad, available, gameweeks, tag, season=None):
@@ -207,7 +205,7 @@ def test_the_search_plays_the_chips_the_heuristic_decides(monkeypatch, fill_play
 
 
 class _RecordingSquad:
-    """A Squad stand-in that records the gameweek each move was priced at."""
+    """A fake Squad that records the gameweek used for each transfer's price."""
 
     def __init__(self):
         self.removed_in = []
@@ -224,13 +222,10 @@ class _RecordingSquad:
 
 def test_the_resulting_squad_is_priced_at_the_gameweek_of_the_move(monkeypatch):
     """
-    Not at whatever gameweek the real season happens to be up to.
+    Prices are from the gameweek of the transfer, not the current gameweek.
 
-    `Squad.add_player` and `Squad.remove_player` default their gameweek to
-    `next_gameweek()`, which is a gameweek of the *current* season. Left to
-    default, a replay of a past season would read every player's club and price
-    from that gameweek number of the season being replayed instead of from the
-    one the transfer is made in.
+    `Squad.add_player` and `Squad.remove_player` use `next_gameweek()` by default. In a
+    replay of a past season, this would give prices and clubs from the wrong gameweek.
     """
     recorder = _RecordingSquad()
     monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: recorder)
@@ -243,7 +238,7 @@ def test_the_resulting_squad_is_priced_at_the_gameweek_of_the_move(monkeypatch):
 
 
 def test_the_resulting_squad_sells_at_the_live_price_when_using_the_api(monkeypatch):
-    """A live squad's sale prices come from the API, as the search's did."""
+    """Selling prices for the current squad are from the API, as in the search."""
     sold_with_api = []
 
     class _Squad(_RecordingSquad):
@@ -261,10 +256,10 @@ def test_the_resulting_squad_sells_at_the_live_price_when_using_the_api(monkeypa
 
 def test_a_player_the_squad_cannot_take_fails_loudly(monkeypatch):
     """
-    Not an incomplete squad that fails later, somewhere unrelated.
+    There is an error if a player can't be added to the squad.
 
-    A wrong sale price leaves a wildcard's rebuild short of money partway
-    through, and the squad used to be returned a player short.
+    For example, if a selling price is wrong there may not be enough money for all the
+    players on a wildcard. We should not return an incomplete squad.
     """
 
     class _FullSquad(_RecordingSquad):

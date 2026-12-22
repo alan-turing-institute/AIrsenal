@@ -1,4 +1,4 @@
-"""Working out which gameweek we are in, from what the database knows."""
+"""Working out which gameweek we are in, from the fixtures in the database."""
 
 from datetime import UTC, date, datetime
 from functools import cache
@@ -15,7 +15,7 @@ from airsenal.db.session import get_session
 from airsenal.game.season import CURRENT_SEASON
 
 if TYPE_CHECKING:
-    # Annotation only, and quoted at every use: db must not import the HTTP client.
+    # Only for type annotations, as db must not import the HTTP client.
     from airsenal.remote.fpl_api import FPLDataFetcher
 
 logger = get_logger(__name__)
@@ -25,8 +25,8 @@ class NoFixtureDataError(RuntimeError):
     """
     Raised when the next gameweek cannot be determined.
 
-    The database holds no fixtures for the current season, and no FPL API fetcher
-    was supplied to fall back on.
+    This is because the database has no fixtures for the current season, and no FPL API
+    fetcher was given to use instead.
     """
 
 
@@ -37,9 +37,8 @@ def get_max_gameweek(
     """
     Return the maximum gameweek number across all scheduled fixtures.
 
-    Generally 38, but may differ after major disruption (e.g. Covid-19). Falls
-    back to 38 if the season has no fixtures with a gameweek, so an empty
-    database gives a usable answer rather than an error.
+    Generally 38, but may differ after major disruption (e.g. Covid-19). Also returns 38
+    if the season has no fixtures with a gameweek.
     """
     dbsession = get_session(dbsession)
     max_gameweek = dbsession.scalar(
@@ -51,18 +50,17 @@ def get_max_gameweek(
 @cache
 def next_gameweek(fetcher: "FPLDataFetcher | None" = None) -> int:
     """
-    Use the current time to figure out which gameweek we are currently in.
+    Use the current time to work out what the next gameweek is.
 
-    Current season only: a replay of a past one is told which gameweek it is up
-    to. Read from the default database and cached for the process, so a run sees
-    one answer throughout; `clear_query_caches` drops it.
+    Only for the current season, not replays of past ones. Uses the default database,
+    and the result is cached so it doesn't change during a run, unless
+    `clear_query_caches` is called.
 
     Args:
-        fetcher: Only consulted when the database holds no fixtures.
+        fetcher: Only used if the database has no fixtures.
 
     Raises:
-        NoFixtureDataError: The database has no fixtures and no fetcher was given,
-            so there is nothing to fall back on.
+        NoFixtureDataError: The database has no fixtures and no fetcher was given.
     """
     dbsession = get_session()
     timenow = datetime.now(UTC)
@@ -91,7 +89,7 @@ def next_gameweek(fetcher: "FPLDataFetcher | None" = None) -> int:
             ):
                 earliest_future_gameweek += 1
     else:
-        # No fixtures in the database, so we cannot work this out locally.
+        # No fixtures in the database, so use the API instead.
         if fetcher is None:
             msg = (
                 f"No fixtures in the database for {CURRENT_SEASON}, so the next "
@@ -139,8 +137,8 @@ def get_return_gameweek_by_date(
     """
     Gameweek of a team's next match on or after `date`.
 
-    A placeholder gameweek past the end of the season if the team has no match
-    left, so that callers ordering by gameweek sort it last rather than crashing.
+    If the team has no matches left, returns one more than the last gameweek of the
+    season.
     """
     dbsession = get_session(dbsession)
     return_date = parse_date(return_date)
@@ -239,7 +237,7 @@ def get_gameweeks_array(
     dbsession: Session | None = None,
 ) -> list[int]:
     """
-    The given gameweeks, minus any past the end of the season.
+    The given gameweeks, without any after the end of the season.
 
     `gameweek_end` is inclusive.
 

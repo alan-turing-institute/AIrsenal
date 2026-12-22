@@ -1,8 +1,7 @@
 """
-Tests for the single Discord posting chokepoint.
+Tests for posting to Discord.
 
-What counts as a configured webhook, and what a failed post does instead of
-raising.
+These check which webhook URLs are valid, and that failed posts don't raise an error.
 """
 
 from unittest import mock
@@ -43,7 +42,7 @@ def test_no_webhook_configured_posts_nothing(url):
 
 
 def test_malformed_webhook_posts_nothing():
-    # A malformed URL must not become a request to some other host.
+    # Don't send requests to URLs that aren't Discord webhooks.
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         assert post_webhook({"a": 1}, "https://example.com/hook") is False
     post.assert_not_called()
@@ -57,15 +56,14 @@ def test_successful_post():
 
 
 def test_failed_post_is_reported_but_does_not_raise():
-    # Losing a Discord message must not lose the optimisation result with it.
+    # The optimization result should not be lost if the Discord post fails.
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         post.return_value = mock.Mock(status_code=500, text="boom")
         assert post_webhook({"a": 1}, VALID_URLS[0]) is False
 
 
 def test_unreachable_discord_does_not_raise():
-    # The post happens after the optimisation finished; an unreachable webhook must
-    # not take the result down with it.
+    # The optimization result should not be lost if Discord can't be reached.
     with mock.patch("airsenal.remote.discord.requests.post") as post:
         post.side_effect = requests.exceptions.ConnectionError("down")
         assert post_webhook({"a": 1}, VALID_URLS[0]) is False

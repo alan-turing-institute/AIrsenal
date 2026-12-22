@@ -1,15 +1,13 @@
 """
-The contracts the optimisation algorithms have to satisfy.
+The interfaces the optimisation algorithms have to implement.
 
-- `SquadOptimizer` picks fifteen players from nothing, for one gameweek window.
-- `TransferStrategy` picks one gameweek's move, starting from a squad.
-- `TransferOptimizer` picks a move for every gameweek in a range.
+- `SquadOptimizer` picks a new squad of fifteen players for a gameweek window.
+- `TransferStrategy` picks one gameweek's transfers, given a squad, as a `Proposal`.
+- `TransferOptimizer` picks a move for every gameweek in a range, as a `Plan`
+  (`optimization/plan.py`).
 
-Each declares only the method that does the work; see `progress_total` for the
-optional method a component can add to size its own progress bar.
-
-What they produce: a `Proposal` (below) for one gameweek, a `Plan`
-(`optimization/plan.py`) for a whole window.
+Each only requires one method. See `progress_total` for an optional method that sets
+the length of a component's progress bar.
 """
 
 from collections.abc import Callable
@@ -36,18 +34,18 @@ DEFAULT_MAX_TOTAL_HIT = 8
 
 class ProgressUpdater(Protocol):
     """
-    Counts off one step of the optimizer's progress display.
+    Advances one of the optimizer's progress bars by one step.
 
-    Called with no arguments for a finished strategy on the overall bar, or with
-    a worker index for one candidate squad on that worker's own bar.
+    Call it with no arguments to add a finished strategy to the overall bar, or with
+    a worker index to add a candidate squad to that worker's bar.
     """
 
     def __call__(self, index: int | None = ...) -> None: ...
 
 
-# (worker index, strategy label, candidate squads to consider) - restarts one
-# worker's bar for a new strategy. None candidates means the strategy could not
-# say, and that worker's bar runs indeterminate.
+# (worker index, strategy label, number of candidate squads) - restarts one worker's
+# progress bar for a new strategy. If the number is None (unknown), the bar is
+# indeterminate.
 type ProgressResetter = Callable[[int, str, int | None], None]
 
 # Called once per candidate squad a strategy considers.
@@ -65,11 +63,10 @@ def _num_increments(component: object, *args: object) -> int | None:
 
 def progress_total(optimizer: object, effort: int | None = None) -> int | None:
     """
-    How many steps `optimizer` will take, if it is able to say.
+    How many steps `optimizer` will take, or None if unknown.
 
-    Uses the optional `num_increments` method a component can add to size its own
-    progress bar. If a component has no way of knowing how many steps it will take,
-    the bar runs indeterminate.
+    Uses the optional `num_increments` method a component can add to set the length of
+    its progress bar. Without it, the progress bar is indeterminate.
     """
     if effort is None:
         return _num_increments(optimizer)
@@ -84,21 +81,20 @@ class TransferRequest:
     squad: Squad
     tag: str
     gameweeks: list[int]
-    # The first gameweek of the whole search, which is not `gameweeks[0]` once the
-    # tree is more than one gameweek deep. Two things hang off it: how far ahead a
-    # gameweek is, and so how much its points are discounted; and the gameweek
-    # every price and club is read as at. Prices are fixed at the root because the
-    # later ones are not known - for the season being played they do not exist
-    # yet, and in a replay they are the future, which the search must not see.
+    # The first gameweek of the whole search, which is different to `gameweeks[0]` for
+    # transfers later in the plan. Points are discounted by how far a gameweek is from
+    # the root, and players' prices and clubs are always the ones at the root. Prices
+    # in later gameweeks are not known yet or, in a replay, are in the future so the
+    # search must not use them.
     root_gameweek: int
     season: str
     num_iterations: int = DEFAULT_NUM_ITERATIONS
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)
     squad_optimizer: "SquadOptimizer | None" = None
     progress: StepCounter | None = None
-    # Candidate players built once for the whole search, which can share them
-    # because every price and club is read as at `root_gameweek`. None builds
-    # them afresh for this request alone.
+    # Candidate players, which can be shared across the whole search because prices and
+    # clubs are fixed at `root_gameweek`. If None, they are created for this request
+    # only.
     candidates: CandidateCache | None = None
 
     @property
@@ -121,7 +117,7 @@ class TransferRequest:
         return self.transfer_gameweek if self.chip is Chip.TRIPLE_CAPTAIN else None
 
     def advance_progress(self) -> None:
-        """Count off one of the candidate squads this strategy considers."""
+        """Advance the progress bar by one candidate squad."""
         if self.progress is not None:
             self.progress()
 
@@ -143,17 +139,17 @@ class TransferStrategy(Protocol):
 
 def strategy_total(strategy: TransferStrategy, request: TransferRequest) -> int | None:
     """
-    How many candidate squads `strategy` will consider, if it is able to say.
+    How many candidate squads `strategy` will consider, or None if unknown.
 
-    As `progress_total`, but a strategy's cost depends on what it is being asked,
-    so its `num_increments` takes the same request `propose` does. `propose`
+    Like `progress_total`, but a strategy's `num_increments` method takes the same
+    request as `propose`, because the number of candidates depends on it. `propose`
     advances the bar once per candidate.
     """
     return _num_increments(strategy, request)
 
 
-# Called once per step of a whole-squad search, with the best score so far. What a
-# step is depends on the optimizer - a generation, for the genetic algorithm.
+# Called once per step of a whole-squad search (e.g. each generation of the genetic
+# algorithm), with the best score so far.
 type SquadProgress = Callable[[float], None]
 
 
@@ -164,29 +160,27 @@ class SquadRequest:
     gameweeks: list[int]
     tag: str
     season: str
-    # As `TransferRequest.root_gameweek`: the gameweek every price and club is read
-    # as at, and the origin the discount decays from. None means the first gameweek
-    # of `gameweeks`, which is what a standalone squad build wants; a wildcard
-    # played in the third gameweek of a plan passes the plan's root instead, and so
-    # buys at the prices the rest of that search is working from.
+    # The gameweek to use prices and clubs from, and to discount points relative to, as
+    # for `TransferRequest.root_gameweek`. None means the first of `gameweeks`, for
+    # building a new squad. For a wildcard later in a transfer plan, use the plan's
+    # root gameweek, so prices are consistent with the rest of the plan.
     root_gameweek: int | None = None
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)
     bench_boost_gameweek: int | None = None
     triple_captain_gameweek: int | None = None
     remove_zero: bool = True
-    # How hard to search, in whatever unit the optimizer sizes itself by. None
-    # means "use your own configuration", which is what a standalone squad build
-    # wants; the wildcard and free-hit rebuilds inside a transfer search have one
-    # --num-iterations knob and pass it here.
+    # How much to search, in units that depend on the optimizer. None means use the
+    # optimizer's own configuration, as when building a new squad. Wildcards and free
+    # hits in a transfer search set this to --num-iterations.
     effort: int | None = None
     progress: SquadProgress | None = None
-    # Only ever set by a caller in the parent process. A Session cannot cross a
-    # process boundary, so a request built inside a search worker leaves this None
-    # and a request must never be put on a queue - see tests/squad/test_pickling.py.
+    # Only set this in the parent process. A Session can't be shared between processes,
+    # so it must be None in requests made by search workers, and requests must never be
+    # put on a queue - see tests/squad/test_pickling.py.
     dbsession: Session | None = None
 
     def advance_progress(self, best_score: float) -> None:
-        """Report one step of the search, if anything is watching."""
+        """Report one step of the search, if a progress callback is set."""
         if self.progress is not None:
             self.progress(best_score)
 
@@ -198,8 +192,8 @@ class SquadOptimizer(Protocol):
         """
         The best squad this optimizer can find for the request.
 
-        Returns the squad alone, since not every kind of optimizer can report a
-        score in `get_discounted_squad_score` units.
+        Only returns the squad and not its score, as some optimizers may not use the
+        same scoring as `get_discounted_squad_score`.
         """
         ...
 
@@ -208,7 +202,7 @@ class SquadOptimizer(Protocol):
 class TransferConstraints:
     """What a transfer search is allowed to consider."""
 
-    # None is no cap at all, which a search has to be asked for explicitly.
+    # None means no limit, which is not the default.
     max_total_hit: int | None = DEFAULT_MAX_TOTAL_HIT
     allow_unused_transfers: bool = False
     max_opt_transfers: int = DEFAULT_MAX_OPT_TRANSFERS
@@ -217,7 +211,7 @@ class TransferConstraints:
 
 @dataclass(frozen=True)
 class TransferSearchRequest:
-    """The problem a transfer optimizer is asked to solve."""
+    """Everything a transfer optimizer needs to choose a plan."""
 
     starting_squad: Squad
     gameweeks: list[int]
@@ -226,18 +220,17 @@ class TransferSearchRequest:
     chip_schedule: ChipSchedule
     num_free_transfers: int
     constraints: TransferConstraints = field(default_factory=TransferConstraints)
-    # How a squad is scored, handed on to every strategy the search runs.
+    # How squads are scored, by every strategy used in the search.
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)
-    # A chip that rebuilds the squad delegates to this, so any optimizer that
-    # handles wildcards and free hits needs one. None means the default whole-squad
-    # optimizer; `FullSquadStrategy` is the single place that resolves it.
+    # The optimizer used to pick a new squad for wildcards and free hits. None means
+    # the default whole-squad optimizer, which is set in `FullSquadStrategy`.
     squad_optimizer: "SquadOptimizer | None" = None
-    # (gameweek, chip) for each chip the entry played before the window, so a
-    # search does not offer one again in the half of the season it belonged to.
+    # (gameweek, chip) for each chip the entry played before the window, so the search
+    # does not play one again in the same half of the season.
     chips_played: tuple[tuple[int, Chip], ...] = ()
 
     def chips_used_up(self, plan: Plan, gameweek: int) -> tuple[Chip, ...]:
-        """The chips with nothing left to play in `gameweek`, after `plan`."""
+        """The chips that can't be played in `gameweek`, having followed `plan`."""
         return chips_used_up(
             (*self.chips_played, *plan.chips_by_gameweek), gameweek, self.season
         )

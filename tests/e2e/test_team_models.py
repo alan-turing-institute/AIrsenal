@@ -1,13 +1,11 @@
 """
-Fast team-model checks against the small seeded database.
+Quick tests for every team model, using the small test database.
 
-The equivalents in tests/prediction/test_team_model_fitting.py fit against two
-full seasons and are marked `slow`. These assert the same things - does it fit,
-does it know every team, are the probabilities usable - on eight teams and 64
-matches, so the answers arrive on the default run.
+tests/prediction/test_team_model_fitting.py has similar tests that use two full seasons,
+which are marked `slow` so aren't run by default. These only have eight teams and 64
+matches.
 
-Parametrized over `TEAM_MODELS`, so adding a model to the table is all it takes to
-have it fitted here. `SAMPLED_MODELS` below is the one place a model has to be named.
+They run for every model in `TEAM_MODELS`, so new models are tested automatically.
 """
 
 import math
@@ -31,8 +29,8 @@ FIT_SEASON = PAST_SEASONS[-1]
 FIT_GAMEWEEK = 8
 
 
-# Returns samples rather than probabilities, by design, so the [0, 1] and
-# sums-to-one assertions below do not apply to it.
+# These return samples rather than probabilities, so they may not be between 0 and 1 or
+# sum to one.
 SAMPLED_MODELS = {"random"}
 
 
@@ -66,7 +64,7 @@ def test_score_probabilities_are_usable(fitted):
 
 
 def _outcome_probabilities(model, dbsession):
-    """Win, draw and loss probabilities for one gameweek of seeded fixtures."""
+    """Win, draw and loss probabilities for one gameweek of fixtures."""
     fixtures = get_fixture_teams(
         get_fixtures_for_gameweeks(
             [FUTURE_GAMEWEEKS[0]], season=PAST_SEASONS[-1], dbsession=dbsession
@@ -76,12 +74,12 @@ def _outcome_probabilities(model, dbsession):
     return model.predict_outcome_proba(home_teams, away_teams)
 
 
-# `predict_outcome_proba` is part of the TeamModel protocol, so every model in
-# the table answers it - the null models included.
+# Every team model must have `predict_outcome_proba`, including the constant and random
+# ones.
 def test_outcome_probabilities_cover_every_fixture(fitted, pipeline_db):
     _name, model = fitted
     probabilities = _outcome_probabilities(model, pipeline_db)
-    # four fixtures per gameweek in the seeded database
+    # four fixtures per gameweek in the test database
     assert set(probabilities) == {"home_win", "draw", "away_win"}
     assert all(len(p) == 4 for p in probabilities.values())
 
@@ -89,10 +87,9 @@ def test_outcome_probabilities_cover_every_fixture(fitted, pipeline_db):
 @pytest.mark.parametrize("name", ["constant", "random"])
 def test_outcome_probabilities_sum_to_one(pipeline_db, name):
     """
-    The null models convolve two independent goal counts, so they must.
+    The win, draw and loss probabilities sum to one for these models.
 
-    Named rather than taken from the table: this is a property of those two
-    models, not of every team model.
+    This is not the case for every team model.
     """
     model = get_fitted_team_model(
         FIT_GAMEWEEK, FIT_SEASON, pipeline_db, model=build_team_model(name)
@@ -106,10 +103,8 @@ def test_outcome_probabilities_sum_to_one(pipeline_db, name):
 
 # --- a model that predicts only a mean -----------------------------------------
 #
-# A model fitted to a continuous quantity has no distribution over goal *counts*,
-# so it implements `ExpectedGoalsTeamModel` and reaches the points calculation
-# wrapped in `PoissonScorelines`. This is what a `TEAM_MODELS` entry for one would
-# look like.
+# A model that predicts expected goals, but not the probability of each scoreline, can
+# be an `ExpectedGoalsTeamModel` wrapped in `PoissonScorelines`. This is an example.
 
 
 class AverageGoalsModel:
@@ -139,12 +134,12 @@ class AverageGoalsModel:
 
 
 def _wrapped_average_goals():
-    """What the table entry would be: the model, wrapped so it has scorelines."""
+    """The model with `PoissonScorelines`, as it would be in `TEAM_MODELS`."""
     return PoissonScorelines(AverageGoalsModel())
 
 
 def test_a_mean_only_model_can_be_fitted(pipeline_db):
-    """`get_fitted_team_model` takes it because the wrapper is a scoreline model."""
+    """The wrapped model works with `get_fitted_team_model`."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, FIT_SEASON, pipeline_db, model=_wrapped_average_goals()
     )
@@ -154,10 +149,9 @@ def test_a_mean_only_model_can_be_fitted(pipeline_db):
 
 def test_a_mean_only_model_reaches_the_points_calculation(pipeline_db):
     """
-    No distribution of its own, and still predictable.
+    A model with only `predict_expected_goals` can be used to predict points.
 
-    A model with only `predict_expected_goals` produces real predicted points,
-    without the points calculation knowing anything had been adapted.
+    The points calculation doesn't need any changes to use it.
     """
     tag = make_predictedscore_table(
         gameweeks=FUTURE_GAMEWEEKS[:1],
@@ -177,7 +171,7 @@ def test_a_mean_only_model_reaches_the_points_calculation(pipeline_db):
 
 
 def test_a_mean_only_model_can_be_scored(pipeline_db):
-    """And it is scored by the same function as every other team model."""
+    """It is scored with the same function as the other team models."""
     model = get_fitted_team_model(
         FIT_GAMEWEEK, FIT_SEASON, pipeline_db, model=_wrapped_average_goals()
     )

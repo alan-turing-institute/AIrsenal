@@ -1,4 +1,4 @@
-"""Dumping the database to CSV writes every column of every table it covers."""
+"""Tests for saving the database to CSV files."""
 
 import csv
 
@@ -39,7 +39,7 @@ def _score(**kwargs):
 def test_every_table_is_written_with_all_of_its_columns(
     monkeypatch, tmp_path, dbsession
 ):
-    """Including the columns set on no row, which come out as empty fields."""
+    """This includes any columns without data, which should be empty."""
     dbsession.add(_score(news="Knee injury", chance_of_playing=75))
     dbsession.commit()
     monkeypatch.setattr(db_dump, "data_file", lambda filename: tmp_path / filename)

@@ -1,10 +1,9 @@
 """
 Transfer optimizers: one module per way of searching a whole gameweek window.
 
-`TRANSFER_OPTIMIZERS` maps a `--transfer-optimizer` name to a factory. Like the
-team models' table, its factories are not zero-argument: each takes the search
-flags as optional keyword-only arguments, applies the ones it has, and rejects a
-flag it has no use for rather than ignoring it.
+`TRANSFER_OPTIMIZERS` maps a `--transfer-optimizer` name to a factory. Like
+`TEAM_MODELS`, its factories are not zero-argument: each takes the search flags as
+optional keyword-only arguments, and raises an error for any that it does not use.
 """
 
 from collections.abc import Callable
@@ -67,7 +66,7 @@ def _auto(
     max_expansions: int | None = None,
     profile: bool = False,
 ) -> AutoOptimizer:
-    """Each flag reaches whichever of the two searches has it."""
+    """Pass each flag to whichever of the two searches uses it."""
     return AutoOptimizer(
         tree_search=_tree_search(
             num_thread=num_thread, num_iterations=num_iterations, profile=profile
@@ -95,7 +94,7 @@ def build_transfer_optimizer(
     max_expansions: int | None = None,
     profile: bool = False,
 ) -> TransferOptimizer:
-    """The named transfer search, configured from the CLI flags that describe it."""
+    """The named transfer search, configured with the CLI flags for it."""
     return lookup(TRANSFER_OPTIMIZERS, name, "transfer optimizer")(
         num_thread=num_thread,
         num_iterations=num_iterations,

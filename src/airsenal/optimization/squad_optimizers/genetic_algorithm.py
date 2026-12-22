@@ -68,20 +68,20 @@ class SquadOpt:
     DEAP-based optimization of a fantasy football squad.
 
     Args:
-        scoring: The budget, the bench weighting and what a placeholder costs -
-            see `SquadScoringConfig`. Required rather than defaulted, so that a
-            squad is never scored with a bench weighting nobody chose.
+        scoring: The budget, the bench weighting and the cost of dummy players -
+            see `SquadScoringConfig`. This has no default, so the bench weighting must
+            be chosen explicitly.
         players_per_position: How many players to optimize in each position.
             Anything short of a full squad leaves the rest as dummies.
         remove_zero: If True, players with a predicted total of zero points are
             not considered at all.
-        root_gameweek: The gameweek every price and club is read as at, and the
-            origin the discount decays from. Defaults to the first of `gameweeks`;
-            see `optimization.protocols.SquadRequest.root_gameweek`.
+        root_gameweek: The gameweek to use prices and clubs from, and to discount
+            points relative to. Defaults to the first of `gameweeks`; see
+            `optimization.protocols.SquadRequest.root_gameweek`.
         base_squad: A squad to make transfers from, rather than building one from
-            nothing. An individual is then the squad after at most
-            `max_transfers` of its players are replaced: the rest keep what was
-            paid for them, and each sale adds its sell price to the bank.
+            scratch. Each individual is then this squad with at most
+            `max_transfers` players replaced. Players who are kept have their
+            original purchase price, and sales add to the bank.
             `scoring.budget` is not used, and every position is optimised.
     """
 
@@ -123,8 +123,8 @@ class SquadOpt:
 
         self.base_squad = base_squad
         self.max_transfers = max_transfers
-        # every squad the search builds is priced as at the root gameweek, so
-        # each player is built once, however many individuals include them
+        # prices are always from the root gameweek, so each player only needs to be
+        # created once and can be shared between individuals
         self.candidates = CandidateCache(
             self.root_gameweek, base_squad.season if base_squad else season
         )
@@ -172,11 +172,11 @@ class SquadOpt:
 
     def _base_squad_indices(self) -> list[int]:
         """
-        The base squad as an individual, as far as the candidate pool holds it.
+        The base squad as an individual, i.e. as indices into `self.players`.
 
-        A player the pool does not have - one no longer listed as at the root
-        gameweek - is stood in for by a random player in the same position, which
-        counts as one of the transfers.
+        Players who are not in `self.players`, because they are no longer listed at
+        the root gameweek, are replaced by a random player in the same position. This
+        counts as a transfer.
         """
         assert self.base_squad is not None
         index_of = {p.player_id: i for i, p in enumerate(self.players)}
@@ -199,14 +199,13 @@ class SquadOpt:
         """
         A random starting squad, as indices into `self.players`.
 
-        The list is grouped by position and each group is drawn from that
-        position's contiguous slice, so an individual is always positionally
-        valid even before the budget is checked.
+        Each slot is filled with a random player from the correct position, so an
+        individual always has a valid number of players per position (but may be over
+        budget, for example).
 
-        Making transfers, it is the base squad with up to `max_transfers` slots
-        redrawn. Drawn from scratch, almost no individual would be within that
-        many transfers of the base squad, and the search would have no valid
-        squad to start from.
+        When making transfers, this is the base squad with up to `max_transfers` slots
+        redrawn. Almost no completely random squad would be within that many transfers
+        of the base squad, so the search would have no valid squads to start from.
         """
         if self.base_squad is not None:
             assert self.max_transfers is not None
@@ -230,10 +229,10 @@ class SquadOpt:
 
     def _get_mutation_bounds(self) -> tuple[list[int], list[int]]:
         """
-        Per-gene index bounds, so a mutation cannot change a player's position.
+        The lowest and highest index each gene can mutate to.
 
-        Each gene is bounded to the slice of `self.players` for the position that
-        slot holds.
+        These are the bounds of the slice of `self.players` for the gene's position, so
+        a mutation can't change the number of players in each position.
         """
         low_bounds = []
         up_bounds = []
@@ -247,7 +246,7 @@ class SquadOpt:
 
     def build_squad(self, individual: list[int]) -> Squad | None:
         """
-        The squad an individual stands for, or None if it is not a legal squad.
+        The squad an individual represents, or None if it is not a legal squad.
 
         Over budget, too many players from one club, a duplicated player, or more
         than `max_transfers` changes to the base squad are all illegal.
@@ -276,7 +275,7 @@ class SquadOpt:
         return squad.add_player(copy.copy(candidate), gameweek=self.root_gameweek)
 
     def _transfer_from_base(self, players: list[Player]) -> Squad | None:
-        """The base squad with the transfers that make it `players`."""
+        """Make the transfers needed to change the base squad to `players`."""
         assert self.base_squad is not None
         assert self.max_transfers is not None
         player_ids = [player.player_id for player in players]
@@ -303,10 +302,9 @@ class SquadOpt:
         """
         The squad's discounted score, or 0.0 if it is not a legal squad.
 
-        An illegal squad scores zero rather than raising, which is how the GA
-        discards it; see `build_squad`. Making transfers, it scores
-        `ILLEGAL_TRANSFER_FITNESS` instead, so it can never tie with a legal
-        squad that scores nothing.
+        Illegal squads (see `build_squad`) are given a score of zero so the GA discards
+        them. When making transfers they score `ILLEGAL_TRANSFER_FITNESS` instead, so
+        they can never tie with a legal squad that scores zero.
         """
         squad = self.build_squad(individual)
         if squad is None:
@@ -328,7 +326,7 @@ class SquadOpt:
 
     def _get_player_list(self) -> tuple[list[Player], dict[Position, tuple[int, int]]]:
         """
-        The players active as at the root gameweek, and where each position sits.
+        The players in the game at the root gameweek, and each position's indices.
 
         The list is grouped by position, so the second return value is the
         (first, last) index of each position's block within it.
@@ -350,15 +348,15 @@ class SquadOpt:
         """
         Exclude players with zero predicted points.
 
-        A position left with fewer players than it needs keeps all of them, so
-        every position can still fill its slots.
+        If this would leave too few players to fill a position, all of the players in
+        that position are kept.
         """
         players: list[Player] = []
         change_idx = [0]
         for pos in self.positions:
             first, last = self.position_idx[pos]
             candidates = self.players[first : last + 1]
-            # the base squad's own players stay, so keeping one is always possible
+            # always include the base squad's players, so that they can be kept
             scoring = [
                 p
                 for p in candidates
@@ -406,7 +404,7 @@ class SquadOpt:
         }
 
     def dummies(self) -> Iterator[DummyPlayer]:
-        """Fresh placeholders for every squad slot that is not being optimised."""
+        """New dummy players for every squad slot that is not being optimised."""
         for pos in self.positions:
             for _ in range(self.dummy_per_position[pos]):
                 yield DummyPlayer(
@@ -425,9 +423,7 @@ class SquadOpt:
         Run the genetic algorithm, returning the best individual and its fitness.
 
         Args:
-            on_generation: Called after each generation with the best fitness so
-                far. Given one, the search is run a generation at a time so that
-                it can report.
+            on_generation: Called after each generation with the best fitness so far.
         """
         config = config if config is not None else GeneticAlgorithmConfig()
         if config.random_state is not None:
@@ -533,8 +529,7 @@ def make_new_squad(
     """
     Optimize a full initial squad using the DEAP genetic algorithm.
 
-    Everything up to `scoring` is passed straight to `SquadOpt`, which documents
-    it. Beyond that:
+    See `SquadOpt` for the arguments up to `scoring`.
 
     Args:
         on_generation: Called after each generation with the best score so far,
@@ -562,7 +557,7 @@ def make_new_squad(
     squad = Squad(budget=opt_squad.scoring.budget, season=season)
     for idx in best_individual:
         player = opt_squad.players[int(idx)]
-        # as at the gameweek the squad was scored and costed at
+        # use the same prices as the optimization did
         price = player.price(opt_squad.root_gameweek, season)
         logger.debug(
             "%s %s %s %s",

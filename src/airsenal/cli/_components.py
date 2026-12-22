@@ -1,4 +1,4 @@
-"""The pipeline settings that several commands build from the same flags."""
+"""Creating pipeline settings from flags that are shared by several commands."""
 
 from airsenal.optimization.moves import ChipGameweeks
 from airsenal.optimization.protocols import TransferConstraints

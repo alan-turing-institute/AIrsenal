@@ -1,9 +1,9 @@
 """
 Tune the team model's time-weighting (epsilon) hyperparameter.
 
-A sweep over epsilon, scored by `prediction.evaluation.backtest_team_model`:
-for each gameweek, fit on the matches before it and score the scorelines of the
-next `--horizon` gameweeks.
+This compares values of epsilon, scored with
+`prediction.evaluation.backtest_team_model`: for each gameweek, fit to the matches
+before it and score the predicted scorelines for the next `--horizon` gameweeks.
 """
 
 import argparse
@@ -26,7 +26,7 @@ logger = get_logger(__name__)
 
 @dataclass(frozen=True)
 class EpsilonResult:
-    """What one epsilon scored, over how many fixtures."""
+    """The score for one epsilon, and the number of fixtures."""
 
     epsilon: float
     score: ModelScore
@@ -48,7 +48,7 @@ def evaluate_epsilon(
     first_gameweek: int | None = None,
     last_gameweek: int | None = None,
 ) -> EpsilonResult:
-    """Score one epsilon across every season, walking each one forward."""
+    """Backtest one epsilon on every season."""
     total = ModelScore()
     for season in track(seasons, description="Season"):
         with session_scope() as dbsession:

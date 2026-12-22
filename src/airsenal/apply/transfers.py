@@ -46,7 +46,7 @@ def check_proceed(num_transfers: int = 0) -> bool:
 
 
 def bank_after_transfers(pre_bank: int, priced_transfers: list[dict[str, int]]) -> int:
-    """What is left in the bank once every player is sold and every one bought."""
+    """Money left in the bank after making the transfers."""
     gain = [
         transfer["selling_price"] - transfer["purchase_price"]
         for transfer in priced_transfers
@@ -90,7 +90,7 @@ def print_output(
 
 
 def _entry_squad(team_id: int, season: str, fetcher: FPLDataFetcher) -> Squad:
-    """The squad this entry holds going into the next gameweek."""
+    """The entry's squad going into the next gameweek."""
     return get_starting_squad(
         gameweek=next_gameweek(),
         season=season,
@@ -108,11 +108,11 @@ def get_sell_price(
     squad: Squad | None = None,
 ) -> int:
     """
-    What this entry can sell a player for, as the FPL API prices them.
+    The price this entry can sell a player for, from the FPL API.
 
-    The transfer endpoint is given this figure. When the API cannot say, it is
-    estimated from the transactions table instead, which is only right while the
-    database is in step with the entry.
+    This is needed to post transfers. If it is not available from the API it is
+    estimated from the transactions table, which is only correct if the database is up
+    to date with the entry's transfers.
 
     Args:
         squad: The entry's squad, if the caller already has it.
@@ -129,7 +129,7 @@ def get_sell_price(
 
 
 class SuggestedTransfers(NamedTuple):
-    """One gameweek's worth of suggestions, as the latest optimization run left them."""
+    """The suggested transfers for one gameweek from the latest optimization run."""
 
     players_out: list[int]
     players_in: list[int]
@@ -142,9 +142,9 @@ def get_suggested_transfers(
     fpl_team_id: int | None = None,
 ) -> SuggestedTransfers | None:
     """
-    The next gameweek's suggestions, or None when the run left none to apply.
+    The suggested transfers for the next gameweek, or None if there aren't any.
 
-    Without an `fpl_team_id`, the suggestions belong to whichever entry ran last.
+    Without an `fpl_team_id`, uses the latest suggestions for any entry.
     """
     gameweek = next_gameweek()
     rows = get_transfer_suggestions(
@@ -179,10 +179,10 @@ def price_transfers(
     players_out: list[int], players_in: list[int], fetcher: FPLDataFetcher
 ) -> list[dict[str, int]]:
     """
-    Pair each player out with a player in, and price both sides for the API.
+    Pair each player out with a player in, and add the prices needed by the API.
 
-    A player is sold at the price the entry can get for them, which is not the
-    market price: FPL gives back the purchase price plus half of any rise.
+    A player's selling price can be lower than their current price, as FPL only gives
+    you half of any rise since you bought them.
     """
     if fetcher.FPL_TEAM_ID is None:
         msg = "FPL team ID not set. Cannot price transfers."
@@ -211,8 +211,8 @@ def separate_transfers_in_or_out(
     """
     Split `price_transfers` output into the transfers out and the transfers in.
 
-    Each input dict carries all four of "element_in", "purchase_price",
-    "element_out" and "selling_price"; the API wants the two halves separately.
+    Each input dict has "element_in", "purchase_price", "element_out" and
+    "selling_price", which are split into separate dicts for the players in and out.
     """
     transfers_out = [
         {"element_out": t["element_out"], "selling_price": t["selling_price"]}
@@ -226,7 +226,7 @@ def separate_transfers_in_or_out(
 
 
 def _position_of(api_id: int) -> str:
-    """The position of the player with this FPL API id, not this database's id."""
+    """A player's position, from their FPL API id (not their database id)."""
     player = require_player_from_api_id(api_id)
     position = player.position(CURRENT_SEASON)
     if position is None:
@@ -239,11 +239,11 @@ def pair_by_position(
     transfers_out: list[dict[str, int]], transfers_in: list[dict[str, int]]
 ) -> list[dict[str, int]]:
     """
-    Order both halves by position, then pair them back into whole transfers.
+    Pair each player out with a player in who plays in the same position.
 
-    Sending a long list to the transfer API replaces like with like positionally,
-    so a player out has to sit opposite a player in of the same position. Sorting
-    on the position string does that: DEF, FWD, GKP, MID, i.e. alphabetically.
+    The transfer API requires the two players in each transfer to have the same
+    position. Sorting both lists by position (alphabetically: DEF, FWD, GKP, MID) makes
+    them match.
     """
     return [
         {**out, **in_}
@@ -258,7 +258,7 @@ def pair_by_position(
 def sorted_by_position(
     priced_transfers: list[dict[str, int]],
 ) -> list[dict[str, int]]:
-    """Re-pair priced transfers so each side lines up with the other by position."""
+    """Re-pair priced transfers so the players in each one have the same position."""
     transfers_out, transfers_in = separate_transfers_in_or_out(priced_transfers)
     return pair_by_position(transfers_out, transfers_in)
 
@@ -267,10 +267,9 @@ def remove_duplicates(
     transfers_in: list[dict[str, int]], transfers_out: list[dict[str, int]]
 ) -> tuple[list[dict[str, int]], list[dict[str, int]]]:
     """
-    Drop any player appearing on both sides of the transfer list.
+    Remove any players who are being both bought and sold.
 
-    Replacing most of a squad at once can otherwise ask the API to buy a player
-    it is selling in the same request.
+    This can happen when replacing most of the squad at once.
     """
     t_in = [t["element_in"] for t in transfers_in]
     t_out = [t["element_out"] for t in transfers_out]
@@ -284,10 +283,9 @@ def build_init_priced_transfers(
     *, fpl_team_id: int | None = None, fetcher: FPLDataFetcher
 ) -> list[dict[str, int]]:
     """
-    Price the transfers out from the API's current picks rather than the database.
+    Create transfers that replace all the API's current picks. Requires login.
 
-    Before gameweek 1 there are no 'sell' suggestions in the database to price.
-    Requires login.
+    Used before gameweek 1, when there are no players to sell in the database.
     """
     if not fpl_team_id:
         if not fetcher.FPL_TEAM_ID:
@@ -324,8 +322,8 @@ def build_init_priced_transfers(
     return pair_by_position(transfers_out, transfers_in)
 
 
-# Only the two squad chips are part of a transfer. Bench boost and triple captain
-# are lineup chips.
+# Only wildcards and free hits are played when making transfers. Bench boost and triple
+# captain are played when setting the lineup.
 TRANSFER_CHIP_FIELDS: dict[str, str] = {
     Chip.WILDCARD: "wildcard",
     Chip.FREE_HIT: "freehit",
@@ -370,13 +368,12 @@ def make_transfers(
     """
     Post the suggested transfers to the FPL entry.
 
-    Returns None when there is nothing to apply, False when the user declined,
-    and True when the transfers were posted - or, under `dry_run`, would have
-    been.
+    Returns None if there are no transfers to make, False if the user declined, and
+    True if the transfers were posted (or would have been, for a `dry_run`).
 
     Args:
         skip_check: Post without asking. Ignored under `dry_run`.
-        dry_run: Build and show the payload, post nothing.
+        dry_run: Show the payload without posting it.
     """
     suggested = get_suggested_transfers(fpl_team_id)
     if suggested is None:
@@ -385,7 +382,7 @@ def make_transfers(
 
     fetcher = get_fetcher(team_id)
     if len(suggested.players_out) == 0:
-        # no players to remove in DB - initial team?
+        # no players to sell in the database, so this should be the initial squad
         logger.info("Making transfer list for starting team")
         priced_transfers = build_init_priced_transfers(
             fpl_team_id=team_id, fetcher=fetcher

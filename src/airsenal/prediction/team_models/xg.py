@@ -7,9 +7,9 @@ import numpy as np
 
 from airsenal.prediction.protocols import TeamFitData, no_expected_goals_message
 
-# Weight a match at exp(-epsilon * years ago). Swept over 2425 and 2526 with
-# tools/tune_team_time_weighting.py but only worth about a thousandth of a nat over no
-# weighting at all.
+# Matches are weighted by exp(-epsilon * years ago). Tuned on 2425 and 2526 with
+# tools/tune_team_time_weighting.py, but only improves the log probability by about
+# 0.001 compared to no weighting.
 DEFAULT_XG_EPSILON = 0.6
 
 
@@ -19,21 +19,19 @@ class XGTeamConfig:
     How the attack and defence ratings are fitted.
 
     Args:
-        max_iterations: Most passes of the alternating fit to make. Each pass
-            re-rates every attack against the current defences and vice versa. It
-            stops as soon as the ratings stop moving by `tolerance`, which
-            on a real schedule takes ~10 iterations.
-        tolerance: How still the ratings have to be to call the fit done - the
-            largest change in any rating over a pass.
-        prior_matches: How many matches of exactly average performance every
-            team is credited with before its own are counted.
-        epsilon: Time-weighting decay, per year. A match a season old counts
-            `exp(-epsilon)` of one played yesterday. Zero weights every match in
-            the window equally.
-        promoted_like_bottom: How many of the worst teams a side with no record
-            is assumed to resemble, or None to assume it is an average one.
-            Evaluated not to be beneficial, so it is off by default. See
-            docs/xg-models.md for the numbers.
+        max_iterations: Maximum number of iterations of the fit. Each one updates
+            every attack rating using the current defence ratings, and vice versa.
+            It usually converges, to within `tolerance`, in ~10 iterations.
+        tolerance: Stop fitting when no rating changes by more than this in one
+            iteration.
+        prior_matches: How many matches of exactly average performance to add to
+            each team's own record.
+        epsilon: Time-weighting decay, per year. Matches a year ago have
+            `exp(-epsilon)` times the weight of matches now. Zero weights all
+            matches equally.
+        promoted_like_bottom: Give teams with no past matches the average ratings of
+            this many of the worst teams, or None to use the league average. Off by
+            default as it did not improve predictions; see docs/xg-models.md.
     """
 
     max_iterations: int = 100
@@ -45,15 +43,14 @@ class XGTeamConfig:
 
 class XGTeamModel:
     """
-    Expected goals from a team's attack, its opponent's defence, and the venue.
+    Predicts goals from a team's attack, its opponent's defence, and the venue.
 
-    Fitted to the expected goals in past matches rather than to the goals
-    themselves. It predicts a mean and nothing else, so it is an
-    `ExpectedGoalsTeamModel`, and its `TEAM_MODELS` entry wraps it in
-    `ConwayMaxwellScorelines`.
+    Fitted to expected goals in past matches, rather than actual goals. It only
+    predicts the mean number of goals, so it is an `ExpectedGoalsTeamModel`, and is
+    wrapped in `ConwayMaxwellScorelines` in `TEAM_MODELS`.
 
-    The ratings are multiplicative and average one: an attack of 1.2 creates a
-    fifth more than the league does, against the same defence at the same venue.
+    The ratings are multiplicative and have a mean of one: a team with an attack of
+    1.2 creates 20% more xG than an average team would in the same fixture.
     """
 
     def __init__(self, config: XGTeamConfig | None = None) -> None:
@@ -64,7 +61,7 @@ class XGTeamModel:
         # The league's expected goals per match at each venue, the same for every team.
         self.home_mean = 0.0
         self.away_mean = 0.0
-        # What a new team with no data is assumed to be
+        # Ratings given to new teams with no data
         self.promoted_attack = 1.0
         self.promoted_defence = 1.0
 
@@ -130,7 +127,7 @@ class XGTeamModel:
         return self
 
     def _settled(self, before: tuple[dict[str, float], dict[str, float]]) -> bool:
-        """Whether the last pass left every rating unchanged."""
+        """Whether all ratings changed by less than `tolerance` in the last pass."""
         was_attack, was_defence = before
         return all(
             abs(now[team] - was[team]) < self.config.tolerance
@@ -149,11 +146,10 @@ class XGTeamModel:
 
     def _rate_a_promoted_team(self) -> None:
         """
-        What to assume about a team with no record in the window.
+        Set the ratings to use for teams with no matches in the training data.
 
-        The league average by default, which is what an unrated team gets from
-        ratings that average one. `promoted_like_bottom` instead assumes it
-        resembles the worst teams that do have a record.
+        By default they keep the league average rating of one. If
+        `promoted_like_bottom` is set, they get the mean of the worst teams' ratings.
         """
         assert self.teams is not None
         if not self.teams or self.config.promoted_like_bottom is None:
@@ -179,10 +175,10 @@ class XGTeamModel:
         scoring: bool,
     ) -> dict[str, float]:
         """
-        One side of the alternating fit, for every team at once.
+        Update every team's attack or defence rating, for one step of the fit.
 
-        `scoring` rates attacks against the opponents' defences; otherwise it
-        rates defences against the opponents' attacks.
+        If `scoring`, this rates attacks given the opponents' defence ratings;
+        otherwise it rates defences given the opponents' attack ratings.
         """
         assert self.teams is not None
         actual = dict.fromkeys(self.teams, prior)
@@ -190,7 +186,7 @@ class XGTeamModel:
         for home, away, for_home, for_away, weight in zip(
             home_team, away_team, home_xg, away_xg, weights, strict=True
         ):
-            # (the team being rated, its opponent, what happened, the venue mean)
+            # (team being rated, opponent, xG created or conceded, venue mean)
             sides = (
                 (
                     (home, away, for_home, self.home_mean),
@@ -211,8 +207,8 @@ class XGTeamModel:
             team: actual[team] / expected[team] if expected[team] else 1.0
             for team in self.teams
         }
-        # The ratings and the venue means are only identified up to a constant,
-        # so pin the ratings at an average of one and leave the level to them.
+        # The ratings and venue means are only identified up to a constant, so
+        # normalise the ratings to have a mean of one.
         mean = float(np.mean(list(rated.values())))
         return (
             {team: rating / mean for team, rating in rated.items()} if mean else rated

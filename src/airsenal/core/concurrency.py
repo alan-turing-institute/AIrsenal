@@ -1,8 +1,8 @@
 """
-Process-level machinery for the multiprocess transfer search.
+Multiprocessing utilities for the transfer search.
 
-The start method the search needs, a queue whose length can be read on macOS,
-and a watchdog that dumps stacks when a worker stops making progress.
+Sets the start method the search needs, and defines a queue with a length that can be
+read on macOS and a watchdog that saves tracebacks if a worker gets stuck.
 """
 
 import faulthandler
@@ -22,13 +22,13 @@ if TYPE_CHECKING:
 DEFAULT_STALL_SECONDS = 120
 STALL_SECONDS_ENV = "AIRSENAL_STALL_SECONDS"
 
-# What `CustomQueue` carries. Deliberately a type parameter rather than the
-# strategy tuple it holds in practice: core must not import from the optimizer.
+# The type of the items on a `CustomQueue`. This is generic because core must not
+# import the transfer search's types from the optimizer.
 T = TypeVar("T")
 
 
 def stall_seconds() -> int:
-    """How long one task may take before `StallWatchdog` calls it stalled."""
+    """How long one task can take before `StallWatchdog` considers it stalled."""
     raw = os.environ.get(STALL_SECONDS_ENV)
     return int(raw) if raw else DEFAULT_STALL_SECONDS
 
@@ -42,12 +42,12 @@ def set_multiprocessing_start_method() -> None:
     """
     Force the `fork` start method on posix. No-op elsewhere.
 
-    macOS defaults to `spawn`, and the transfer search fails under it: it hands
-    its workers local progress callbacks, which pickle cannot serialise.
+    macOS defaults to `spawn`, which the transfer search doesn't work with because it
+    passes local progress callbacks to its workers, which can't be pickled.
 
-    Forcing, because `set_start_method` raises once a context has been set - and
-    a second `AIrsenalPipeline.run()`, a replay loop, or constructing a Queue
-    first will each have set one.
+    `force=True` is needed because `set_start_method` raises an error if a method is
+    already set, e.g. by an earlier `AIrsenalPipeline.run()` or replay gameweek, or by
+    creating a Queue.
     """
     if os.name != "posix":
         return
@@ -63,11 +63,11 @@ def set_multiprocessing_start_method() -> None:
 
 class SharedCounter:
     """
-    A counter several processes can increment.
+    A counter that several processes can increment.
 
-    `multiprocessing.Value` makes a single read or write atomic, but `n += 1` is
-    a read followed by a write, so a second process can read the old value before
-    the first has written the new one. The lock covers the pair.
+    A single read or write of a `multiprocessing.Value` is atomic, but `n += 1` is a
+    read followed by a write, so a second process could read the old value before the
+    first has written the new one. A lock is held during both to prevent this.
 
     From Eli Bendersky's blog:
     http://eli.thegreenplace.net/2012/01/04/shared-counter-with-pythons-multiprocessing/
@@ -91,13 +91,12 @@ class CustomQueue(JoinableQueue[T]):
     """
     A `JoinableQueue` whose `qsize()` and `empty()` work on macOS.
 
-    `Queue.qsize()` goes through `sem_getvalue()`, which macOS does not
-    implement, so it raises NotImplementedError there. This keeps a
-    `SharedCounter` instead, stepped on every `put()` and `get()`.
+    `Queue.qsize()` raises NotImplementedError on macOS, because it uses
+    `sem_getvalue()`, which macOS does not implement. This uses a `SharedCounter`
+    instead, updated on every `put()` and `get()`.
 
-    `JoinableQueue` for `task_done()`/`join()`, which do not need
-    `sem_getvalue()` and let the search tell when a tree of tasks that grows as
-    it is walked has fully drained.
+    `task_done()` and `join()`, from `JoinableQueue`, work on macOS and let the search
+    know when all tasks are complete, including those added by other tasks.
     """
 
     def __init__(self) -> None:
@@ -123,16 +122,15 @@ class CustomQueue(JoinableQueue[T]):
 
 class StallWatchdog:
     """
-    Write this process's stacks to a file if it stops making progress.
+    Write this process's tracebacks to a file if it stops making progress.
 
-    A worker deadlocked on a lock inherited across `fork` stays alive, so the
-    run stops with no error; the dumped tracebacks show where.
+    A worker that deadlocks on a lock inherited from `fork` stays alive, so the run
+    hangs with no error. The tracebacks show where it is stuck.
 
-    Nothing is logged from the watchdog thread: if the process is wedged on the
-    console lock, logging would wedge the watchdog too.
+    The watchdog thread doesn't log anything, as it would also get stuck if the process
+    is deadlocked on the console lock.
 
-    Only time spent working counts. A worker waiting on an empty queue has not
-    stalled.
+    Time spent waiting for something to be added to the queue is not counted.
 
     Args:
         name: Used in the dump's filename, e.g. `worker-3`.
@@ -150,7 +148,7 @@ class StallWatchdog:
         self.name = name
         self.seconds = seconds if seconds is not None else stall_seconds()
         self.directory = directory if directory is not None else stall_dump_dir()
-        # None means idle - waiting for work rather than doing it.
+        # None means idle, i.e. waiting for a task.
         self._started: float | None = None
         self._dumped = False
         self._lock = threading.Lock()

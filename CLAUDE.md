@@ -67,9 +67,7 @@ uv run lint-imports
 ```
 
 All of these also run as pre-commit hooks, so this is mostly for running them directly.
-`ty` checks `src/airsenal` and `tools`; `lint-imports` always checks the whole package,
-because a layering violation is an edge between two modules and there is nothing to
-narrow to.
+`ty` checks `src/airsenal` and `tools`; `lint-imports` always checks the whole package.
 
 **Pre-commit hooks:**
 ```bash
@@ -111,8 +109,8 @@ multi-threading. Prediction is fast enough without it.
 **The transfer search must fork,** and can only fork before jax has been initialised — see
 `core/concurrency.py`.
 
-**Adding a model is a table entry, not a special case.** If adding one seems to need
-edits anywhere but the class and its table line, the seam is in the wrong place. See
+**Adding a model should only need a new class and a line in a table.** If it seems to
+need changes anywhere else, fix the design rather than adding a special case. See
 [docs/adding-a-model.md](docs/adding-a-model.md).
 
 ## Conventions worth knowing before you edit
@@ -126,7 +124,7 @@ Full versions in [CodingConventions.md](CodingConventions.md). The machine-check
   always written out - `gameweek_start`, `bench_boost_gameweek`, never `gw` or
   `week`. Same test, over every name a module introduces.
 - **Argument order:** four groups — what it is about (`player_id`/`player`, `position`,
-  `team`), which run (`tag`), when (`gameweek`, `season`), what it talks to
+  `team`), which run (`tag`), when (`gameweek`, `season`), what it connects to
   (`fpl_team_id`, `fetcher`, `dbsession`), then `verbose`. Anything unlisted goes first.
   `tests/test_argument_order.py` enforces it for every function, with no exemptions.
   Where an optional argument ranks above a required one, the tail is keyword-only from

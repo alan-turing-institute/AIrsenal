@@ -52,11 +52,10 @@ def get_attacking_points(
 
 class AttackingComponent:
     """
-    The player's share of however many goals their team scores.
+    Expected points from goals and assists.
 
-    Their share comes from the player model and the number of goals from the
-    team model, so this is the one component that needs both - which is why the
-    team's goal distribution is in every `ComponentRequest`.
+    Combines the player's share of their team's goals, from the player model,
+    with the distribution over how many goals the team scores, from the team model.
     """
 
     name = "attacking"
@@ -67,7 +66,7 @@ class AttackingComponent:
         season: str,  # noqa: ARG002
         dbsession: Session,  # noqa: ARG002
     ) -> "AttackingComponent":
-        """Nothing to fit: the player and team models have been fitted already."""
+        """Nothing to fit: the player and team models are fitted separately."""
         return self
 
     def expected_points(self, request: ComponentRequest) -> float:

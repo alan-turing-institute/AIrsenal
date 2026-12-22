@@ -1,11 +1,10 @@
 """
-The argument order in CodingConventions.md.
+Check that functions use the argument order in CodingConventions.md.
 
-Four groups, in this order: what the argument is about (`player_id`, `player`,
-`position`, `team`), which run of the model it reads (`tag`), when (`gameweek`,
-`season`), and what it talks to (`fpl_team_id`, `fetcher`, `dbsession`), with
-`verbose` last. Anything not named here is unconstrained and conventionally goes
-first. Every function in the package follows it; there are no exemptions.
+There are four groups, in this order: what it is about (`player_id`, `player`,
+`position`, `team`), which run (`tag`), when (`gameweek`, `season`), and what it
+connects to (`fpl_team_id`, `fetcher`, `dbsession`), with `verbose` last. Any other
+arguments can go anywhere, but usually go first. This applies to every function.
 """
 
 import ast
@@ -15,8 +14,8 @@ import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "airsenal"
 
-# The documented order. A function taking two or more of these must take them in
-# this relative order; anything not named here is unconstrained.
+# Functions with two or more of these arguments must have them in this order. Any other
+# arguments can go anywhere.
 ARGUMENT_ORDER = [
     # what it is about
     "player_id",
@@ -28,7 +27,7 @@ ARGUMENT_ORDER = [
     # when
     "gameweek",
     "season",
-    # what it talks to
+    # what it connects to
     "fpl_team_id",
     "fetcher",
     "dbsession",
@@ -42,7 +41,7 @@ def source_files():
 
 
 def out_of_order(path):
-    """(qualified name, the convention args it takes) for each bad signature."""
+    """Functions with arguments in the wrong order, as (name, arguments) pairs."""
     relative = str(path.relative_to(SRC))
     bad = []
     for node in ast.walk(ast.parse(path.read_text())):

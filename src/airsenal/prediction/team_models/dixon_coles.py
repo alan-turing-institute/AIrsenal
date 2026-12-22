@@ -14,17 +14,16 @@ from airsenal.prediction.protocols import TeamFitData
 
 logger = get_logger(__name__)
 
-# Default time weighting, calculated as best on average across 20/21 to 24/25,
-# assuming 3 seasons of history before the current season in the DB and
-# predicting 5 gameweeks ahead.
+# Default time weighting: the best on average across 20/21 to 24/25, using 3 seasons
+# of history before the current season and predicting 5 gameweeks ahead.
 DEFAULT_TEAM_EPSILON = 0.9
-# Rescale weights to sum to the number of matches in the training data (what they
-# would sum to with no time weighting). The epsilon above is optimal for True.
+# Rescale weights to sum to the number of matches in the training data (as they
+# would with no time weighting). The epsilon above was tuned with this set to True.
 DEFAULT_RESCALE_WEIGHTS = True
 
 
 class DixonColesTeamModel:
-    """bpl's Dixon-Coles predictor, holding the arguments it is fitted with."""
+    """A bpl Dixon-Coles predictor, and the arguments to fit it with."""
 
     def __init__(
         self,

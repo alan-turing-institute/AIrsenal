@@ -1,8 +1,8 @@
 """
-A squad of fifteen players, and the rules it has to obey.
+A squad of fifteen players, and the rules it has to follow.
 
-Budget, squad size, players per position and the three-per-club limit are all
-checked here.
+This checks the budget, squad size, number of players in each position and the limit of
+three players per club.
 """
 
 import copy
@@ -55,8 +55,7 @@ class SubWeights:
     """
     How much a substitute's predicted points count towards a squad's score.
 
-    Outfield weights are ordered by bench position: first substitute, second,
-    third.
+    Outfield weights are in bench order: first, second and third substitute.
     """
 
     GKP: float = 0.03
@@ -69,7 +68,7 @@ class SubWeights:
 
     @classmethod
     def full(cls) -> "SubWeights":
-        """Count every substitute in full, which is what a bench boost does."""
+        """Count all of the substitutes' points, as for a bench boost."""
         return cls(GKP=1.0, outfield=(1.0, 1.0, 1.0))
 
 
@@ -90,11 +89,11 @@ class Squad:
 
     def copy(self) -> "Squad":
         """
-        A copy whose players can be changed without changing this squad's.
+        A copy of the squad that can be changed without affecting this one.
 
-        Each player is copied, but the predicted points it has looked up are
-        shared with its copies: they only ever gain tags, from the database. Far
-        cheaper than a deep copy, and a search makes one for every candidate squad.
+        Each player is copied, but shares their predicted points with the original. This
+        is much faster than a deep copy, which matters as the optimizer makes a copy for
+        every squad it tries.
         """
         new = Squad.__new__(Squad)
         new.players = [copy.copy(player) for player in self.players]
@@ -105,7 +104,7 @@ class Squad:
         return new
 
     def is_complete(self) -> bool:
-        """Whether the squad has its full complement of players."""
+        """Whether the squad has all fifteen players."""
         return sum(self.num_position.values()) == SQUAD_SIZE
 
     def add_player(
@@ -120,8 +119,8 @@ class Squad:
         """
         Add a player, by name or by player_id.
 
-        Without a `price`, the player's current price in the database is used.
-        Returns False, adding nothing, if the player would break a squad rule.
+        Uses the player's current price in the database if `price` is not given. Returns
+        False, without adding the player, if they would break a squad rule.
         """
         gameweek = next_gameweek() if gameweek is None else gameweek
         if isinstance(p, int | str | Player):
@@ -151,11 +150,11 @@ class Squad:
         dbsession: Session | None = None,
     ) -> bool:
         """
-        Remove a player, crediting the squad with what they sell for.
+        Remove a player, and add their selling price to the budget.
 
-        Without a `price`, the sale price is worked out from what the squad paid
-        against the player's current price - from the API, or from the database
-        if `use_api` is False or the API cannot be reached.
+        If `price` is not given, the selling price comes from the API, or is calculated
+        from the purchase price and the current price in the database if `use_api` is
+        False or the API is not available.
         """
         gameweek = next_gameweek() if gameweek is None else gameweek
         dbsession = get_session(dbsession)
@@ -191,7 +190,7 @@ class Squad:
         fetcher: FPLDataFetcher | None = None,
         dbsession: Session | None = None,
     ) -> int:
-        """What one of this squad's players would sell for, this gameweek."""
+        """The selling price of one of this squad's players in a gameweek."""
         if isinstance(player, int):
             player = self.get_player_from_id(player)
         return sell_price(
@@ -215,7 +214,7 @@ class Squad:
         )
 
     def check_no_duplicate_player(self, player: SquadPlayer) -> bool:
-        """Whether the squad does not already contain this player."""
+        """Whether the player is not already in the squad."""
         return all(p.player_id != player.player_id for p in self.players)
 
     def check_num_in_position(self, player: SquadPlayer) -> bool:
@@ -260,11 +259,11 @@ class Squad:
         sub_weights: "SubWeights",
     ) -> float:
         """
-        What the bench contributes to the squad's score for `gameweek`.
+        The bench's contribution to the squad's score for `gameweek`.
 
         Args:
-            sub_weights: `SubWeights.full()` for a bench boost, `SubWeights.none()`
-                for a bench that counts for nothing.
+            sub_weights: Use `SubWeights.full()` for a bench boost, or
+                `SubWeights.none()` to ignore the bench.
         """
         outfield_subs = [
             p
@@ -391,8 +390,7 @@ class Squad:
                     if minutes > 0:
                         for score in scores:
                             total_points += score.points
-                        # only a substitute who actually played comes on, so the
-                        # formation only changes here
+                        # the formation only changes if the substitute played
                         formation = after
                         ordered_subs.remove(p_in)
                         break

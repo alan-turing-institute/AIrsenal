@@ -41,7 +41,7 @@ def choose_starting_eleven(
     gameweek: int,
     score_starting_eleven: Callable[[], float],
 ) -> None:
-    """Pick the best legal starting eleven, and order the bench behind it."""
+    """Pick the best legal starting eleven, and set the bench order."""
     by_position: PlayersByPosition = {position: [] for position in Position}
     for p in players:
         try:
@@ -53,7 +53,7 @@ def choose_starting_eleven(
     for v in by_position.values():
         v.sort(key=itemgetter(1), reverse=True)
 
-    # always start the first-placed and sub the second-placed keeper
+    # always start the keeper with the most predicted points
     by_position[Position.GKP][0][0].is_starting = True
     by_position[Position.GKP][1][0].is_starting = False
     best_score = 0.0
@@ -107,14 +107,14 @@ def formation_of(players: list[SquadPlayer]) -> dict[str, int]:
 
 
 def is_formation_legal(formation: dict[str, int]) -> bool:
-    """Whether a formation is one FPL allows."""
+    """Whether a formation is allowed in FPL."""
     return tuple(formation[pos] for pos in FORMATION_POSITIONS) in FORMATIONS
 
 
 def formation_after(
     formation: dict[str, int], player_out: SquadPlayer, player_in: SquadPlayer
 ) -> dict[str, int]:
-    """The formation a swap would leave."""
+    """The formation after making a substitution."""
     after = dict(formation)
     after[player_out.position] -= 1
     after[player_in.position] += 1
@@ -123,9 +123,9 @@ def formation_after(
 
 def pick_captains(players: list[SquadPlayer], tag: str, gameweek: int) -> None:
     """
-    Make the two highest-scoring players captain and vice-captain.
+    Make the players with the most predicted points captain and vice-captain.
 
-    Clears any existing captaincy first, and mutates the players in place.
+    This changes the players in place, and replaces any existing captains.
     """
     player_list = []
     for p in players:

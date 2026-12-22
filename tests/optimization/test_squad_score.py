@@ -1,4 +1,4 @@
-"""How a squad is scored, and the settings that say how to weigh it."""
+"""Tests for scoring a squad, and its settings."""
 
 import pytest
 
@@ -21,7 +21,7 @@ def test_no_subs_ignores_the_bench_entirely():
 
 
 def test_a_bench_boost_counts_every_substitute_in_full():
-    """What a bench-boost gameweek passes to `Squad.total_points_for_subs`."""
+    """The weights used by `Squad.total_points_for_subs` for a bench boost."""
     assert SubWeights.full().GKP == 1.0
     assert SubWeights.full().outfield == (1.0, 1.0, 1.0)
 
@@ -39,7 +39,7 @@ def test_squad_scoring_config_defaults():
 
 
 def test_each_squad_scoring_config_gets_its_own_sub_weights():
-    """A shared mutable default would let one config's edits leak into another."""
+    """Changing one config's weights must not change any others."""
     assert SquadScoringConfig().sub_weights is not SquadScoringConfig().sub_weights
 
 

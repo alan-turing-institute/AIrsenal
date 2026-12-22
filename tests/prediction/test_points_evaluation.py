@@ -1,10 +1,9 @@
 """
-Scoring predicted points against what players actually scored.
+Comparing predicted points to the points players actually scored.
 
-The arithmetic of `PointsScore`, on predictions built by hand rather than
-fitted: the point of this scorer is that it asks nothing of a model beyond a
-number per player per fixture, so nothing here constructs a model at all.
-`tests/e2e/test_evaluation.py` runs it against real predictions.
+These test the calculations in `PointsScore`, which only needs predicted points for each
+player and fixture. So we use made-up predictions here, without needing a model.
+`tests/e2e/test_evaluation.py` uses predictions from the models.
 """
 
 import math
@@ -38,7 +37,7 @@ def test_an_empty_score_is_a_number_not_a_crash():
 
 
 def test_scores_add():
-    """Every total adds and every count adds, so a backtest can accumulate."""
+    """Backtests add up the scores from each gameweek."""
     first = PointsScore(
         total_absolute_error=6.0,
         total_squared_error=12.0,
@@ -78,7 +77,7 @@ def test_a_perfect_prediction_has_no_error():
 
 
 def test_the_error_is_the_gap_between_prediction_and_outcome():
-    """Predicted 5, 2, 8 against 3, 6, 9 - so the misses are 2, -4 and -1."""
+    """Predicting 5, 2 and 8 when they scored 3, 6 and 9 gives errors of 2, -4, -1."""
     predictions = [prediction(1, 1, 5.0), prediction(2, 1, 2.0), prediction(3, 1, 8.0)]
     performances = [performance(1, 1, 3), performance(2, 1, 6), performance(3, 1, 9)]
     score = score_points_predictions(predictions, performances)
@@ -90,7 +89,7 @@ def test_the_error_is_the_gap_between_prediction_and_outcome():
 
 
 def test_a_double_gameweek_is_two_observations():
-    """One player, two fixtures - matched per fixture, not summed into one."""
+    """Each fixture is scored separately, rather than adding them together."""
     predictions = [prediction(1, 1, 4.0), prediction(1, 2, 4.0)]
     performances = [performance(1, 1, 2), performance(1, 2, 10)]
     score = score_points_predictions(predictions, performances)
@@ -99,7 +98,7 @@ def test_a_double_gameweek_is_two_observations():
 
 
 def test_a_prediction_with_no_performance_is_skipped_not_guessed():
-    """The fixture may not have been played; that is not the model being wrong."""
+    """The fixture may not have been played yet."""
     predictions = [prediction(1, 1, 5.0), prediction(2, 1, 6.0)]
     performances = [performance(1, 1, 5)]
     score = score_points_predictions(predictions, performances)
@@ -109,7 +108,7 @@ def test_a_prediction_with_no_performance_is_skipped_not_guessed():
 
 
 def test_a_performance_nothing_predicted_is_skipped_too():
-    """A run that covers barely any of the players who played has to say so."""
+    """Players without a prediction don't affect the score, but are counted."""
     predictions = [prediction(1, 1, 5.0)]
     performances = [performance(1, 1, 5), performance(2, 1, 9)]
     score = score_points_predictions(predictions, performances)
@@ -118,7 +117,7 @@ def test_a_performance_nothing_predicted_is_skipped_too():
 
 
 def test_a_prediction_for_the_wrong_fixture_is_not_scored():
-    """Matching on the player alone would score a prediction against any match."""
+    """Predictions must match both the player and the fixture."""
     score = score_points_predictions([prediction(1, 1, 5.0)], [performance(1, 2, 5)])
     assert score.n_observations == 0
     assert score.n_skipped == 2
@@ -129,7 +128,7 @@ def test_a_prediction_for_the_wrong_fixture_is_not_scored():
     [([1.0, 2.0, 3.0], 1.0), ([3.0, 2.0, 1.0], -1.0), ([2.0, 1.0, 3.0], 0.5)],
 )
 def test_the_rank_correlation_measures_the_order_not_the_level(predicted, expected):
-    """Ten times the points in the right order still ranks perfectly."""
+    """Predicting ten times too many points is perfect if the order is right."""
     predictions = [prediction(i, 1, p * 10) for i, p in enumerate(predicted, 1)]
     performances = [performance(i, 1, i) for i in range(1, 4)]
     score = score_points_predictions(predictions, performances)
@@ -138,7 +137,7 @@ def test_the_rank_correlation_measures_the_order_not_the_level(predicted, expect
 
 
 def test_a_run_that_predicts_the_same_for_everyone_is_not_ranked():
-    """There is no order to be right or wrong about, so no correlation is claimed."""
+    """There is no correlation, as the players aren't in any order."""
     predictions = [prediction(i, 1, 4.0) for i in range(1, 4)]
     performances = [performance(i, 1, i) for i in range(1, 4)]
     score = score_points_predictions(predictions, performances)
@@ -148,7 +147,7 @@ def test_a_run_that_predicts_the_same_for_everyone_is_not_ranked():
 
 
 def test_too_few_players_to_rank_are_still_scored_for_error():
-    """Two players rank right or wrong by luck; their error is still real."""
+    """Two players aren't enough for a rank correlation, but still have an error."""
     score = score_points_predictions(
         [prediction(1, 1, 5.0), prediction(2, 1, 1.0)],
         [performance(1, 1, 4), performance(2, 1, 2)],
@@ -160,11 +159,10 @@ def test_too_few_players_to_rank_are_still_scored_for_error():
 
 def test_scoring_needs_only_a_number_per_player_and_fixture():
     """
-    Scoring asks nothing of a model beyond its predicted points.
+    Any model that predicts points can be scored.
 
-    Whatever produced these predictions need not be probabilistic, need not
-    predict a share of team goals, and need not decompose a score into
-    components. See docs/adding-a-model.md.
+    It doesn't need to predict probabilities, shares of team goals or point components.
+    See docs/adding-a-model.md.
     """
     predictions = [prediction(i, 1, float(4 - i)) for i in range(1, 4)]
     performances = [performance(i, 1, i) for i in range(1, 4)]
@@ -176,11 +174,10 @@ def test_scoring_needs_only_a_number_per_player_and_fixture():
 
 def test_a_player_who_did_not_play_and_was_predicted_zero_costs_nothing():
     """
-    Which is most non-appearances: the points calculation predicts them at zero.
+    Most players who don't play are predicted zero points, so have no error.
 
-    They are still observations - a model that predicted points for them would
-    be wrong - but they contribute no error, so they pull `mean_absolute_error`
-    below the error on the players a squad is picked from.
+    They are still included, so `mean_absolute_error` is lower than it would be for only
+    the players you might pick in your squad.
     """
     predictions = [prediction(1, 1, 0.0), prediction(2, 1, 6.0)]
     performances = [performance(1, 1, 0, minutes=0), performance(2, 1, 2)]
@@ -188,18 +185,18 @@ def test_a_player_who_did_not_play_and_was_predicted_zero_costs_nothing():
     assert score.n_observations == 2
     assert score.n_played == 1
     assert score.total_absolute_error == pytest.approx(4.0)
-    # the whole error came from the player who played
+    # all the error is from the player who played
     assert score.mean_absolute_error == pytest.approx(2.0)
     assert score.mean_absolute_error_played == pytest.approx(4.0)
 
 
 def test_a_benched_player_who_was_predicted_points_is_an_error():
-    """The non-appearances that do cost something: predicted to start, benched."""
+    """A player who doesn't play has an error if they were predicted any points."""
     score = score_points_predictions(
         [prediction(1, 1, 3.0)], [performance(1, 1, 0, minutes=0)]
     )
     assert score.n_observations == 1
     assert score.n_played == 0
     assert score.mean_absolute_error == pytest.approx(3.0)
-    # nothing appeared, so there is no played-only error to report
+    # no one played, so there is no error for players who played
     assert score.mean_absolute_error_played == 0.0

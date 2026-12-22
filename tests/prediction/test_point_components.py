@@ -1,9 +1,8 @@
 """
-The fitted averages a predicted score adds to its event points.
+Tests for fitting the bonus, save and card points.
 
-Bonus, saves and cards are not modelled; they are each player's own average,
-shrunk towards a group prior. `test_points.py` covers what the predictor does
-with the numbers these produce.
+These use each player's average points, shrunk towards the average for all players.
+`test_points.py` tests the predicted points calculated from them.
 """
 
 import pandas as pd
@@ -18,7 +17,7 @@ from tests.conftest import past_data_session_scope
 
 
 def test_mean_group_prior():
-    """The empirical Bayes mean, with the prior weighted in."""
+    """The empirical Bayes mean, including the prior."""
     df = pd.DataFrame(
         {
             "player_id": [1, 1, 1, 1, 2, 2],

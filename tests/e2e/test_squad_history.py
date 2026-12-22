@@ -1,9 +1,8 @@
 """
-Rebuilding the squad from the transaction history.
+Getting the squad from the transactions table.
 
-Here rather than in a `tests/squad/` mirror because it needs the seeded league
-from `tests/e2e/conftest.py` to supply the players; the transactions are written
-per test, because their shape is what is being checked.
+This is here rather than in `tests/squad/` because it uses the players in the database
+from `tests/e2e/conftest.py`. Each test adds its own transactions.
 """
 
 import pytest
@@ -53,7 +52,7 @@ def sell(session, player_id, gameweek, price, free_hit=0, team_id=TEAM_ID):
 
 @pytest.fixture
 def session(pipeline_db):
-    """The seeded database, with the transaction table cleared between tests."""
+    """The test database, with the transaction table cleared between tests."""
     pipeline_db.execute(delete(Transaction))
     pipeline_db.commit()
     yield pipeline_db
@@ -61,7 +60,7 @@ def session(pipeline_db):
     pipeline_db.commit()
 
 
-# a legal starting fifteen from the seeded league: 2 GKP, 5 DEF, 5 MID, 3 FWD
+# a legal squad from the test database: 2 GKP, 5 DEF, 5 MID, 3 FWD
 SQUAD_IDS = [0, 1, *range(8, 13), *range(24, 29), 40, 41, 42]
 
 
@@ -92,10 +91,9 @@ def test_a_sold_player_is_gone_and_the_bought_one_is_there(session):
 
 def test_transactions_at_or_after_the_gameweek_are_ignored(session):
     """
-    The squad wanted is the one *before* the gameweek being optimised.
+    The squad should be the one *before* the gameweek being optimised.
 
-    Including the gameweek's own transfers would price a transfer against the
-    squad it produces rather than the one it starts from.
+    So it must not include any transfers made for that gameweek.
     """
     fill_squad(session)
     sell(session, 42, GAMEWEEK, 55)
@@ -109,7 +107,7 @@ def test_transactions_at_or_after_the_gameweek_are_ignored(session):
 
 
 def test_free_hit_transfers_are_skipped(session):
-    """A free hit lasts one gameweek, so it never changes the standing squad."""
+    """A free hit squad only lasts for one gameweek."""
     fill_squad(session)
     sell(session, 42, 3, 55, free_hit=1)
     buy(session, 43, 3, 60, free_hit=1)
@@ -131,7 +129,7 @@ def test_another_entrys_transactions_are_not_mixed_in(session):
 
 
 def test_the_purchase_price_is_carried_onto_the_player(session):
-    """`get_sell_price` reads this back, so it is what a real sale is priced on."""
+    """The purchase price is needed to calculate the player's selling price."""
     fill_squad(session, price=50)
     sell(session, 42, 3, 55)
     buy(session, 43, 3, 71)

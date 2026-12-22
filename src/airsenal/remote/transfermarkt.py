@@ -50,10 +50,10 @@ ABSENCE_COLUMNS = ("season", "details", "from", "until", "days", "games", "reaso
 
 def _fetch_once(url: str, timeout: float) -> requests.Response:
     """
-    One request for a Transfermarkt page.
+    Request a Transfermarkt page once, without retrying.
 
-    Checks the status, so an error page is a `RemoteError` and a timeout is a
-    `RemoteConnectionError`.
+    Raises a `RemoteError` for an error status code, or a `RemoteConnectionError` for a
+    timeout.
     """
     time.sleep(REQUEST_DELAY_SECONDS)
     try:
@@ -71,11 +71,10 @@ def _fetch_once(url: str, timeout: float) -> requests.Response:
 
 def _get(url: str, timeout: float = TIMEOUT_SECONDS) -> requests.Response:
     """
-    Fetch a Transfermarkt page, retrying while the failure looks temporary.
+    Request a Transfermarkt page, retrying after temporary errors.
 
-    A timeout or a 429 part way through a scrape is the site asking us to slow
-    down, not a page that cannot be read, so those are waited out. A 404 is not
-    retried: it is the answer.
+    A timeout or a 429 usually means we are making requests too quickly, so this waits
+    before trying again. A 404 is not retried.
     """
     for attempt in range(RETRIES):
         try:
@@ -95,7 +94,7 @@ def _get(url: str, timeout: float = TIMEOUT_SECONDS) -> requests.Response:
 
 
 class Team(NamedTuple):
-    """A Premier League club in one season, as TransferMarkt identifies it."""
+    """A Premier League club in one season, with its TransferMarkt details."""
 
     name: str
     url: str
@@ -107,9 +106,9 @@ def _club_id(href: str) -> str:
     """
     TransferMarkt's numeric club id from any of its club URLs, or "".
 
-    The id is the only part of a club URL that is stable across the site: the
-    squad pages call Manchester City "manchester-city" and the transfer history
-    calls it "man-city", but both spell it `/verein/281/`.
+    The id is the only part of a club's URL that is the same across the site. For
+    example, Manchester City is "manchester-city" on squad pages and "man-city" in
+    transfer histories, but both have `/verein/281/`.
     """
     match = re.search(r"/verein/(\d+)", href)
     return match.group(1) if match else ""
@@ -175,9 +174,8 @@ def _leading_int(column: pd.Series) -> pd.Series:
     """
     The number at the start of each value, as a nullable integer.
 
-    TransferMarkt writes a duration as a number and a unit - "8 days" on the
-    English pages, "8 Tage" on some of them, "? days" when it does not know. Take the
-    leading digits and discard the rest, or NA for a value with no number in it at all.
+    TransferMarkt gives durations as "8 days" (or "8 Tage" on some pages), or "? days"
+    if unknown. This returns the number, or NA if there isn't one.
     """
     return (
         column.astype("string")
@@ -211,16 +209,15 @@ def filter_season(df: pd.DataFrame, season: str) -> pd.DataFrame:
 
 
 def empty_absences() -> pd.DataFrame:
-    """No absences of one kind, shaped so it can be concatenated with the rest."""
+    """An empty table of absences, with the same columns as the others."""
     return pd.DataFrame(columns=list(ABSENCE_COLUMNS))
 
 
 def _read_absence_table(html: str, heading: str) -> pd.DataFrame | None:
     """
-    The table on an absence page whose header holds `heading`, or None.
+    The table with `heading` in its header on an absence page, or None.
 
-    None means the page has no such table, which is the ordinary state of a
-    player who has never been injured or suspended.
+    There is no table for players who have never been injured or suspended.
     """
     try:
         return pd.read_html(StringIO(html), match=heading)[0]
@@ -280,8 +277,7 @@ def get_player_suspensions(
 
     table = player_soup.find_all("table")[0]
     rows = table.find_all("tr")[1:]  # skip header row
-    # a Tag attribute can be a list when the HTML repeats it; the column wants
-    # one string per row, so take the first value
+    # an attribute can be a list if it is repeated in the HTML, so use the first value
     competitions: list[str] = []
     for row in rows:
         try:
@@ -317,9 +313,8 @@ def remove_youth_or_reserve_suffix(team_name: str) -> str:
     """
     Strip a youth or reserve suffix from a TransferMarkt team name.
 
-    So "arsenal-fc-u21" becomes "arsenal-fc". Being in the youth team does not in
-    practice stop a player appearing in a Premier League game, so keeping the
-    suffix would mark them unavailable when they are not.
+    For example, "arsenal-fc-u21" becomes "arsenal-fc". Players in the youth team can
+    still play in the Premier League, so should not be marked as unavailable.
     """
     suffix_to_remove = [
         "-youth",
@@ -362,15 +357,14 @@ def get_player_transfers(
     """
     Get a player's transfer history: season, date, old team and new team.
 
-    Read from the endpoint the transfers page itself calls, e.g.
+    This uses the same endpoint as the transfers page, e.g.
     https://www.transfermarkt.co.uk/ceapi/transferHistory/list/95424.
 
     Returns:
         One row per completed transfer, oldest first, with the columns
-        `TRANSFER_COLUMNS`. `old_TM` and `new_TM` are club ids rather than name
-        slugs: this endpoint abbreviates club names ("man-city" for the squad
-        pages' "manchester-city"), so the slugs cannot be compared across the two.
-        Empty if the player has never transferred.
+        `TRANSFER_COLUMNS`. `old_TM` and `new_TM` are club ids, as the club names here
+        can be different to those on squad pages (e.g. "man-city" rather than
+        "manchester-city"). Empty if the player has never transferred.
     """
     logger.debug("getting player transfer history for %s", player_profile_url)
 
@@ -385,8 +379,8 @@ def get_player_transfers(
     rows = []
     for transfer in page.json().get("transfers", []):
         if transfer.get("upcoming") or transfer.get("futureTransfer"):
-            # Announced but not yet happened, so it says nothing about who the
-            # player was available for in a season we are scraping.
+            # Announced but not completed yet, so it doesn't affect which club the
+            # player was at in the seasons being scraped.
             continue
         old, new = transfer.get("from", {}), transfer.get("to", {})
         old_href, new_href = old.get("href", ""), new.get("href", "")
@@ -414,16 +408,15 @@ def get_player_transfers(
     raw = pd.DataFrame(rows, columns=list(TRANSFER_COLUMNS))
     raw["date"] = pd.to_datetime(raw["date"], format="%Y-%m-%d", errors="coerce")
 
-    # The endpoint lists the most recent transfer first; callers walk forwards
-    # through a career.
+    # The endpoint has the most recent transfer first, so reverse the order.
     return raw.iloc[::-1].reset_index(drop=True)
 
 
 def get_start_end_dates_of_season(season: str) -> list[pd.Timestamp]:
     """
-    Rough start and end dates for a season.
+    Approximate start and end dates for a season.
 
-    19/20 and 20/21 were shorter and longer than usual, and are special-cased.
+    19/20 finished late and 20/21 started late, so these have different dates.
     """
     start_year = int(f"20{season[:2]}")
     end_year = int(f"20{season[2:]}")
@@ -441,14 +434,13 @@ def played_in_premier_league(club_id: str, club_url: str, teams: list[Team]) -> 
     """
     Whether a club a player moved to was one of `teams`.
 
-    Matched on TransferMarkt's numeric club id.
+    Clubs are matched by their TransferMarkt id.
 
-    A youth or reserve side has an id of its own, so it never matches a first
-    team - but a player in the under-21s is still available for Premier League
-    selection, which is what `remove_youth_or_reserve_suffix` is for. For those,
-    and only those, the stripped name is compared against the first team names as
-    well; the transfer history abbreviates some of them ("man-city"), so this
-    recognises a youth side of Arsenal but not one of Manchester City.
+    Youth and reserve teams have a different id to the first team, but their players can
+    still play in the Premier League. For these teams the name is compared as well,
+    after using `remove_youth_or_reserve_suffix`. This doesn't work for clubs with a
+    shortened name in the transfer history, so it recognises Arsenal's youth teams but
+    not Manchester City's ("man-city").
     """
     if any(club_id == team.club_id for team in teams):
         return True
@@ -460,9 +452,8 @@ def played_in_premier_league(club_id: str, club_url: str, teams: list[Team]) -> 
     return any(words <= team.slug_words for team in teams)
 
 
-# The earliest season a "1819"-style string can mean, because
-# `season_str_to_year` reads one as 20xx. A career that starts before it cannot
-# be walked, only joined part way through.
+# The earliest season that can be written in "1819" format, because
+# `season_str_to_year` assumes all years are 20xx.
 EARLIEST_SEASON = "0001"
 
 
@@ -470,10 +461,9 @@ def first_season_to_walk(first_transfer_season: str, end_season: str) -> str:
     """
     The season to start building a team history from.
 
-    Usually the season of the player's first transfer. A career that began last
-    century cannot be: "9899" reads as 2098/99, and stepping forwards from it
-    runs 99 into "100" rather than wrapping. Those start at `EARLIEST_SEASON`
-    instead.
+    This is usually the season of the player's first transfer, but is `EARLIEST_SEASON`
+    if that was before 2000. For example, "9899" would be treated as 2098/99, and the
+    seasons after it would also be wrong.
     """
     if (
         len(first_transfer_season) != 4
@@ -488,10 +478,9 @@ def _nothing_known(
     season: str, start: pd.Timestamp, until: pd.Timestamp
 ) -> dict[str, object]:
     """
-    A team history entry for a stretch we have no club for.
+    A team history entry for a period where the player's club is not known.
 
-    Not marked as Premier League, so it reads as unavailable: a player we cannot
-    place was not playing in the league as far as we know.
+    This is not marked as Premier League, so the player is treated as unavailable.
     """
     return {
         "season": season,
@@ -512,10 +501,10 @@ def _carried_forward(
     pl_teams: list[Team],
 ) -> dict[str, object]:
     """
-    A team history entry for a season the player stayed where they were.
+    A team history entry for a player who stayed at the same club.
 
-    The Premier League flag is recomputed rather than copied: a club can be
-    relegated under a player who never moved.
+    This checks again whether the club is in the Premier League, as it may have been
+    promoted or relegated.
     """
     return {
         "season": season,
@@ -544,7 +533,7 @@ def get_player_team_history(
     Args:
         df: Transfer data for one player, from `get_player_transfers`.
         pl_teams_in_season: Season in "1819" format to the teams that played in it,
-            from `get_teams_for_season`. This is what decides the last column.
+            from `get_teams_for_season`. Used to set the last column.
         end_season: The last season to produce history for.
     """
     if pl_teams_in_season is None:
@@ -563,9 +552,8 @@ def get_player_team_history(
         pl_teams = pl_teams_in_season[current_season]
 
         if len(season_df) == 0:
-            # if no transfer data, player continued at current club that year -
-            # unless the walk has not reached their first transfer yet, in which
-            # case there is no club to continue at and nothing is known.
+            # if there are no transfers, the player stayed at the same club that season,
+            # or their club is not known if this is before their first transfer
             rows.append(
                 _carried_forward(rows[-1], current_season, start, end, pl_teams)
                 if rows
@@ -625,7 +613,7 @@ def get_player_transfer_unavailability(
     end_season: str = CURRENT_SEASON,
 ) -> pd.DataFrame:
     """
-    Spells a player was unavailable because they were at a non-league club.
+    Periods a player was unavailable because they were not at a Premier League club.
 
     Columns are season, details, reason, from, until, days and games missed.
 
@@ -640,8 +628,7 @@ def get_player_transfer_unavailability(
 
     transfers = get_player_transfers(player_profile_url)
     if transfers.empty:
-        # A player who has never moved has always been where they are now, and
-        # `get_player_team_history` has no first season to start from.
+        # The player has always been at their current club
         return empty_absences()
 
     transfer_history = get_player_team_history(
@@ -671,15 +658,13 @@ def premier_league_absences(
     suspensions: pd.DataFrame, teams: list[Team]
 ) -> pd.DataFrame:
     """
-    Absences from the non-injury table that cost the player league matches.
+    Non-injury absences that affected the player's Premier League matches.
 
-    Transfermarkt tags each row with what the games were missed from, so a
-    Champions League ineligibility is dropped here.
+    Transfermarkt gives the competition for each absence, so this removes suspensions
+    from the Champions League, for example.
 
-    A national team call-up is tagged with the player's own club rather than with
-    a competition - that cell carries a club crest where a suspension carries a
-    competition logo - so the season's club names are kept alongside "Premier
-    League" itself.
+    International call-ups have the player's club instead of a competition, so rows with
+    the name of one of the season's clubs are kept as well as "Premier League".
     """
     if "competition" not in suspensions.columns:
         return suspensions
@@ -694,9 +679,9 @@ def get_season_absences(
     """
     Every absence for every player in a season, in one data frame.
 
-    Injuries, suspensions, international call-ups and other unavailability from
-    Transfermarkt's own two tables, plus time spent at a non-Premier League club.
-    A player whose page cannot be scraped is counted and skipped.
+    This includes injuries, suspensions, international call-ups and other absences from
+    Transfermarkt's tables, and time spent at clubs outside the Premier League. Players
+    whose pages can't be scraped are skipped, and the number of them is logged.
     """
     if pl_teams_in_season is None:
         pl_teams_in_season = {}

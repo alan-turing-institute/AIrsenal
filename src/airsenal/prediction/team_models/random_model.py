@@ -1,8 +1,8 @@
 """
-A team model whose predictions are random but well-formed.
+A team model that makes random predictions.
 
-Used as a control in `airsenal replay`: a season played on random scorelines is
-the floor a real model has to clear.
+Used as a baseline in `airsenal replay`: a real model should do better than one
+that predicts random scorelines.
 """
 
 from collections.abc import Iterable, Sequence
@@ -65,7 +65,7 @@ class RandomTeamModel:
         home: bool | None = True,  # noqa: ARG002
         **kwargs: Any,
     ) -> np.ndarray:
-        """Probability that `team` scores each of `n` goals, whoever it plays."""
+        """Probability that `team` scores each of `n` goals, against any opponent."""
         team_name = team if isinstance(team, str) else next(iter(team))
         probabilities = self._goal_probabilities.get(str(team_name))
         if probabilities is None:

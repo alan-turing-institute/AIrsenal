@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     import jax.numpy as jnp
     from jax.typing import ArrayLike
 
-# How much of a match a player who did not appear is treated as having played.
+# The fraction of a match played assigned to players who did not appear.
 # See `NumpyroPlayerModel._model` for why it is not zero.
 MIN_PLAYED_FRACTION = 1e-6
 
@@ -54,18 +54,18 @@ class NumpyroPlayerModel:
             dprobs = numpyro.sample("probs", theta)
         if not isinstance(dprobs, jnp.ndarray):
             dprobs = jnp.array(dprobs)
-        # Floored away from zero. A match the player did not appear in gives
-        # probabilities of exactly (0, 0, 1) and observed counts of (0, 0, n), and
-        # the multinomial's 0 * log(0) term is a finite 0 whose derivative is 0/0 -
-        # so every unplayed match puts a NaN in the gradient without this.
+        # Clipped to be above zero. Otherwise, a match the player did not appear in has
+        # probabilities of exactly (0, 0, 1) and observed counts of (0, 0, n). The
+        # multinomial's 0 * log(0) term is then a finite 0, but its derivative is
+        # 0/0, giving a NaN in the gradient.
         played = jnp.clip(minutes / 90.0, MIN_PLAYED_FRACTION, 1.0)
         prob_score = numpyro.deterministic("prob_score", dprobs[:, 0, None] * played)
         prob_assist = numpyro.deterministic("prob_assist", dprobs[:, 1, None] * played)
         prob_neither = numpyro.deterministic(
             "prob_neither", dprobs[:, 2, None] * played + (1.0 - played)
         )
-        # total_count is the goals the player's team scored in that match, which
-        # is what the three outcome counts in `y` sum to.
+        # total_count is the goals the player's team scored in that match, i.e. the
+        # sum of the three outcome counts in `y`.
         theta_mins = dist.Multinomial(
             total_count=y.sum(-1),
             probs=jnp.moveaxis(

@@ -100,8 +100,8 @@ def formation_table(
     for _ in substitutes:
         substitutes_table.add_column(justify="center", ratio=1)
     substitutes_table.add_row(*(player_cell(player) for player in substitutes))
-    # Highlighted with a border when the bench counts, so the name has to widen from
-    # Table to any renderable.
+    # The bench is put in a bordered panel for a bench boost, so this can be a Table or
+    # any other renderable.
     bench: RenderableType = substitutes_table
     if bench_boost:
         bench = Panel(substitutes_table, border_style="green")

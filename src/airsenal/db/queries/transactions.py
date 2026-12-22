@@ -91,8 +91,8 @@ def add_transaction(
     Record a buy (in_or_out=1) or a sell (in_or_out=-1).
 
     Args:
-        counts_as_transfer: 0 for a squad change the game did not charge a free
-            transfer for - a wildcard, a free hit, or the opening fifteen.
+        counts_as_transfer: 0 if this did not use a free transfer, i.e. for a wildcard,
+            a free hit or the initial squad.
     """
     dbsession = get_session(dbsession)
     t = Transaction(

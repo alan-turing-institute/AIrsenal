@@ -27,7 +27,7 @@ def get_defending_points(
 
 
 class DefendingComponent:
-    """A clean sheet needs the hour; conceding costs defenders and keepers."""
+    """Expected points from clean sheets and goals conceded."""
 
     name = "defending"
 
@@ -37,7 +37,7 @@ class DefendingComponent:
         season: str,  # noqa: ARG002
         dbsession: Session,  # noqa: ARG002
     ) -> "DefendingComponent":
-        """Nothing to fit: the opponent's goals come from the team model."""
+        """Nothing to fit: goals conceded are predicted by the team model."""
         return self
 
     def expected_points(self, request: ComponentRequest) -> float:

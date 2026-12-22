@@ -54,10 +54,10 @@ from airsenal.squad.squad import Squad
 PlanNode = tuple[GameweekMove, int, int, int, Squad, "Plan | None"]
 QueueItem = PlanNode | None
 
-# What a worker sends back to the progress display: count off one step of a bar
-# (a candidate squad on a worker's bar, or a finished plan on the total), or
-# restart one worker's bar for a new plan, which sizes it to the number of
-# candidate squads that plan will consider.
+# Messages from workers to update the progress bars: either advance a bar by one step
+# (a candidate squad on the worker's bar, or a finished plan on the overall bar), or
+# restart the worker's bar for a new plan, with the number of candidate squads that
+# plan will consider.
 ProgressMessage = (
     tuple[Literal["advance"], int | None]
     | tuple[Literal["reset"], int, str, int | None]
@@ -66,14 +66,14 @@ ProgressMessage = (
 
 @dataclass(frozen=True)
 class TreeSearchConfig:
-    """Settings for the tree search itself, as opposed to the problem it is solving."""
+    """Settings for the tree search."""
 
     num_thread: int = 4
     num_iterations: int = DEFAULT_NUM_ITERATIONS
     profile: bool = False
-    # Branch on only 0, 1, 2 and every free transfer, rather than every count up
-    # to --max-transfers; see `branches.transfer_counts`. The same as every count
-    # when --max-transfers is 2, the default.
+    # If False, only consider making 0, 1, 2 or all of the free transfers, rather than
+    # every number up to --max-transfers; see `branches.transfer_counts`. This makes no
+    # difference when --max-transfers is 2, the default.
     every_transfer_count: bool = False
     strategies: StrategySet = field(default_factory=lambda: DEFAULT_STRATEGIES)
 
@@ -93,9 +93,9 @@ def optimize(
     `pid` is this worker's index. Each node is a `PlanNode`; finished plans are
     put on `results`.
     """
-    # A worker that wedges - on a lock inherited across fork, say - stays alive,
-    # so the parent cannot distinguish it from one doing slow work and the run
-    # just stops. Have the worker say where it stopped, from the inside.
+    # If a worker deadlocks, e.g. on a lock inherited when forking, it stays alive and
+    # the parent process can't tell that it isn't just slow. The watchdog writes a
+    # traceback showing where the worker is stuck.
     watchdog = StallWatchdog(f"worker-{pid}")
     watchdog.start()
 
@@ -108,7 +108,7 @@ def optimize(
     profile = config.profile
     strategy_set = config.strategies
     squad_optimizer = request.squad_optimizer
-    # every node prices players as at the root, so this worker builds each once
+    # prices are always from the root gameweek, so players can be shared between nodes
     candidates = CandidateCache(gameweeks[0], season)
 
     while True:
@@ -143,7 +143,7 @@ def optimize(
             gameweek = remaining_gameweeks[0]
             root_gameweek = plan.root_gameweek
 
-            # One request, used both to size the worker's bar and to do the work.
+            # Used to set the length of the progress bar and to make the transfers.
             transfer_request = TransferRequest(
                 move=move,
                 squad=squad,
@@ -232,10 +232,10 @@ def _wait_for_queue(queue: CustomQueue[QueueItem], procs: list[Process]) -> None
     """
     Wait for every queued task to be marked done, failing if a worker dies first.
 
-    JoinableQueue.join() has no timeout and no interest in whether the workers are
-    still alive, so a worker that raises leaves the parent blocked indefinitely.
-    Workers are only asked to exit after this returns, so any worker that has
-    already exited here has died prematurely.
+    JoinableQueue.join() has no timeout and does not check whether the workers are
+    still alive, so it would block forever if a worker raised an exception. Workers
+    are only told to exit after this returns, so any that have already exited must
+    have failed.
     """
     joiner = threading.Thread(target=queue.join, daemon=True)
     joiner.start()
@@ -259,9 +259,9 @@ def search_transfer_tree(
     """
     Walk the tree of possible transfer plans and return every finished one.
 
-    The tree is grown dynamically: a worker that has not reached the end of the
-    gameweek window puts its children back on the same queue. That is why the
-    queue is joinable and why the workers outlive any single plan.
+    The tree is created as it is searched: when a worker processes a node before the
+    last gameweek, it adds that node's children to the same queue. The search is
+    finished when every item on the queue has been marked as done.
     """
     starting_squad = request.starting_squad
     gameweeks = request.gameweeks
@@ -287,8 +287,8 @@ def search_transfer_tree(
         every_transfer_count=config.every_transfer_count,
     )
 
-    # The workers are forked below, while the progress bars own the terminal:
-    # anything they logged themselves would land inside the display.
+    # The workers are forked while the progress bars are displayed, so their logs are
+    # relayed through this process to avoid interfering with the display.
     with relay_child_logs(), progress_bar(transient=True) as progress:
         # one progress bar per worker process, plus one for overall progress. A
         # worker's total is only known once it starts a plan: different
@@ -392,18 +392,17 @@ def search_transfer_tree(
         # more. Not a bare squeue.join(), which hangs if a worker dies mid-task.
         _wait_for_queue(squeue, procs)
 
-        # Shut the workers down before the progress consumer, not after. A
-        # worker cannot exit until its queue feeder threads have flushed, and
-        # stopping the consumer first leaves nothing draining progress_queue
-        # while p.join() waits: a worker with a full pipe can then never finish
-        # writing, and the join waits for ever.
+        # Shut down the workers before the progress consumer. A worker can't exit until
+        # everything it put on a queue has been written. If the consumer stopped
+        # first nothing would read from progress_queue, so a worker with a full pipe
+        # could never finish writing, and p.join() would wait forever.
         for _ in procs:
             squeue.put(None)
         for p in procs:
             p.join()
 
-        # No worker is left to write to either queue, and everything they wrote
-        # has been flushed, so these sentinels cannot overtake real messages.
+        # All the workers have exited and written all their messages, so these
+        # sentinels will be the last item on each queue.
         progress_queue.put(None)
         progress_thread.join()
         progress.update(total_task, description="Transfer optimization complete")

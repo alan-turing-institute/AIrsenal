@@ -1,10 +1,9 @@
 """
-Parsing the Transfermarkt pages, against recorded copies of them.
+Tests for getting data from Transfermarkt pages.
 
-`test_transfermarkt.py` covers fetching; this covers what happens to what comes
-back. Every function here reads a file from `transfermarkt_pages/` in place of a
-request, so a change to Transfermarkt's markup shows up as a failure here rather
-than as a season of absence data that quietly holds nothing but injuries.
+These use saved copies of the pages in `transfermarkt_pages/`, rather than making
+requests. If the website changes, updating the copies will show what needs fixing.
+`test_transfermarkt.py` tests the requests.
 """
 
 import gzip
@@ -38,7 +37,7 @@ def page(name: str) -> bytes:
 
 
 class RecordedResponse:
-    """Enough of a `requests.Response` for the parsers to read."""
+    """The parts of a `requests.Response` that we use."""
 
     def __init__(self, content: bytes) -> None:
         self.content = content
@@ -53,13 +52,13 @@ class RecordedResponse:
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
-    """Recorded pages do not need pacing."""
+    """Saved pages don't need a delay between requests."""
     monkeypatch.setattr(transfermarkt, "REQUEST_DELAY_SECONDS", 0)
 
 
 @pytest.fixture
 def recorded(monkeypatch):
-    """Serve each Transfermarkt URL from the recorded copy of that page."""
+    """Use the saved copy of each Transfermarkt page."""
     by_url_fragment = {
         "wettbewerb/GB1": "premier_league_2025.html",
         "/verletzungen/": "player_verletzungen.html",
@@ -101,10 +100,9 @@ def test_injuries_are_read_with_their_dates_and_games_missed(recorded):
 
 def test_suspensions_and_other_absences_are_read(recorded):
     """
-    Suspensions and other absences are read, with their duration.
+    Suspensions and other absences are included, with their duration.
 
-    Transfermarkt writes this table's duration in the same language as the rest
-    of the page - "8 days" on the English site.
+    The duration is in the language of the page, such as "8 days" on the English site.
     """
     absences = get_player_suspensions(PLAYER)
 
@@ -116,14 +114,14 @@ def test_suspensions_and_other_absences_are_read(recorded):
     assert suspension["from"] == pd.Timestamp(2025, 12, 7)
     assert suspension["days"] == 8
 
-    # Anything that is not a suspension - an international call-up, a leave of
-    # absence, being ineligible for a competition - is reason "absence".
+    # The reason is "absence" for anything that isn't a suspension, such as an
+    # international call-up, a leave of absence, or being ineligible to play.
     assert set(absences["reason"]) == {"suspension", "absence"}
     assert "No eligibility" in set(absences["details"])
 
 
 def test_an_absence_keeps_the_competition_it_cost_games_in(recorded):
-    """`get_season_absences` filters on this to keep league absences only."""
+    """`get_season_absences` uses this to only keep league absences."""
     absences = get_player_suspensions(PLAYER)
 
     assert "UEFA Champions League" in set(absences["competition"])
@@ -132,10 +130,10 @@ def test_an_absence_keeps_the_competition_it_cost_games_in(recorded):
 
 def test_a_page_with_no_absence_table_is_empty_rather_than_an_error(monkeypatch):
     """
-    A player who has never been injured is the ordinary case, not a failure.
+    A player who has never been injured is not an error.
 
-    Telling the two apart is what lets `get_season_absences` complain about a
-    page it could not parse without complaining about every clean record.
+    `get_season_absences` should only report pages that it couldn't parse, not players
+    without any absences.
     """
 
     def no_table(url, timeout=None):
@@ -151,13 +149,13 @@ def test_transfers_are_read_from_the_endpoint_the_page_calls(recorded):
     """
     The transfer table is not in the HTML.
 
-    `/kyle-walker/transfers/spieler/95424` renders a `<tm-player-transfer-history>`
-    element that fetches the data from `/ceapi/transferHistory/`.
+    `/kyle-walker/transfers/spieler/95424` has a `<tm-player-transfer-history>`
+    element, which gets the data from `/ceapi/transferHistory/`.
     """
     transfers = get_player_transfers(PLAYER)
 
     assert len(transfers) > 0
-    # Oldest first: callers walk forwards through a career from the first row.
+    # The oldest transfer should be first.
     assert transfers.iloc[0]["date"] < transfers.iloc[-1]["date"]
 
     to_burnley = transfers[transfers["new"] == "Burnley"].iloc[0]
@@ -168,7 +166,7 @@ def test_transfers_are_read_from_the_endpoint_the_page_calls(recorded):
 
 
 def test_the_most_recent_transfer_is_included(recorded):
-    """Every completed transfer is kept, the newest included."""
+    """Every completed transfer is kept, including the latest."""
     transfers = get_player_transfers(PLAYER)
 
     assert transfers.iloc[-1]["new"] == "Burnley"
@@ -177,13 +175,13 @@ def test_the_most_recent_transfer_is_included(recorded):
 @pytest.mark.parametrize(
     ("club_id", "club_url", "expected"),
     [
-        # The transfer history abbreviates club names, so only the id matches.
+        # Club names are abbreviated in the transfer history, so only the id matches.
         ("281", "/man-city/transfers/verein/281/saison_id/2025", True),
         ("11", "/arsenal/transfers/verein/11/saison_id/2025", True),
-        # A youth side has an id of its own, but its players are selectable.
+        # Youth teams have a different id, but their players can play in the league.
         ("9249", "/arsenal-u21/transfers/verein/9249/saison_id/2025", True),
         ("50677", "/chelsea-youth/transfers/verein/50677/saison_id/2025", True),
-        # Genuinely elsewhere.
+        # Not in the Premier League.
         ("5", "/ac-milan/transfers/verein/5/saison_id/2024", False),
         ("24219", "/stoke-u21/transfers/verein/24219/saison_id/2025", False),
         ("", "", False),
@@ -197,10 +195,10 @@ def test_which_clubs_count_as_premier_league(recorded, club_id, club_url, expect
 
 def test_a_club_is_matched_by_id_not_by_name():
     """
-    A club is matched by id, not by name.
+    Clubs are matched by id, as their names can be different.
 
-    Manchester City is "manchester-city" on a squad page and "man-city" in a
-    transfer, so comparing names marks a player at a club they are at as away.
+    For example, Manchester City is "manchester-city" on their squad page, but
+    "man-city" in the transfer history.
     """
     teams = [Team("Manchester City", "/manchester-city/x/verein/281/y", "281", set())]
 
@@ -209,7 +207,7 @@ def test_a_club_is_matched_by_id_not_by_name():
 
 @pytest.mark.parametrize("duration", ["8 days", "8 Tage", "8"])
 def test_a_duration_is_read_whatever_unit_it_is_written_in(duration):
-    """The number is read whether the unit is English, German or missing."""
+    """The unit can be in English or German, or missing."""
     df = tidy_df(
         pd.DataFrame(
             {
@@ -249,10 +247,10 @@ def test_an_unknown_duration_is_missing_rather_than_zero():
 
 def test_all_three_kinds_of_absence_end_up_in_one_season(monkeypatch):
     """
-    A season's file should hold injuries, suspensions and transfers.
+    A season's file should have injuries, suspensions and transfers.
 
-    The three are scraped from three different places, and losing one of them is
-    invisible in the result: the file is still well formed, just short of a kind.
+    They are scraped from three different pages, and it wouldn't be obvious from the
+    file if one of them was missing.
     """
     monkeypatch.setattr(
         transfermarkt,
@@ -299,11 +297,10 @@ def test_all_three_kinds_of_absence_end_up_in_one_season(monkeypatch):
 
 def test_a_page_that_cannot_be_parsed_is_reported(monkeypatch, caplog):
     """
-    A page that fails to parse is counted and logged, per kind of absence.
+    The number of pages that can't be parsed is logged for each type of absence.
 
-    Each kind is scraped in a try/except so one bad page does not stop a scrape
-    of 600 players, so without the count a page that stops parsing for every
-    player would be silent.
+    An error for one page doesn't stop the scrape of all 600 players, so without this we
+    wouldn't know if a type of page had stopped working for every player.
     """
     monkeypatch.setattr(
         transfermarkt,
@@ -344,7 +341,7 @@ def test_a_page_that_cannot_be_parsed_is_reported(monkeypatch, caplog):
 
 
 def test_a_season_with_nothing_at_all_is_an_error(monkeypatch):
-    """Writing an empty csv over a good one is worse than failing the scrape."""
+    """An error is better than replacing a good csv with an empty one."""
     monkeypatch.setattr(
         transfermarkt,
         "get_players_for_season",
@@ -366,14 +363,13 @@ def test_a_season_with_nothing_at_all_is_an_error(monkeypatch):
 @pytest.mark.parametrize(
     ("first_transfer_season", "expected"),
     [
-        # An ordinary career, walked from where it started.
+        # Start from the season of the first transfer.
         ("0708", "0708"),
         ("2425", "2425"),
-        # Last century. "9899" reads as 2098/99, and stepping forwards from it
-        # runs 99 into "100", which is not a season.
+        # Seasons before 2000 don't work, as "9899" would be 2098/99.
         ("9899", "0001"),
         ("9700", "0001"),
-        # Nothing usable at all.
+        # The season is missing.
         ("", "0001"),
         ("25/26", "0001"),
     ],
@@ -384,10 +380,9 @@ def test_where_a_team_history_starts(first_transfer_season, expected):
 
 def test_a_career_that_began_last_century_is_walked():
     """
-    A first transfer before 2000 still gives a team history.
+    Players whose first transfer was before 2000 still have a team history.
 
-    The walk is bounded by `end_season`, so a first transfer decades earlier costs
-    a few wasted iterations rather than an unrepresentable season.
+    It starts from the 2000/01 season instead, and goes up to `end_season`.
     """
     transfers = pd.DataFrame(
         {
@@ -416,7 +411,7 @@ def test_a_career_that_began_last_century_is_walked():
     assert len(history) > 0
     assert history["season"].iloc[0] == "0001"
     assert history["season"].iloc[-1] == "2526"
-    # The last club of the walk is where the last transfer took them.
+    # The last club is the one they joined in their last transfer.
     assert history["team"].iloc[-1] == "Burnley"
     assert bool(history["pl"].iloc[-1]) is True
 
@@ -438,10 +433,9 @@ def _absence_rows(competitions):
 
 def test_a_national_team_call_up_is_kept(recorded):
     """
-    Transfermarkt tags a call-up with the player's club, not a competition.
+    International call-ups have the player's club instead of a competition.
 
-    That cell carries a club crest where a suspension carries a competition
-    logo, so a call-up is kept when the club is in the Premier League that season.
+    So they are kept if the club is in the Premier League that season.
     """
     teams = get_teams_for_season(2025)
     kept = premier_league_absences(
@@ -454,7 +448,7 @@ def test_a_national_team_call_up_is_kept(recorded):
 
 
 def test_another_competition_is_still_dropped(recorded):
-    """An absence that only cost cup games did not cost league games."""
+    """Absences from cup matches are not included."""
     teams = get_teams_for_season(2025)
     kept = premier_league_absences(
         _absence_rows(["UEFA Champions League", "EFL Cup", "Community Shield"]),
@@ -465,7 +459,7 @@ def test_another_competition_is_still_dropped(recorded):
 
 
 def test_a_call_up_from_a_club_outside_the_league_is_dropped(recorded):
-    """It cost that player no Premier League matches."""
+    """The player didn't miss any Premier League matches."""
     teams = get_teams_for_season(2025)
     kept = premier_league_absences(_absence_rows(["AC Milan"]), teams)
 
