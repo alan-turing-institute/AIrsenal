@@ -84,7 +84,7 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/scripts/set_env.py` | `cli/env.py` (2) |
 | `airsenal/scripts/set_lineup.py` | `apply/lineup.py` (4), `apply/transfers.py` (1), removed (1) |
 | `airsenal/scripts/squad_builder.py` | `optimization/run_squad.py` (1) |
-| `airsenal/scripts/tune_player_time_weighting.py` | `tools/tune_player_time_weighting.py` (2), `prediction/evaluation.py` (1) |
+| `airsenal/scripts/tune_player_time_weighting.py` | `tools/tune_player_time_weighting.py` (2), `prediction/evaluation/scoring.py` (1) |
 | `airsenal/scripts/tune_team_time_weighting.py` | `tools/tune_team_time_weighting.py` (2) |
 | `airsenal/scripts/update_db.py` | `ingest/update.py` (6) |
 
@@ -459,10 +459,10 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/scripts/set_lineup.py` | `set_lineup` | `apply/lineup.py::set_lineup` | same name |
 | `airsenal/scripts/squad_builder.py` | `fill_initial_squad` | `optimization/run_squad.py::build_new_squad` | renamed; CLI: airsenal optimize squad |
 | `airsenal/scripts/tune_player_time_weighting.py` | `EpsilonResult` | `tools/tune_player_time_weighting.py::ParameterResult` | renamed; moved to tools/ |
-| `airsenal/scripts/tune_player_time_weighting.py` | `get_player_outcome_prob` | `prediction/evaluation.py::player_outcome_probability` | renamed; moved into evaluation module |
-| `airsenal/scripts/tune_player_time_weighting.py` | `evaluate_params` | `tools/tune_player_time_weighting.py::evaluate_params` | moved to tools/, rewritten over evaluation.py |
+| `airsenal/scripts/tune_player_time_weighting.py` | `get_player_outcome_prob` | `prediction/evaluation/scoring.py::player_outcome_probability` | renamed; moved into evaluation package |
+| `airsenal/scripts/tune_player_time_weighting.py` | `evaluate_params` | `tools/tune_player_time_weighting.py::evaluate_params` | moved to tools/, rewritten over `prediction/evaluation/` |
 | `airsenal/scripts/tune_team_time_weighting.py` | `EpsilonResult` | `tools/tune_team_time_weighting.py::EpsilonResult` | moved to tools/ |
-| `airsenal/scripts/tune_team_time_weighting.py` | `evaluate_epsilon` | `tools/tune_team_time_weighting.py::evaluate_epsilon` | moved to tools/, rewritten over evaluation.py |
+| `airsenal/scripts/tune_team_time_weighting.py` | `evaluate_epsilon` | `tools/tune_team_time_weighting.py::evaluate_epsilon` | moved to tools/, rewritten over `prediction/evaluation/` |
 | `airsenal/scripts/update_db.py` | `update_transactions` | `ingest/update.py::update_transactions` | same name |
 | `airsenal/scripts/update_db.py` | `update_results` | `ingest/update.py::update_results` | same name |
 | `airsenal/scripts/update_db.py` | `update_players` | `ingest/update.py::update_players` | same name |

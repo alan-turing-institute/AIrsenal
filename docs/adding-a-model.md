@@ -275,7 +275,7 @@ hyperparameters worth tuning, add it there as well as to `PLAYER_MODELS`.
 
 ## Is it any better?
 
-Adding a model is half the job. The other half is `prediction/evaluation.py`. Its
+Adding a model is half the job. The other half is `prediction/evaluation/`. Its
 scoring functions are typed against the protocols, so a model that isn't in any table
 is scored in the same way as the built-in ones.
 

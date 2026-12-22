@@ -119,7 +119,9 @@ a row names a module that doesn't exist.
 | `prediction/team_models/` | one module per team model, plus shared fitting code, and `scorelines.py`, which turns a predicted mean number of goals into probabilities for each goal count |
 | `prediction/point_components/` | one module per part of a score (appearance, attacking, bonus, …), plus `PointsConfig` and the breakdown of actual scores used to evaluate them |
 | `prediction/points_models/` | `POINTS_MODELS` and `build_points_model`, which pick a points model by name, and `ComponentPointsModel`, the default |
-| `prediction/evaluation.py` | scoring a model, or a whole run's points, against what happened |
+| `prediction/evaluation/scores.py` | the scores a model can be given |
+| `prediction/evaluation/scoring.py` | scoring a fitted model, or a whole run's points, against what happened |
+| `prediction/evaluation/backtest.py` | fitting and scoring a model one gameweek at a time |
 | `prediction/predict.py` | filling the prediction table, and the tag that groups a run's rows |
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
