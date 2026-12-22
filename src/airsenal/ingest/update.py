@@ -26,6 +26,8 @@ from airsenal.db.queries.teams import database_is_empty
 from airsenal.db.queries.transactions import count_transactions
 from airsenal.db.session import session_scope
 from airsenal.entry.history import update_squad
+from airsenal.game.enums import Position
+from airsenal.game.mappings import positions
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.fixtures import fill_fixtures_from_api
 from airsenal.ingest.player_attributes import (
@@ -35,7 +37,7 @@ from airsenal.ingest.player_attributes import (
 from airsenal.ingest.player_mappings import add_mappings
 from airsenal.ingest.player_risks import fill_player_risks_from_api
 from airsenal.ingest.player_scores import fill_playerscores_from_api
-from airsenal.ingest.players import find_player_in_table
+from airsenal.ingest.players import add_alternative_name, find_player_in_table
 from airsenal.ingest.results import fill_results_from_api
 from airsenal.remote.fpl_api import get_fetcher
 
@@ -116,47 +118,64 @@ def update_players(season: str, dbsession: Session) -> int:
     players_from_db = list_players(
         position="all", team="all", season=season, dbsession=dbsession
     )
-    player_data_from_api = get_fetcher().get_player_summary_data()
-
-    if len(players_from_db) == len(player_data_from_api):
-        logger.info("Player table already up-to-date.")
-        return 0
+    player_data_from_api = {
+        api_id: data
+        for api_id, data in get_fetcher().get_player_summary_data().items()
+        if positions.get(data["element_type"]) in Position  # i.e. not a manager
+    }
     if len(players_from_db) > len(player_data_from_api):
         msg = "Something strange has happened - more players in DB than API"
         raise RuntimeError(msg)
-    return add_players_to_db(players_from_db, player_data_from_api, dbsession)
+
+    known_api_ids = {p.fpl_api_id for p in players_from_db}
+    new_api_ids = [i for i in player_data_from_api if i not in known_api_ids]
+    if not new_api_ids:
+        logger.info("Player table already up-to-date.")
+        return 0
+    return add_players_to_db(new_api_ids, player_data_from_api, dbsession)
 
 
 def add_players_to_db(
-    players_from_db: list[Player],
+    new_api_ids: list[int],
     player_data_from_api: dict[int, dict[str, Any]],
     dbsession: Session,
 ) -> int:
+    """
+    Add players to the table, or update them if they are in it from a past season.
+
+    Returns the number of players added or updated.
+    """
     logger.info("Updating player table...")
-    # find the new player(s) from the API
-    api_ids_from_db = [p.fpl_api_id for p in players_from_db]
-    new_players = [p for p in player_data_from_api if p not in api_ids_from_db]
-    for player_api_id in new_players:
-        first_name = player_data_from_api[player_api_id]["first_name"]
-        second_name = player_data_from_api[player_api_id]["second_name"]
-        name = f"{first_name} {second_name}"
-        # check whether we already have this player in the database -
-        # if yes update that player's data, if no create a new player
-        p = find_player_in_table(name, dbsession=dbsession)
-        is_new = p is None
-        if p is None:
+    for api_id in new_api_ids:
+        data = player_data_from_api[api_id]
+        name = f"{data['first_name']} {data['second_name']}"
+        opta_code = data["opta_code"]
+        player = find_player_in_table(name, dbsession, opta_code=opta_code)
+        if (
+            player is not None
+            and player.opta_code != opta_code
+            and player.fpl_api_id in player_data_from_api
+        ):
+            # The names match, but this is someone else who is also in the API.
+            player = None
+
+        if player is None:
             logger.info("Adding player %s", name)
-            p = Player()
-        elif p.fpl_api_id is None:
+            player = Player(name=name)
+            dbsession.add(player)
+            dbsession.flush()  # add_mappings needs their player_id
+            add_mappings(player, dbsession=dbsession)
+        else:
             logger.info("Updating player %s", name)
-        p.fpl_api_id = player_api_id
-        p.name = name
-        if is_new:
-            dbsession.add(p)
-            add_mappings(p, dbsession=dbsession)
+            old_name = player.name
+            player.name = name
+            add_alternative_name(player, old_name, dbsession)
+        player.fpl_api_id = api_id
+        player.display_name = data.get("web_name")
+        player.opta_code = opta_code
 
     dbsession.commit()
-    return len(new_players)
+    return len(new_api_ids)
 
 
 def update_attributes(season: str, dbsession: Session) -> None:
