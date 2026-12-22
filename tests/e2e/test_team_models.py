@@ -132,11 +132,9 @@ class AverageGoalsModel:
         return self
 
     def add_new_team(self, team_name, **kwargs):
-        del kwargs
         self.teams = sorted({*(self.teams or []), team_name})
 
-    def predict_expected_goals(self, team, opponent, home=True, **kwargs):
-        del team, opponent, kwargs
+    def predict_expected_goals(self, team, opponent, home=True, **kwargs):  # noqa: ARG002
         return self.rate + (self.home_advantage if home else 0.0)
 
 

@@ -50,18 +50,16 @@ class ConstantTeamModel:
         return self
 
     def add_new_team(self, team_name: str, **kwargs: Any) -> None:
-        del kwargs
         self.teams = with_team(self.teams, team_name)
 
     def predict_score_n_proba(
         self,
         n: int | Iterable[int],
-        team: str | Iterable[str],
-        opponent: str | Iterable[str] = "",
-        home: bool | None = True,
+        team: str | Iterable[str],  # noqa: ARG002
+        opponent: str | Iterable[str] = "",  # noqa: ARG002
+        home: bool | None = True,  # noqa: ARG002
         **kwargs: Any,
     ) -> np.ndarray:
-        del team, opponent, home, kwargs
         goals = np.atleast_1d(np.asarray(n))
         # uniform over 0..max_goals, and zero for anything outside that
         probability = np.where(

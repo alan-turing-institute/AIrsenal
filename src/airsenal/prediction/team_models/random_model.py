@@ -52,7 +52,6 @@ class RandomTeamModel:
         return self
 
     def add_new_team(self, team_name: str, **kwargs: Any) -> None:
-        del kwargs
         if self.teams is not None and team_name in self.teams:
             return
         self.teams = with_team(self.teams, team_name)
@@ -62,12 +61,11 @@ class RandomTeamModel:
         self,
         n: int | Iterable[int],
         team: str | Iterable[str],
-        opponent: str | Iterable[str] = "",
-        home: bool | None = True,
+        opponent: str | Iterable[str] = "",  # noqa: ARG002
+        home: bool | None = True,  # noqa: ARG002
         **kwargs: Any,
     ) -> np.ndarray:
         """Probability that `team` scores each of `n` goals, whoever it plays."""
-        del opponent, home, kwargs
         team_name = team if isinstance(team, str) else next(iter(team))
         probabilities = self._goal_probabilities.get(str(team_name))
         if probabilities is None:

@@ -36,8 +36,7 @@ class Player:
         self.player_id = 1
         self._position = position
 
-    def position(self, season):
-        del season
+    def position(self, season):  # noqa: ARG002
         return self._position
 
 
@@ -80,8 +79,7 @@ class StubModel:
         self.prediction = prediction
         self.asked = []
 
-    def fit(self, request):
-        del request
+    def fit(self, request):  # noqa: ARG002
         return self
 
     def predict(self, request: PointsRequest) -> PointsPrediction:

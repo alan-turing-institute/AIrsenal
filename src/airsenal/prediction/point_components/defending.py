@@ -32,10 +32,12 @@ class DefendingComponent:
     name = "defending"
 
     def fit(
-        self, gameweek: int, season: str, dbsession: Session
+        self,
+        gameweek: int,  # noqa: ARG002
+        season: str,  # noqa: ARG002
+        dbsession: Session,  # noqa: ARG002
     ) -> "DefendingComponent":
         """Nothing to fit: the opponent's goals come from the team model."""
-        del gameweek, season, dbsession
         return self
 
     def expected_points(self, request: ComponentRequest) -> float:
