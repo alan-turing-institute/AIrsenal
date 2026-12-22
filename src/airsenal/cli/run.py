@@ -97,6 +97,7 @@ def run(
     triple_captain_gameweek: options.TripleCaptainGameweek = -1,
     bench_boost_gameweek: options.BenchBoostGameweek = -1,
     chip_heuristic: options.ChipHeuristic = False,
+    each_chip_once: options.EachChipOnce = False,
     # --- output ---
     apply_transfers: ApplyTransfers = False,
     yes: options.Yes = False,
@@ -114,7 +115,9 @@ def run(
             transfer_optimizer, num_thread=num_thread, max_expansions=max_expansions
         ),
         squad_optimizer=build_squad_optimizer(squad_optimizer),
-        constraints=transfer_constraints(max_hit, allow_unused, max_transfers),
+        constraints=transfer_constraints(
+            max_hit, allow_unused, max_transfers, each_chip_once
+        ),
         scoring=squad_scoring(subs),
         settings=PipelineSettings(
             fpl_team_id=fpl_team_id,

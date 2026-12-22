@@ -150,6 +150,7 @@ def _tree_levels(
     season: str,
     chips_played: tuple[tuple[int, Chip], ...],
     every_transfer_count: bool,
+    each_chip_once: bool,
 ) -> Iterator[list[tuple[int, int, tuple[GameweekMove, ...]]]]:
     """
     Each gameweek's nodes of the plan tree, one list per gameweek of the window.
@@ -177,6 +178,7 @@ def _tree_levels(
                     ),
                     window_gameweek,
                     season,
+                    once_from=gameweek if each_chip_once else None,
                 ),
                 max_total_hit=max_total_hit,
                 max_opt_transfers=max_opt_transfers,
@@ -206,6 +208,7 @@ def count_expected_outputs(
     season: str = CURRENT_SEASON,
     chips_played: Iterable[tuple[int, Chip]] = (),
     every_transfer_count: bool = True,
+    each_chip_once: bool = False,
 ) -> tuple[int, bool]:
     """
     Count the strategies a search over `n_gameweeks` gameweeks will visit.
@@ -236,6 +239,7 @@ def count_expected_outputs(
             season=season,
             chips_played=tuple(chips_played),
             every_transfer_count=every_transfer_count,
+            each_chip_once=each_chip_once,
         )
     )
     branches: list[tuple[int, int, tuple[GameweekMove, ...]]] = (
@@ -278,6 +282,7 @@ def count_tree_nodes(
             season=request.season,
             chips_played=request.chips_played,
             every_transfer_count=every_transfer_count,
+            each_chip_once=constraints.each_chip_once,
         )
     )
 

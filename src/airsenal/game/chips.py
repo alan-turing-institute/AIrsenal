@@ -33,9 +33,14 @@ def chips_used_up(
     chips_played: Iterable[tuple[int, Chip | None]],
     gameweek: int,
     season: str,
+    *,
+    once_from: int | None = None,
 ) -> tuple[Chip, ...]:
     """
     The chips `chips_played` leaves nothing of to play in `gameweek`.
+
+    If `once_from` is given, chips played in that gameweek or later can't be played
+    again, even in the other half of the season.
 
     Args:
         chips_played: (gameweek, chip) for each gameweek played so far, with None
@@ -48,5 +53,6 @@ def chips_used_up(
         and (
             not comes_twice(chip, season)
             or season_half(played_in) == season_half(gameweek)
+            or (once_from is not None and played_in >= once_from)
         )
     )

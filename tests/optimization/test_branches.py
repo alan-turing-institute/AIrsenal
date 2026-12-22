@@ -817,3 +817,37 @@ def test_a_chip_played_before_the_window_counts(played_in, window_start, expecte
         chips_played=[(played_in, Chip.WILDCARD)],
     )
     assert count == expected
+
+
+@pytest.mark.parametrize("chip", [Chip.WILDCARD, Chip.BENCH_BOOST])
+def test_each_chip_once_with_gameweeks_in_both_halves(chip):
+    """The plans are (0, 0), (0, chip) and (chip, 0), but not (chip, chip)."""
+    count, _ = count_expected_outputs(
+        2,
+        free_transfers=1,
+        max_total_hit=None,
+        allow_unused_transfers=True,
+        gameweek=19,
+        max_opt_transfers=0,
+        chip_schedule=ChipSchedule.from_gameweeks([19, 20], {chip: 0}),
+        season="2526",
+        each_chip_once=True,
+    )
+    assert count == 3
+
+
+def test_each_chip_once_ignores_chips_already_played():
+    """The first half's wildcard was played earlier, so the plans are (0) and (W)."""
+    count, _ = count_expected_outputs(
+        1,
+        free_transfers=1,
+        max_total_hit=None,
+        allow_unused_transfers=True,
+        gameweek=20,
+        max_opt_transfers=0,
+        chip_schedule=ChipSchedule.from_gameweeks([20], {Chip.WILDCARD: 0}),
+        season="2526",
+        chips_played=[(18, Chip.WILDCARD)],
+        each_chip_once=True,
+    )
+    assert count == 2

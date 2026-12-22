@@ -8,6 +8,7 @@ threads rather than forked processes, which pytest on macOS cannot fork safely.
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import pytest
 
@@ -175,6 +176,34 @@ def test_the_tree_is_sized_in_the_nodes_a_search_makes(request_):
     _, n_nodes = _brute_force(request_)
 
     assert count_tree_nodes(request_, every_transfer_count=True) == n_nodes
+
+
+@pytest.mark.parametrize(
+    ("constraints", "most"),
+    [(TransferConstraints(), 2), (TransferConstraints(each_chip_once=True), 1)],
+    ids=["default", "each_chip_once"],
+)
+def test_max_times_a_chip_is_played_in_a_plan(made_up_scores, constraints, most):
+    """There is one gameweek from each half, so by default both can be wildcards."""
+    request = _request(constraints, chips=ChipGameweeks(wildcard=0), gameweeks=[19, 20])
+    n_nodes = count_tree_nodes(request, every_transfer_count=True)
+
+    result = MCTSOptimizer(
+        MCTSConfig(max_expansions=10 * n_nodes, num_thread=1, seed=0)
+    ).search(request)
+
+    played = [plan.chips_played.count(Chip.WILDCARD) for plan in result.considered]
+    assert max(played) == most
+    assert len(made_up_scores) == n_nodes
+
+
+def test_each_chip_once_ignores_chips_already_played():
+    request = replace(
+        _request(TransferConstraints(each_chip_once=True), gameweeks=[20, 21]),
+        chips_played=((18, Chip.WILDCARD),),
+    )
+
+    assert request.chips_used_up(Plan(root_gameweek=20), 20) == ()
 
 
 @pytest.mark.parametrize("num_thread", [1, 4])
