@@ -77,8 +77,7 @@ class DoubleAppearance:
     def __init__(self):
         self.fitted_at = None
 
-    def fit(self, gameweek, season, dbsession):
-        del dbsession
+    def fit(self, gameweek, season, dbsession):  # noqa: ARG002
         self.fitted_at = (gameweek, season)
         return self
 

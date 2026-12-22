@@ -62,10 +62,12 @@ class AttackingComponent:
     name = "attacking"
 
     def fit(
-        self, gameweek: int, season: str, dbsession: Session
+        self,
+        gameweek: int,  # noqa: ARG002
+        season: str,  # noqa: ARG002
+        dbsession: Session,  # noqa: ARG002
     ) -> "AttackingComponent":
         """Nothing to fit: the player and team models have been fitted already."""
-        del gameweek, season, dbsession
         return self
 
     def expected_points(self, request: ComponentRequest) -> float:
