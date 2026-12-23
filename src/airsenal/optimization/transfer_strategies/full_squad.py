@@ -34,7 +34,7 @@ class FullSquadStrategy:
         move = request.move
         request.squad.sort()
         players_out = [p.player_id for p in request.squad.players]
-        budget = request.squad.sale_value(request.root_gameweek, use_api=False)
+        budget = request.squad.sale_value(request.root_gameweek)
 
         gameweeks = request.gameweeks
         if not move.carry_forward:

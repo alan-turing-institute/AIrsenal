@@ -11,12 +11,14 @@ from dataclasses import dataclass, field
 from airsenal.core.lookup import lookup
 from airsenal.optimization.moves import GameweekMove
 from airsenal.optimization.protocols import TransferStrategy
-from airsenal.optimization.strategies.double import DoubleTransferStrategy
-from airsenal.optimization.strategies.full_squad import FullSquadStrategy
-from airsenal.optimization.strategies.genetic import GeneticTransferStrategy
-from airsenal.optimization.strategies.none import NoTransfersStrategy
-from airsenal.optimization.strategies.random_search import RandomTransferStrategy
-from airsenal.optimization.strategies.single import SingleTransferStrategy
+from airsenal.optimization.transfer_strategies.double import DoubleTransferStrategy
+from airsenal.optimization.transfer_strategies.full_squad import FullSquadStrategy
+from airsenal.optimization.transfer_strategies.genetic import GeneticTransferStrategy
+from airsenal.optimization.transfer_strategies.none import NoTransfersStrategy
+from airsenal.optimization.transfer_strategies.random_search import (
+    RandomTransferStrategy,
+)
+from airsenal.optimization.transfer_strategies.single import SingleTransferStrategy
 
 TRANSFER_STRATEGIES: dict[str, Callable[[], TransferStrategy]] = {
     "double": DoubleTransferStrategy,

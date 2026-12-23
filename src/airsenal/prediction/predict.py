@@ -75,7 +75,7 @@ def calc_all_predicted_points(
     logger.info("Finished adding predictions to db")
 
 
-def make_predictedscore_table(
+def predict_points(
     gameweeks: list[int],
     season: str = CURRENT_SEASON,
     tag_prefix: str | None = None,

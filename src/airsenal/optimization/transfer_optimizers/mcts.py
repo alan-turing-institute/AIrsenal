@@ -56,11 +56,11 @@ from airsenal.optimization.squad_score import (
     get_discount_factor,
     get_discounted_squad_score,
 )
-from airsenal.optimization.strategies import DEFAULT_STRATEGIES, StrategySet
 from airsenal.optimization.transfer_optimizers.branches import (
     make_best_transfers,
     next_gameweek_transfers,
 )
+from airsenal.optimization.transfer_strategies import DEFAULT_STRATEGIES, StrategySet
 from airsenal.squad.player import CandidateCache
 from airsenal.squad.squad import Squad
 

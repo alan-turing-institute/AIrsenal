@@ -6,24 +6,13 @@ from typing import Annotated
 import typer
 
 from airsenal.cli import options
-from airsenal.cli._components import (
-    chip_gameweeks,
-    squad_scoring,
-    transfer_constraints,
-)
+from airsenal.cli._components import build_pipeline, squad_scoring
+from airsenal.cli._option_groups import TransferOptions, expand_option_groups
 from airsenal.db.queries.tags import get_latest_prediction_tag
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.optimization.protocols import (
-    DEFAULT_MAX_OPT_TRANSFERS,
-    DEFAULT_MAX_TOTAL_HIT,
-)
 from airsenal.optimization.squad_optimizers import (
     DEFAULT_SQUAD_OPTIMIZER,
     build_squad_optimizer,
-)
-from airsenal.optimization.transfer_optimizers import (
-    DEFAULT_TRANSFER_OPTIMIZER,
-    build_transfer_optimizer,
 )
 from airsenal.pipeline import AIrsenalPipeline, PipelineSettings
 from airsenal.pipeline.settings import DEFAULT_N_GAMEWEEKS
@@ -72,31 +61,16 @@ IsReplay = Annotated[
 
 
 @app.command()
+@expand_option_groups
 def transfers(
+    *,
     n_gameweeks: options.OptionalNGameweeks = None,
     gameweek_start: options.GameweekStart = None,
     gameweek_end: options.GameweekEnd = None,
     tag: options.Tag = None,
     season: options.Season = CURRENT_SEASON,
     fpl_team_id: options.FplTeamId = None,
-    # --- chips ---
-    wildcard_gameweek: options.WildcardGameweek = None,
-    free_hit_gameweek: options.FreeHitGameweek = None,
-    triple_captain_gameweek: options.TripleCaptainGameweek = None,
-    bench_boost_gameweek: options.BenchBoostGameweek = None,
-    chip_heuristic: options.ChipHeuristic = None,
-    each_chip_once: options.EachChipOnce = False,
-    # --- optimisation ---
-    transfer_optimizer: options.TransferOptimizer = DEFAULT_TRANSFER_OPTIMIZER,
-    squad_optimizer: options.SquadOptimizer = DEFAULT_SQUAD_OPTIMIZER,
-    num_free_transfers: options.NumFreeTransfers = None,
-    max_hit: options.MaxHit = DEFAULT_MAX_TOTAL_HIT,
-    max_transfers: options.MaxTransfers = DEFAULT_MAX_OPT_TRANSFERS,
-    allow_unused: options.AllowUnused = False,
-    subs: options.Subs = True,
-    num_iterations: options.NumIterations = None,
-    num_thread: options.NumThread = None,
-    max_expansions: options.MaxExpansions = None,
+    search: TransferOptions,
     # --- output ---
     profile: Profile = False,
     save_plans: SavePlans = None,
@@ -105,36 +79,18 @@ def transfers(
     """Optimize a transfer plan."""
     _check_gameweek_args(gameweek_start, gameweek_end)
     _optimize(
-        AIrsenalPipeline(
-            transfer_optimizer=build_transfer_optimizer(
-                transfer_optimizer,
-                num_thread=num_thread,
-                num_iterations=num_iterations,
-                max_expansions=max_expansions,
-                profile=profile,
-            ),
-            squad_optimizer=build_squad_optimizer(squad_optimizer),
-            constraints=transfer_constraints(
-                max_hit, allow_unused, max_transfers, each_chip_once
-            ),
-            scoring=squad_scoring(subs),
-            settings=PipelineSettings(
+        build_pipeline(
+            PipelineSettings(
                 fpl_team_id=fpl_team_id,
                 season=season,
                 n_gameweeks=n_gameweeks or DEFAULT_N_GAMEWEEKS,
                 gameweek_start=gameweek_start,
                 gameweek_end=gameweek_end,
-                chips=chip_gameweeks(
-                    wildcard_gameweek,
-                    free_hit_gameweek,
-                    triple_captain_gameweek,
-                    bench_boost_gameweek,
-                    heuristic=chip_heuristic,
-                ),
-                num_free_transfers=num_free_transfers,
                 save_plans=save_plans,
                 refresh_database=False,
             ),
+            transfers=search,
+            profile=profile,
         ),
         tag,
         is_replay,

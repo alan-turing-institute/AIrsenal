@@ -284,38 +284,48 @@ def test_initial_squad_uses_suggestions_for_entry(monkeypatch, priced_world):
 # ------------------------------------------ where a sale price comes from ---
 
 
-class RecordingSquad:
-    """A squad that records the arguments used to get its players' selling prices."""
+class OnePlayerSquad:
+    season = CURRENT_SEASON
 
     def __init__(self, player_id):
         self.players = [FakePlayer(player_id, 100 + player_id)]
-        self.calls = []
 
-    def get_sell_price_for_player(self, player, **kwargs):
-        self.calls.append({"player": player.player_id, **kwargs})
+
+@pytest.fixture
+def priced_by_api(monkeypatch):
+    """The arguments used to get each selling price from the API."""
+    calls = []
+
+    def fake_entry_sell_price(player, **kwargs):
+        calls.append({"player": player.player_id, **kwargs})
         return 55
 
+    monkeypatch.setattr(transfers_module, "entry_sell_price", fake_entry_sell_price)
+    return calls
 
-def test_selling_price_matches_api(monkeypatch):
+
+def test_selling_price_matches_api(monkeypatch, priced_by_api):
     """
     Selling prices sent to the API must match its own prices.
 
-    `sell_price` only calculates them from the transactions table if the API is not
-    available, as they will be wrong if the database is not up to date.
+    `entry_sell_price` only calculates them from the transactions table if the API is
+    not available, as they will be wrong if the database is not up to date.
     """
-    squad = RecordingSquad(player_id=7)
+    squad = OnePlayerSquad(player_id=7)
     monkeypatch.setattr(transfers_module, "get_starting_squad", lambda **_k: squad)
     monkeypatch.setattr(transfers_module, "next_gameweek", lambda *a, **k: 5)
     fetcher = FakeFetcher(team_id=123)
 
     assert transfers_module.get_sell_price(123, 7, fetcher=fetcher) == 55
-    assert squad.calls == [{"player": 7, "use_api": True, "fetcher": fetcher}]
+    assert priced_by_api == [
+        {"player": 7, "season": CURRENT_SEASON, "fetcher": fetcher}
+    ]
 
 
-def test_selling_price_uses_fetcher_for_entry(monkeypatch):
+def test_selling_price_uses_fetcher_for_entry(monkeypatch, priced_by_api):
     """Selling prices are different for each entry."""
     seen = {}
-    squad = RecordingSquad(player_id=7)
+    squad = OnePlayerSquad(player_id=7)
 
     def fake_starting_squad(**kwargs):
         seen.update(kwargs)

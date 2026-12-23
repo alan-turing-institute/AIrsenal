@@ -3,6 +3,7 @@
 import pytest
 
 from airsenal.core.lookup import ConfigError
+from airsenal.entry.history import NoSquadError
 from airsenal.game.enums import Chip
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization import run_transfers as rt
@@ -13,7 +14,6 @@ from airsenal.optimization.plan import (
     TransferSearchResult,
 )
 from airsenal.optimization.run_transfers import run_optimization, transfer_rows
-from airsenal.squad.history import NoSquadError
 from airsenal.squad.squad import Squad
 from tests.conftest import session_scope
 
@@ -239,19 +239,23 @@ def test_new_squad_uses_prices_from_transfer_gameweek(monkeypatch):
 
 def test_new_squad_uses_selling_prices_from_api(monkeypatch):
     """Selling prices for the current squad are from the API, as in the search."""
-    sold_with_api = []
+    sold_for = []
 
     class _Squad(_RecordingSquad):
+        def get_player_from_id(self, player_id):
+            return player_id
+
         def remove_player(self, player_id, price=None, gameweek=None, **kwargs):
-            sold_with_api.append(kwargs.get("use_api"))
+            sold_for.append(price)
             return super().remove_player(player_id, price, gameweek)
 
+    monkeypatch.setattr(rt, "entry_sell_price", lambda _player, **kwargs: 62)
     monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: _Squad())
     plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
 
     rt.squad_for_next_gameweek(plan, use_api=True)
 
-    assert sold_with_api == [True]
+    assert sold_for == [62]
 
 
 def test_player_who_cannot_be_added_raises(monkeypatch):

@@ -25,6 +25,7 @@ from airsenal.db.queries.scores import (
 from airsenal.db.queries.teams import database_is_empty
 from airsenal.db.queries.transactions import count_transactions
 from airsenal.db.session import session_scope
+from airsenal.entry.history import update_squad
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.fixtures import fill_fixtures_from_api
 from airsenal.ingest.player_attributes import (
@@ -37,7 +38,6 @@ from airsenal.ingest.player_scores import fill_playerscores_from_api
 from airsenal.ingest.players import find_player_in_table
 from airsenal.ingest.results import fill_results_from_api
 from airsenal.remote.fpl_api import get_fetcher
-from airsenal.squad.history import update_squad
 
 logger = get_logger(__name__)
 
@@ -181,7 +181,7 @@ def update_attributes(season: str, dbsession: Session) -> None:
     fill_player_risks_from_api(season, dbsession=dbsession)
 
 
-def update_db(
+def update_tables(
     season: str, do_attributes: bool, fpl_team_id: int, session: Session
 ) -> None:
     """
@@ -230,4 +230,4 @@ def update_database(season: str, attributes: bool, fpl_team_id: int | None) -> N
             logger.warning("Database is empty, run 'airsenal db create' first")
             return
 
-        update_db(season, attributes, fpl_team_id, session)
+        update_tables(season, attributes, fpl_team_id, session)

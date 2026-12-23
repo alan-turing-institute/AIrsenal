@@ -16,8 +16,8 @@ from airsenal.optimization.squad_optimizers import (
     GeneticSquadOptimizer,
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
-from airsenal.optimization.strategies import TRANSFER_STRATEGIES
-from airsenal.optimization.strategies.full_squad import FullSquadStrategy
+from airsenal.optimization.transfer_strategies import TRANSFER_STRATEGIES
+from airsenal.optimization.transfer_strategies.full_squad import FullSquadStrategy
 from airsenal.squad.squad import SubWeights
 
 
@@ -28,7 +28,7 @@ class StubSquad:
         self.players = [SimpleNamespace(player_id=i) for i in player_ids]
         self.valued_at = []
 
-    def sale_value(self, gameweek, use_api=False):  # noqa: ARG002
+    def sale_value(self, gameweek):
         self.valued_at.append(gameweek)
         return 1000
 

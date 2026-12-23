@@ -17,8 +17,8 @@ from airsenal.optimization.protocols import TransferRequest
 from airsenal.optimization.squad_optimizers import GeneticAlgorithmConfig
 from airsenal.optimization.squad_optimizers.genetic_algorithm import SquadOpt
 from airsenal.optimization.squad_score import SquadScoringConfig
-from airsenal.optimization.strategies import DEFAULT_STRATEGIES
-from airsenal.optimization.strategies.genetic import GeneticTransferStrategy
+from airsenal.optimization.transfer_strategies import DEFAULT_STRATEGIES
+from airsenal.optimization.transfer_strategies.genetic import GeneticTransferStrategy
 from airsenal.squad.squad import TOTAL_PER_POSITION, Squad, SubWeights
 from tests.conftest import past_data_session_scope
 

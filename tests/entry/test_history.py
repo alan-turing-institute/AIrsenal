@@ -8,8 +8,8 @@ Tests for saving an entry's transfers to the database.
 
 import pytest
 
+from airsenal.entry import history
 from airsenal.game.enums import Chip
-from airsenal.squad import history
 
 OTHER_ENTRY = 4321
 GAMEWEEK = 7

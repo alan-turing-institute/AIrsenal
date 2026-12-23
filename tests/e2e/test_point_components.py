@@ -20,8 +20,8 @@ from airsenal.prediction.point_components import (
     build_point_component,
 )
 from airsenal.prediction.points_models import ComponentPointsModel
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.protocols import ComponentRequest
-from airsenal.prediction.run import make_predictedscore_table
 from airsenal.prediction.team_models import build_team_model
 from tests.e2e.conftest import FUTURE_GAMEWEEKS, PAST_SEASONS, SEASON
 
@@ -90,7 +90,7 @@ def test_custom_component_can_be_used(pipeline_db):
     So you can define your own in a notebook, for example.
     """
     component = DoubleAppearance()
-    tag = make_predictedscore_table(
+    tag = predict_points(
         gameweeks=FUTURE_GAMEWEEKS[:1],
         season=SEASON,
         points_model=ComponentPointsModel(
@@ -122,7 +122,7 @@ def test_disabled_component_is_not_in_total(pipeline_db):
         ("all", PointsConfig()),
         ("no_bonus", PointsConfig(bonus=False)),
     ):
-        tags[label] = make_predictedscore_table(
+        tags[label] = predict_points(
             gameweeks=FUTURE_GAMEWEEKS[:1],
             season=SEASON,
             points_model=ComponentPointsModel(

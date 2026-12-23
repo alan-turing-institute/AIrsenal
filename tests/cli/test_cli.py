@@ -1,5 +1,3 @@
-from importlib import import_module
-
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -310,14 +308,10 @@ class TestUserFacingSettings:
 
 
 @pytest.mark.parametrize(
-    ("module", "command"),
-    [
-        ("optimize", ["optimize", "transfers"]),
-        ("run", ["run"]),
-        ("replay", ["replay", "--season", "2425"]),
-    ],
+    "command",
+    [["optimize", "transfers"], ["run"], ["replay", "--season", "2425"]],
 )
-def test_each_chip_once_is_passed_to_pipeline(monkeypatch, module, command):
+def test_each_chip_once_is_passed_to_pipeline(monkeypatch, command):
     """It is off by default, so a chip can be played in both halves of the season."""
     built = []
 
@@ -325,9 +319,7 @@ def test_each_chip_once_is_passed_to_pipeline(monkeypatch, module, command):
         built.append(components["constraints"])
         raise typer.Exit
 
-    monkeypatch.setattr(
-        import_module(f"airsenal.cli.{module}"), "AIrsenalPipeline", pipeline
-    )
+    monkeypatch.setattr("airsenal.cli._components.AIrsenalPipeline", pipeline)
     runner.invoke(app, command)
     runner.invoke(app, [*command, "--each-chip-once"])
 

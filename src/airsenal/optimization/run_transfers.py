@@ -17,6 +17,9 @@ from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player, get_player_name
 from airsenal.db.session import get_session
+from airsenal.entry.history import NoSquadError, get_starting_squad
+from airsenal.entry.pricing import entry_sell_price
+from airsenal.entry.state import active_chip, get_free_transfers
 from airsenal.game.chips import chips_used_up
 from airsenal.game.enums import Chip
 from airsenal.game.mappings import chips_by_api_name
@@ -30,6 +33,7 @@ from airsenal.optimization.protocols import (
     TransferConstraints,
     TransferOptimizer,
     TransferSearchRequest,
+    TransferSearchResult,
 )
 from airsenal.optimization.run_squad import build_new_squad
 from airsenal.optimization.squad_score import SquadScoringConfig
@@ -49,9 +53,7 @@ from airsenal.reporting.optimization import (
     print_transfer_table,
 )
 from airsenal.reporting.squad_view import formation_table
-from airsenal.squad.history import NoSquadError, get_starting_squad
 from airsenal.squad.squad import Squad, SquadError
-from airsenal.squad.state import active_chip, get_free_transfers
 
 logger = get_logger(__name__)
 
@@ -96,12 +98,18 @@ def transfer_rows(
             outcome.players_out, outcome.players_in, strict=True
         ):
             out_player = squad.get_player_from_id(pid_out)
-            sale_price = squad.get_sell_price_for_player(
-                pid_out,
-                use_api=use_api,
-                gameweek=priced_at,
-                dbsession=dbsession,
-                fetcher=fetcher,
+            sale_price = (
+                entry_sell_price(
+                    out_player,
+                    gameweek=priced_at,
+                    season=squad.season,
+                    fetcher=fetcher,
+                    dbsession=dbsession,
+                )
+                if use_api
+                else squad.get_sell_price_for_player(
+                    out_player, gameweek=priced_at, dbsession=dbsession
+                )
             )
             removed_ok = squad.remove_player(
                 pid_out, price=sale_price, gameweek=priced_at
@@ -178,7 +186,14 @@ def squad_for_next_gameweek(
         use_api=use_api,
     )
     for pid_out in outcome.players_out:
-        if not squad.remove_player(pid_out, gameweek=gameweek, use_api=use_api):
+        price = (
+            entry_sell_price(
+                squad.get_player_from_id(pid_out), gameweek=gameweek, season=season
+            )
+            if use_api
+            else None
+        )
+        if not squad.remove_player(pid_out, price=price, gameweek=gameweek):
             msg = f"Player {pid_out} is not in the squad"
             raise SquadError(msg)
     for pid_in in outcome.players_in:
@@ -272,6 +287,94 @@ def _chips_by_heuristic(
     return replace(chip_gameweeks(decisions), played=chips.played, heuristic=True)
 
 
+def _load_starting_squad(
+    gameweek: int,
+    season: str,
+    fpl_team_id: int,
+    fetcher: FPLDataFetcher,
+    *,
+    use_api: bool,
+) -> Squad | None:
+    """
+    The squad to make transfers from, or None if the entry has not picked one yet.
+
+    Raises:
+        ConfigError: The entry should have a squad, but it could not be loaded.
+    """
+    try:
+        return get_starting_squad(
+            gameweek=gameweek,
+            season=season,
+            fpl_team_id=fpl_team_id,
+            use_api=use_api,
+            fetcher=fetcher,
+        )
+    except NoSquadError as e:
+        if use_api and gameweek > 1:
+            # The entry's squad could not be loaded, which doesn't mean it has none.
+            # A new squad would suggest replacing every player.
+            msg = (
+                f"Could not get the current squad of FPL team {fpl_team_id} from "
+                "the API or the database. Check your login details and run "
+                "`airsenal db update`, or use `airsenal optimize squad` if the "
+                "team has not played a gameweek yet."
+            )
+            raise ConfigError(msg) from e
+        logger.warning(
+            "No existing squad or transfers found for team_id %s", fpl_team_id
+        )
+        return None
+
+
+def _save_result(
+    result: TransferSearchResult,
+    starting_squad: Squad,
+    tag: str,
+    season: str,
+    fpl_team_id: int,
+    *,
+    save_plans: Path | None,
+    is_replay: bool,
+) -> None:
+    """
+    Write the best plan to the database, and every plan to `save_plans` if given.
+
+    A replay also records the transfers as transactions, to imitate applying them.
+    """
+    if save_plans is not None:
+        save_plan_dump(list(result.considered), save_plans, tag)
+    fill_suggestion_table(result.baseline_score, result.best, season, fpl_team_id)
+    if is_replay:
+        fill_transaction_table(
+            starting_squad,
+            result.best,
+            tag=tag,
+            season=season,
+            fpl_team_id=fpl_team_id,
+        )
+
+
+def _print_result(
+    result: TransferSearchResult,
+    plan: list[GameweekRow],
+    transfers: list[TransferRow],
+    fpl_team_id: int,
+) -> None:
+    """Print the best plan's score, and what it does in each gameweek."""
+    best_plan = result.best
+    console.print()
+    print_result_panel(
+        gameweeks=list(best_plan.gameweeks),
+        fpl_team_id=fpl_team_id,
+        optimised_score=best_plan.total_score,
+        baseline_score=result.baseline_score,
+        points_hit=best_plan.total_points_hit,
+        chips=tuple(str(c) for c in best_plan.chips_played if c),
+    )
+    print_plan_table(plan)
+    print_transfer_table(transfers)
+
+
 def run_optimization(
     gameweeks: list[int],
     tag: str,
@@ -304,34 +407,16 @@ def run_optimization(
     fpl_team_id = require_fpl_team_id(fpl_team_id)
     fetcher = get_fetcher(fpl_team_id)
 
+    use_api = season == CURRENT_SEASON and not is_replay
+
     with console.status("Optimising transfers..."):
         logger.info("Running optimization with fpl_team_id %s", fpl_team_id)
-        use_api = season == CURRENT_SEASON and not is_replay
-        try:
-            starting_squad = get_starting_squad(
-                gameweek=gameweeks[0],
-                season=season,
-                fpl_team_id=fpl_team_id,
-                use_api=use_api,
-                fetcher=fetcher,
-            )
-        except NoSquadError as e:
-            if use_api and gameweeks[0] > 1:
-                # The entry's squad could not be loaded, which doesn't mean it has none.
-                # A new squad would suggest replacing every player.
-                msg = (
-                    f"Could not get the current squad of FPL team {fpl_team_id} from "
-                    "the API or the database. Check your login details and run "
-                    "`airsenal db update`, or use `airsenal optimize squad` if the "
-                    "team has not played a gameweek yet."
-                )
-                raise ConfigError(msg) from e
-            # first gameweek for this squad?
-            logger.warning(
-                "No existing squad or transfers found for team_id %s", fpl_team_id
-            )
+        starting_squad = _load_starting_squad(
+            gameweeks[0], season, fpl_team_id, fetcher, use_api=use_api
+        )
+        if starting_squad is None:
             logger.info("Will suggest a new starting squad:")
-            return build_new_squad(
+            new_squad = build_new_squad(
                 tag=tag,
                 gameweeks=gameweeks,
                 season=season,
@@ -340,7 +425,8 @@ def run_optimization(
                 scoring=scoring,
                 is_replay=is_replay,
                 chips=chips,
-            ), None
+            )
+            return new_squad, None
 
         if num_free_transfers is None:
             num_free_transfers = get_free_transfers(
@@ -362,7 +448,6 @@ def run_optimization(
                 fpl_team_id=fpl_team_id,
                 fetcher=fetcher if use_api else None,
             )
-        chip_schedule = ChipSchedule.from_gameweeks(gameweeks, chips)
 
         result = optimizer.search(
             TransferSearchRequest(
@@ -370,7 +455,7 @@ def run_optimization(
                 gameweeks=gameweeks,
                 tag=tag,
                 season=season,
-                chip_schedule=chip_schedule,
+                chip_schedule=ChipSchedule.from_gameweeks(gameweeks, chips),
                 num_free_transfers=num_free_transfers,
                 constraints=constraints,
                 scoring=scoring,
@@ -378,34 +463,19 @@ def run_optimization(
                 chips_played=chips.played,
             )
         )
-
-        if save_plans is not None:
-            save_plan_dump(list(result.considered), save_plans, tag)
-        best_plan = result.best
         if result.baseline is None:
             logger.warning("No baseline plan was evaluated")
-        baseline_score = result.baseline_score
-        fill_suggestion_table(baseline_score, best_plan, season, fpl_team_id)
-        if is_replay:
-            # a replay imitates applying the suggestions by recording transactions
-            fill_transaction_table(
-                starting_squad,
-                best_plan,
-                tag=tag,
-                season=season,
-                fpl_team_id=fpl_team_id,
-            )
+        _save_result(
+            result,
+            starting_squad,
+            tag,
+            season,
+            fpl_team_id,
+            save_plans=save_plans,
+            is_replay=is_replay,
+        )
 
-    console.print()
-
-    print_result_panel(
-        gameweeks=list(best_plan.gameweeks),
-        fpl_team_id=fpl_team_id,
-        optimised_score=best_plan.total_score,
-        baseline_score=baseline_score,
-        points_hit=best_plan.total_points_hit,
-        chips=tuple(str(c) for c in best_plan.chips_played if c),
-    )
+    best_plan = result.best
     plan = plan_rows(best_plan)
     transfers = transfer_rows(
         best_plan,
@@ -414,31 +484,26 @@ def run_optimization(
         use_api=use_api,
         fetcher=fetcher,
     )
-    print_plan_table(plan)
-    print_transfer_table(transfers)
+    _print_result(result, plan, transfers, fpl_team_id)
 
     best_squad = squad_for_next_gameweek(
         best_plan, season=season, fpl_team_id=fpl_team_id, use_api=use_api
     )
+    first_outcome = best_plan.outcomes[0]
     console.print(
         formation_table(
             best_squad,
             tag,
-            best_plan.outcomes[0].gameweek,
-            bench_boost=best_plan.outcomes[0].chip is Chip.BENCH_BOOST,
-            triple_captain=best_plan.outcomes[0].chip is Chip.TRIPLE_CAPTAIN,
+            first_outcome.gameweek,
+            bench_boost=first_outcome.chip is Chip.BENCH_BOOST,
+            triple_captain=first_outcome.chip is Chip.TRIPLE_CAPTAIN,
         )
     )
 
     if not is_replay:
-        post_webhook(
-            discord_payload(
-                plan,
-                transfers,
-                lineup_strings(
-                    best_squad, best_plan.total_score, baseline_score, fpl_team_id
-                ),
-            )
+        lineup = lineup_strings(
+            best_squad, best_plan.total_score, result.baseline_score, fpl_team_id
         )
+        post_webhook(discord_payload(plan, transfers, lineup))
 
     return best_squad, best_plan

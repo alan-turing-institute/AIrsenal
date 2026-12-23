@@ -19,13 +19,13 @@ from airsenal.db.queries.players import (
     require_player_from_api_id,
 )
 from airsenal.db.queries.tags import check_tag_valid, get_latest_prediction_tag
+from airsenal.entry.state import active_chip
 from airsenal.game.enums import Chip, Position
 from airsenal.game.mappings import api_names_by_chip
 from airsenal.remote.fpl_api import get_fetcher
 from airsenal.reporting.squad_view import formation_table
 from airsenal.squad.player import SquadPlayer, bench_position
 from airsenal.squad.squad import Squad
-from airsenal.squad.state import active_chip
 
 logger = get_logger(__name__)
 
@@ -42,7 +42,7 @@ def print_lineup(squad: Squad, chip: Chip | None, tag: str, gameweek: int) -> No
     )
 
 
-def check_proceed(
+def confirm_lineup(
     squad: Squad, tag: str, gameweek: int, *, chip: Chip | None = None
 ) -> bool:
     """Show the lineup and ask before posting it."""
@@ -177,7 +177,7 @@ def set_lineup(
         return
 
     if not skip_check:
-        if not check_proceed(squad, tag, gameweek, chip=chip):
+        if not confirm_lineup(squad, tag, gameweek, chip=chip):
             logger.info("Not proceeding with lineup update")
             return
         if (

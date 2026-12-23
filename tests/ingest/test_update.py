@@ -1,7 +1,7 @@
 """
 Only the current season can be updated.
 
-`update_db` gets its data from the FPL API, which only has the current season.
+`update_tables` gets its data from the FPL API, which only has the current season.
 """
 
 import pytest
@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from airsenal.cli.main import app
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.ingest.update import update_db
+from airsenal.ingest.update import update_tables
 
 
 def test_updating_past_season_raises():
@@ -19,12 +19,12 @@ def test_updating_past_season_raises():
     This would affect the data used to fit the models and run replays.
     """
     with pytest.raises(ValueError, match="current season"):
-        update_db("2223", True, 123, None)
+        update_tables("2223", True, 123, None)
 
 
 def test_past_season_error_suggests_db_create():
     with pytest.raises(ValueError, match="airsenal db create"):
-        update_db("2223", True, 123, None)
+        update_tables("2223", True, 123, None)
 
 
 def test_db_update_has_no_season_option():
@@ -58,5 +58,5 @@ def test_updating_current_season(monkeypatch):
             lambda *a, _name=name, _result=result, **k: ran.append(_name) or _result,
         )
 
-    update_db(CURRENT_SEASON, True, 123, None)
+    update_tables(CURRENT_SEASON, True, 123, None)
     assert "update_results" in ran

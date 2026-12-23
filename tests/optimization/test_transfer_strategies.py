@@ -14,7 +14,7 @@ from airsenal.optimization.protocols import (
     TransferRequest,
     strategy_total,
 )
-from airsenal.optimization.strategies import (
+from airsenal.optimization.transfer_strategies import (
     DEFAULT_STRATEGIES,
     TRANSFER_STRATEGIES,
     StrategySet,

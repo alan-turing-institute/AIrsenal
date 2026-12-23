@@ -12,6 +12,12 @@ from airsenal.db.queries.transactions import (
     transaction_exists,
 )
 from airsenal.db.session import get_session
+from airsenal.entry.state import (
+    chip_used_in_gameweek,
+    get_current_squad_from_api,
+    get_entry_start_gameweek,
+    get_players_for_gameweek,
+)
 from airsenal.game.enums import Chip
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.remote.errors import RemoteError
@@ -20,12 +26,7 @@ from airsenal.remote.fpl_api import (
     get_fetcher,
     require_fpl_team_id,
 )
-from airsenal.squad.squad import Squad, get_current_squad_from_api
-from airsenal.squad.state import (
-    chip_used_in_gameweek,
-    get_entry_start_gameweek,
-    get_players_for_gameweek,
-)
+from airsenal.squad.squad import Squad
 
 logger = get_logger(__name__)
 

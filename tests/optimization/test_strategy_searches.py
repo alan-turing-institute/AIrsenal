@@ -10,12 +10,16 @@ from unittest import mock
 
 from airsenal.optimization.moves import GameweekMove
 from airsenal.optimization.protocols import TransferRequest
-from airsenal.optimization.strategies import (
+from airsenal.optimization.transfer_strategies import (
     TRANSFER_STRATEGIES,
     StrategySet,
 )
-from airsenal.optimization.strategies.double import make_optimum_double_transfer
-from airsenal.optimization.strategies.single import make_optimum_single_transfer
+from airsenal.optimization.transfer_strategies.double import (
+    make_optimum_double_transfer,
+)
+from airsenal.optimization.transfer_strategies.single import (
+    make_optimum_single_transfer,
+)
 from airsenal.squad.squad import Squad, SubWeights
 
 
@@ -170,7 +174,7 @@ def test_single_transfer():
     mock_pred_points = predicted_point_mock_generator(position_points_dict)
 
     with mock.patch(
-        "airsenal.optimization.strategies.single.get_predicted_points",
+        "airsenal.optimization.transfer_strategies.single.get_predicted_points",
         side_effect=mock_pred_points,
     ):
         new_squad, _pid_out, pid_in = make_optimum_single_transfer(
@@ -230,7 +234,7 @@ def test_double_transfer():
     mock_pred_points = predicted_point_mock_generator(position_points_dict)
 
     with mock.patch(
-        "airsenal.optimization.strategies.double.get_predicted_points",
+        "airsenal.optimization.transfer_strategies.double.get_predicted_points",
         side_effect=mock_pred_points,
     ):
         new_squad, _pid_out, pid_in = make_optimum_double_transfer(
@@ -335,7 +339,7 @@ def test_prices_are_from_root_gameweek(monkeypatch):
     squad = generate_dummy_squad({i: {GAMEWEEK_OF_THE_MOVE: 2} for i in range(15)})
     for module in ("single", "double"):
         monkeypatch.setattr(
-            f"airsenal.optimization.strategies.{module}.get_predicted_points",
+            f"airsenal.optimization.transfer_strategies.{module}.get_predicted_points",
             predicted_point_mock_generator(PRICING_CANDIDATES),
         )
     seen = _record_pricing_gameweeks(monkeypatch)
@@ -368,7 +372,7 @@ def test_random_search_without_valid_squad_returns_no_transfers():
         num_iterations=1,
     )
     with mock.patch(
-        "airsenal.optimization.strategies.random_search.get_predicted_points",
+        "airsenal.optimization.transfer_strategies.random_search.get_predicted_points",
         side_effect=predicted_point_mock_generator(points),
     ):
         proposal = TRANSFER_STRATEGIES["random"]().propose(request)

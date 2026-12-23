@@ -50,7 +50,7 @@ def configure_logging(level: int | str = logging.INFO) -> None:
     """Configure the AIrsenal logger to write coloured messages through Rich.
 
     At debug level each message is prefixed with the module and line that logged
-    it, e.g. ``airsenal.prediction.run:112``.
+    it, e.g. ``airsenal.prediction.predict:112``.
     """
     logger = logging.getLogger(_LOGGER_NAME)
     logger.setLevel(level)

@@ -66,7 +66,8 @@ optimization   the transfer search and the whole-squad builder
 export         writing data back out
 ingest         filling the database from packaged data and the FPL API
 reporting      rendering results: tables, plots, Discord posts
-squad          the Squad class and the state of the user's own entry
+entry          the state of the user's own FPL entry: bank, chips, transfer history
+squad          the Squad class, and the rules a squad has to follow
 prediction     the models, and predicting points with them
 db             the tables, the queries and the session
 remote         everything that uses the internet

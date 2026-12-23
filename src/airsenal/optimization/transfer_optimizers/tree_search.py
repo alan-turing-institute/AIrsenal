@@ -36,14 +36,14 @@ from airsenal.optimization.protocols import (
 from airsenal.optimization.squad_score import (
     get_discount_factor,
 )
-from airsenal.optimization.strategies import (
-    DEFAULT_STRATEGIES,
-    StrategySet,
-)
 from airsenal.optimization.transfer_optimizers.branches import (
     count_expected_outputs,
     make_best_transfers,
     next_gameweek_transfers,
+)
+from airsenal.optimization.transfer_strategies import (
+    DEFAULT_STRATEGIES,
+    StrategySet,
 )
 from airsenal.squad.player import CandidateCache
 from airsenal.squad.squad import Squad
@@ -78,7 +78,7 @@ class TreeSearchConfig:
     strategies: StrategySet = field(default_factory=lambda: DEFAULT_STRATEGIES)
 
 
-def optimize(
+def run_worker(
     queue: CustomQueue[QueueItem],
     pid: int,
     results: "Queue[Plan]",
@@ -362,7 +362,7 @@ def search_transfer_tree(
         # is in `request` and `config`, both frozen.
         for i in range(num_thread):
             processor = Process(
-                target=optimize,
+                target=run_worker,
                 args=(
                     squeue,
                     i,

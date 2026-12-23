@@ -14,9 +14,10 @@ from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.gameweeks import get_gameweeks_array
 from airsenal.db.queries.tags import check_tag_valid
 from airsenal.db.session import session_scope
+from airsenal.entry.state import get_entry_start_gameweek
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.ingest.init_db import check_clean_db, make_init_db
-from airsenal.ingest.update import update_db
+from airsenal.ingest.init_db import check_clean_db, fill_database
+from airsenal.ingest.update import update_tables
 from airsenal.optimization.plan import Plan
 from airsenal.optimization.protocols import (
     SquadOptimizer,
@@ -30,13 +31,12 @@ from airsenal.optimization.squad_score import SquadScoringConfig
 from airsenal.optimization.transfer_optimizers import AutoOptimizer
 from airsenal.pipeline.settings import PipelineSettings, StaleDatabase
 from airsenal.prediction.points_models import build_points_model
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.protocols import PointsModel
-from airsenal.prediction.run import make_predictedscore_table
 from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import get_fetcher, require_fpl_team_id
 from airsenal.reporting.top_players import get_top_predicted_points
 from airsenal.squad.squad import Squad
-from airsenal.squad.state import get_entry_start_gameweek
 
 logger = get_logger(__name__)
 
@@ -83,7 +83,7 @@ class AIrsenalPipeline:
         self, gameweeks: list[int], dbsession: Session, tag_prefix: str = ""
     ) -> str:
         """Predict points for every player, and return the tag they are stored under."""
-        return make_predictedscore_table(
+        return predict_points(
             gameweeks=gameweeks,
             season=self.settings.season,
             tag_prefix=tag_prefix,
@@ -212,7 +212,7 @@ class AIrsenalPipeline:
         self._update_database(fpl_team_id, update_attributes, dbsession)
 
     def _create_database(self, fpl_team_id: int, dbsession: Session) -> None:
-        if not make_init_db(fpl_team_id, self.settings.database.seasons(), dbsession):
+        if not fill_database(fpl_team_id, self.settings.database.seasons(), dbsession):
             msg = "Problem setting up initial db"
             raise RuntimeError(msg)
 
@@ -220,7 +220,7 @@ class AIrsenalPipeline:
         self, fpl_team_id: int, attributes: bool, dbsession: Session
     ) -> None:
         try:
-            update_db(CURRENT_SEASON, attributes, fpl_team_id, dbsession)
+            update_tables(CURRENT_SEASON, attributes, fpl_team_id, dbsession)
         except RemoteError:
             logger.warning("Database update failed.", exc_info=True)
         else:

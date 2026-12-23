@@ -6,6 +6,7 @@ from airsenal.core.console import console
 from airsenal.core.logging import get_logger
 from airsenal.db.queries.teams import database_is_empty
 from airsenal.db.session import clean_database, session_scope
+from airsenal.entry.history import record_initial_squad_transactions
 from airsenal.game.season import CURRENT_SEASON, get_past_seasons, sort_seasons
 from airsenal.ingest.fifa_ratings import make_fifa_ratings_table
 from airsenal.ingest.fixtures import make_fixture_table
@@ -16,7 +17,6 @@ from airsenal.ingest.players import make_player_table
 from airsenal.ingest.results import make_result_table
 from airsenal.ingest.teams import make_team_table
 from airsenal.remote.fpl_api import get_fetcher
-from airsenal.squad.history import record_initial_squad_transactions
 
 logger = get_logger(__name__)
 
@@ -33,9 +33,10 @@ def check_clean_db(clean: bool, dbsession: Session) -> bool:
     return database_is_empty(dbsession)
 
 
-def make_init_db(
+def fill_database(
     fpl_team_id: int | None, seasons: list[str], dbsession: Session
 ) -> bool:
+    """Fill every table of an empty database, returning whether any data was added."""
     with console.status("Creating the database..."):
         seasons = sort_seasons(seasons)
         make_team_table(seasons=seasons, dbsession=dbsession)
@@ -74,7 +75,7 @@ def create_database(
         if continue_setup:
             past = get_past_seasons(n_previous)
             seasons = [CURRENT_SEASON, *past] if include_current_season else past
-            make_init_db(fpl_team_id, seasons, dbsession)
+            fill_database(fpl_team_id, seasons, dbsession)
         else:
             logger.info(
                 "AIrsenal database already exists. "

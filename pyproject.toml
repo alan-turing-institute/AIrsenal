@@ -199,6 +199,7 @@ layers = [
     "export",
     "ingest",
     "reporting",
+    "entry",
     "squad",
     "prediction",
     "db",
@@ -236,6 +237,13 @@ forbidden_modules = [
     "requests",
     "rich",
 ]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "The squad package does not use the FPL API"
+type = "forbidden"
+source_modules = ["airsenal.squad"]
+forbidden_modules = ["airsenal.remote"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

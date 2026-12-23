@@ -14,13 +14,11 @@ from sqlalchemy.orm import Session
 from airsenal.core.logging import get_logger
 from airsenal.db.models import Player
 from airsenal.db.queries.gameweeks import next_gameweek
-from airsenal.db.queries.players import get_player_from_api_id
 from airsenal.db.queries.scores import get_playerscores_for_player_gameweek
 from airsenal.db.session import get_session
 from airsenal.game.enums import Position
 from airsenal.game.scoring import SQUAD_SIZE
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
 from airsenal.squad.lineup import (
     choose_starting_eleven,
     formation_after,
@@ -34,7 +32,6 @@ from airsenal.squad.player import (
     bench_position,
 )
 from airsenal.squad.pricing import sell_price
-from airsenal.squad.state import get_bank
 
 logger = get_logger(__name__)
 
@@ -146,15 +143,13 @@ class Squad:
         player_id: int | str,
         price: int | None = None,
         gameweek: int | None = None,
-        use_api: bool = False,
         dbsession: Session | None = None,
     ) -> bool:
         """
         Remove a player, and add their selling price to the budget.
 
-        If `price` is not given, the selling price comes from the API, or is calculated
-        from the purchase price and the current price in the database if `use_api` is
-        False or the API is not available.
+        If `price` is not given, it is calculated from the purchase price and the
+        current price in the database.
         """
         gameweek = next_gameweek() if gameweek is None else gameweek
         dbsession = get_session(dbsession)
@@ -165,7 +160,6 @@ class Squad:
                 else:
                     self.budget += self.get_sell_price_for_player(
                         p,
-                        use_api=use_api,
                         gameweek=gameweek,
                         dbsession=dbsession,
                     )
@@ -185,9 +179,7 @@ class Squad:
     def get_sell_price_for_player(
         self,
         player: SquadPlayer | int,
-        use_api: bool = False,
         gameweek: int | None = None,
-        fetcher: FPLDataFetcher | None = None,
         dbsession: Session | None = None,
     ) -> int:
         """The selling price of one of this squad's players in a gameweek."""
@@ -195,11 +187,9 @@ class Squad:
             player = self.get_player_from_id(player)
         return sell_price(
             player,
-            use_api=use_api,
             gameweek=gameweek,
             season=self.season,
             dbsession=dbsession,
-            fetcher=fetcher,
         )
 
     def can_add(
@@ -396,50 +386,13 @@ class Squad:
                         break
         return total_points
 
-    def sale_value(self, gameweek: int, use_api: bool) -> int:
+    def sale_value(self, gameweek: int) -> int:
+        """The money in the bank if every player was sold."""
         total_value = self.budget  # initialise total to amount in the bank
         for p in self.players:
-            total_value += self.get_sell_price_for_player(
-                p,
-                use_api=use_api,
-                gameweek=gameweek,
-            )
+            total_value += self.get_sell_price_for_player(p, gameweek=gameweek)
         return total_value
 
     def sort(self) -> None:
         """Sort the squad by position, then by purchase price."""
         self.players.sort(key=lambda p: (p.position, -p.purchase_price))
-
-
-def get_current_squad_from_api(
-    *,
-    gameweek: int | None = None,
-    fpl_team_id: int,
-    fetcher: FPLDataFetcher | None = None,
-) -> Squad:
-    """
-    The entry's current squad and bank, from the FPL API.
-
-    Requires the data fetcher to be logged in.
-    """
-    fetcher = fetcher if fetcher is not None else get_fetcher()
-    gameweek = next_gameweek() if gameweek is None else gameweek
-    picks = fetcher.get_current_picks(fpl_team_id)
-
-    squad = Squad(season=CURRENT_SEASON)
-    for p in picks.values():
-        player = get_player_from_api_id(p["element"])
-        if not player:
-            continue
-        squad.add_player(
-            player,
-            price=p["purchase_price"],
-            gameweek=gameweek,
-            check_budget=False,
-            check_team=False,
-        )
-    squad.budget = get_bank(
-        fpl_team_id=fpl_team_id, season=CURRENT_SEASON, fetcher=fetcher
-    )
-
-    return squad

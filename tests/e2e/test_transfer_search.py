@@ -26,12 +26,12 @@ from airsenal.optimization.squad_optimizers import (
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
 from airsenal.optimization.transfer_optimizers import TreeSearchConfig
-from airsenal.optimization.transfer_optimizers.tree_search import optimize
+from airsenal.optimization.transfer_optimizers.tree_search import run_worker
 from airsenal.prediction.player_models import (
     build_player_model,
 )
 from airsenal.prediction.points_models import ComponentPointsModel
-from airsenal.prediction.run import make_predictedscore_table
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.team_models import (
     build_team_model,
 )
@@ -43,7 +43,7 @@ SEARCH_GAMEWEEKS = FUTURE_GAMEWEEKS[:2]
 
 @pytest.fixture(scope="module")
 def tag(pipeline_db):
-    return make_predictedscore_table(
+    return predict_points(
         gameweeks=FUTURE_GAMEWEEKS,
         season=SEASON,
         points_model=ComponentPointsModel(
@@ -71,7 +71,7 @@ def grow_tree(request, config):
     work: CustomQueue = CustomQueue()
     finished: queue_module.Queue = queue_module.Queue()
     worker = threading.Thread(
-        target=optimize, args=(work, 0, finished, request, config), daemon=True
+        target=run_worker, args=(work, 0, finished, request, config), daemon=True
     )
     worker.start()
     # the root node, which adds the first gameweek's moves to the queue

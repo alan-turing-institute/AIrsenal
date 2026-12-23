@@ -2,8 +2,8 @@
 
 import pytest
 
+from airsenal.entry import state
 from airsenal.remote.errors import RemoteConnectionError, RemoteHTTPError
-from airsenal.squad import state
 
 
 def test_tries_next_gameweek_if_missing(monkeypatch):
