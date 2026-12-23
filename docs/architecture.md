@@ -148,8 +148,10 @@ a row names a module that doesn't exist.
 | `ingest/players.py` | filling `player` |
 | `ingest/player_mappings.py` | filling `player_mapping`: alternative names for players |
 | `ingest/player_attributes.py` | filling `player_attributes`: price, team, position and availability per gameweek |
-| `ingest/player_risks.py` | filling `player_risk`: absences known in advance, from the FPL API or past seasons' absences |
+| `ingest/player_risks.py` | filling `player_risk`: absences known in advance, from the FPL API, its daily history or past seasons' absences |
+| `ingest/daily_history.py` | finding the daily snapshot files, packaged or downloaded |
 | `ingest/attributes_history.py` | reading the daily player attributes snapshots |
+| `ingest/risks_history.py` | reading the daily player risks snapshots |
 | `ingest/absences.py` | reading the packaged absences CSVs |
 | `ingest/fixtures.py` | filling `fixture` |
 | `ingest/results.py` | filling `result` |

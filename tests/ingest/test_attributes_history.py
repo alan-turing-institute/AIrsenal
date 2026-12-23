@@ -12,7 +12,7 @@ import pytest
 
 from airsenal.db.models import Player
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.ingest import attributes_history
+from airsenal.ingest import attributes_history, daily_history
 from airsenal.ingest.attributes_history import (
     ATTRIBUTES_HISTORY_FIRST_SEASON,
     Availability,
@@ -179,9 +179,9 @@ class TestLoading:
                 path = tmp_path / f"player_attributes_history_{season}.csv"
                 write(path, "packaged")
             monkeypatch.setattr(
-                attributes_history, "data_file", lambda name: tmp_path / name
+                daily_history, "data_file", lambda name: tmp_path / name
             )
-            monkeypatch.setattr(attributes_history, "download_with_resume", download)
+            monkeypatch.setattr(daily_history, "download_with_resume", download)
 
         return setup
 

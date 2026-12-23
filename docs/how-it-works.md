@@ -44,8 +44,11 @@ The schema is defined with `sqlalchemy` in `airsenal.db.models`.
   the data the models are fitted to and are not given predictions.
 - **PlayerRisk** — things known in advance that will, or might, make a player miss a
   gameweek. For the current season these are the FPL API's `scout_risks`, such as a loanee
-  who can't face their parent club. For past seasons they are loan restrictions and
-  international tournaments from the packaged absences.
+  who can't face their parent club. The API removes them after the gameweek, so they are
+  also saved every day (`player_risks_history_yyyy.csv`, from gameweek 17 of 2627), and
+  the last ones saved before the deadline are used for past gameweeks. Before that, loan
+  restrictions are from the packaged absences, as are international tournaments in every
+  past season.
 - **PlayerScore** — per-match stats: points, goals, goals conceded, assists, bonus,
   minutes and others, including the expected goals and assists the FPL API has recorded
   since 2223, and whether the player started (`starts`) since 2526. Both xG models get a team's expected goals by summing its players' values.

@@ -168,8 +168,9 @@ isn't a later one. In that case the model is fitted to everyone in gameweek 1.
   tournaments. Both minutes models use these. FPL only flagged players going to the
   Africa Cup of Nations in gameweek 17 of 2526, so in gameweek 16 they were predicted
   about 50 minutes in each of the next two gameweeks. They played about one and none.
-  The FPL API gives loan restrictions for the current season. We don't know if it will
-  give tournaments. Past seasons use the packaged absences.
+  The FPL API gives loan restrictions, which have been saved every day since gameweek 17
+  of 2627. Gameweeks before that use the packaged absences in past seasons. We don't know
+  if the API will give tournaments, so those are always from the absences.
 - **Suspension risks**: players one yellow card from a suspension. This is worked out from
   their yellow cards rather than `PlayerRisk`, so it also works in past seasons. In
   gameweek 17 of 2627 the two agreed for all but one player.

@@ -42,8 +42,8 @@ def filled(monkeypatch, empty_db):
     )
     monkeypatch.setattr(
         init_db,
-        "fill_player_risks_from_absences",
-        fake("fill_player_risks_from_absences", None),
+        "fill_player_risks_for_past_season",
+        fake("fill_player_risks_for_past_season", None),
     )
     monkeypatch.setattr(
         init_db,
@@ -61,7 +61,7 @@ def test_every_table_is_filled(filled):
     seasons = [CURRENT_SEASON, *get_past_seasons(2)]
     assert filled == [
         *[(name, seasons) for name in TABLES],
-        *[("fill_player_risks_from_absences", s) for s in get_past_seasons(2)],
+        *[("fill_player_risks_for_past_season", s) for s in get_past_seasons(2)],
         ("fill_player_risks_from_api", CURRENT_SEASON),
         ("record_initial_squad_transactions", 42),
     ]
@@ -74,7 +74,7 @@ def test_past_seasons_do_not_use_the_api(filled):
     )
     assert filled == [
         *[(name, get_past_seasons(2)) for name in TABLES],
-        *[("fill_player_risks_from_absences", s) for s in get_past_seasons(2)],
+        *[("fill_player_risks_for_past_season", s) for s in get_past_seasons(2)],
     ]
 
 

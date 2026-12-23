@@ -347,9 +347,10 @@ class PlayerRisk(Base):
     """
     Something known in advance that will, or might, make a player miss a gameweek.
 
-    For the current season these are the FPL API's `scout_risks`, and for past seasons
-    they are from the packaged absences. Most suspension risks have no gameweek, as
-    they only mean the player is one yellow card from a suspension.
+    These are the FPL API's `scout_risks`, now or as saved each day at the time. Before
+    they were saved, and for international tournaments, they are from the packaged
+    absences. Most suspension risks have no gameweek, as they only mean the player is
+    one yellow card from a suspension.
     """
 
     __tablename__ = "player_risk"
