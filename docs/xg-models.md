@@ -711,10 +711,9 @@ Two things to note:
   They record what that combination scored, not what a default run scores.
 
 It's still not known whether `xg` picks better squads. Only `airsenal replay` can
-answer that, and one run per model isn't enough: the squad optimizer is a genetic
-algorithm whose random seed can't be set from the command line, so it needs enough
-repeated runs per season to see past the randomness. For now, the case for making it
-the default rests on the quality of its shares, which is what a player model predicts.
+answer that, and one season per model isn't enough: a season's points depend a lot on
+luck, so it needs enough seasons to see past it. For now, the case for making it the
+default rests on the quality of its shares, which is what a player model predicts.
 
 ### Not done
 

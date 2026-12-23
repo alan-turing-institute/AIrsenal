@@ -14,6 +14,7 @@ from airsenal.optimization.protocols import SquadRequest, TransferRequest
 from airsenal.optimization.squad_optimizers import (
     GeneticAlgorithmConfig,
     GeneticSquadOptimizer,
+    MILPSquadOptimizer,
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
 from airsenal.optimization.transfer_strategies import TRANSFER_STRATEGIES
@@ -131,20 +132,21 @@ def _rebuild_request(squad_optimizer=None, n_iterations=100):
     )
 
 
-def test_full_squad_uses_genetic_algorithm_by_default():
-    """The genetic algorithm is used if the request has no optimizer."""
+def test_full_squad_uses_exact_solver_by_default():
+    """The default squad optimizer is used if the request has no optimizer."""
     strategy = TRANSFER_STRATEGIES["full_squad"]()
-    assert isinstance(strategy._optimizer(_rebuild_request()), GeneticSquadOptimizer)
+    assert isinstance(strategy._optimizer(_rebuild_request()), MILPSquadOptimizer)
 
 
 def test_full_squad_uses_n_iterations():
     """
     Wildcards and free hits use the transfer search's number of iterations.
 
-    This sets the size of the search for the new squad.
+    This sets the size of the search for the new squad, if the squad optimizer has one.
     """
     strategy = TRANSFER_STRATEGIES["full_squad"]()
-    assert strategy.n_increments(_rebuild_request(n_iterations=9)) == 9
+    request = _rebuild_request(GeneticSquadOptimizer(), n_iterations=9)
+    assert strategy.n_increments(request) == 9
 
 
 def test_full_squad_n_increments_from_request_optimizer():

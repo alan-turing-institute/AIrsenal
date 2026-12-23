@@ -17,7 +17,7 @@ from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.scores import get_playerscores_for_player_gameweek
 from airsenal.db.session import get_session
 from airsenal.game.enums import Position
-from airsenal.game.scoring import SQUAD_SIZE
+from airsenal.game.scoring import MAX_PLAYERS_PER_CLUB, SQUAD_SIZE
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.squad.lineup import (
     choose_starting_eleven,
@@ -219,10 +219,10 @@ class Squad:
         return self.n_per_position[position] < TOTAL_PER_POSITION[position]
 
     def check_n_per_team(self, player: SquadPlayer) -> bool:
-        """Whether adding this player would keep the squad within 3 per club."""
+        """Whether adding this player would keep the squad within the limit per club."""
         return (
-            self.count_per_team[player.team] < 3
-            and max(self.count_per_team.values()) < 4
+            self.count_per_team[player.team] < MAX_PLAYERS_PER_CLUB
+            and max(self.count_per_team.values()) <= MAX_PLAYERS_PER_CLUB
         )
 
     def check_cost(self, player: SquadPlayer) -> bool:

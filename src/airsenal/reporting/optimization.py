@@ -61,6 +61,7 @@ def print_result_panel(
             f"Total Points Hits: -{points_hit}pts\n",
             style="red" if points_hit else None,
         )
+    if baseline_score is not None or chips:
         summary.append(
             f"Chips Played: {', '.join(chips) if chips else 'None'}\n",
             style="red" if chips else None,

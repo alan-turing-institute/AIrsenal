@@ -4,7 +4,6 @@ import pytest
 
 from airsenal.core.lookup import ConfigError
 from airsenal.optimization.squad_optimizers import (
-    DEFAULT_SQUAD_OPTIMIZER,
     GeneticAlgorithmConfig,
     build_squad_optimizer,
 )
@@ -94,13 +93,11 @@ def test_unused_transfer_optimizer_option_raises(name, flag):
 
 
 def test_genetic_algorithm_options():
-    optimizer = build_squad_optimizer(
-        DEFAULT_SQUAD_OPTIMIZER, n_generations=11, population_size=13
-    )
+    optimizer = build_squad_optimizer("genetic", n_generations=11, population_size=13)
     assert optimizer.config.n_generations == 11
     assert optimizer.config.population_size == 13
 
 
 def test_genetic_algorithm_default_options():
-    optimizer = build_squad_optimizer(DEFAULT_SQUAD_OPTIMIZER, n_generations=11)
+    optimizer = build_squad_optimizer("genetic", n_generations=11)
     assert optimizer.config.population_size == GeneticAlgorithmConfig().population_size

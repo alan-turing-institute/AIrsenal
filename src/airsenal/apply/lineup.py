@@ -19,7 +19,7 @@ from airsenal.db.queries.players import (
     require_player_from_api_id,
 )
 from airsenal.db.queries.tags import check_tag_valid, get_latest_prediction_tag
-from airsenal.entry.state import active_chip
+from airsenal.entry.chips import active_chip
 from airsenal.game.enums import Chip, Position
 from airsenal.game.mappings import api_names_by_chip
 from airsenal.remote.fpl_api import get_fetcher

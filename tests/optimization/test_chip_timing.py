@@ -9,16 +9,17 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from airsenal.entry import chips as entry_chips
 from airsenal.game.enums import Chip
 from airsenal.optimization import chip_timing
 from airsenal.optimization import run_transfers as rt
 from airsenal.optimization.chip_timing import (
     can_field_eleven,
-    chip_gameweeks,
     decide_chips,
+    gameweeks_from_decisions,
 )
 from airsenal.optimization.moves import ChipGameweeks
-from airsenal.remote.errors import RemoteError
+from tests.fake_chips import ChipFetcher
 
 POSITIONS = ["GKP"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
 CLUBS = [f"C{i:02d}" for i in range(20)]
@@ -174,6 +175,49 @@ def test_chip_is_played_if_others_would_expire(fixtures):
     assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN]
 
 
+def test_no_free_hit_straight_after_another(fixtures):
+    """A free hit in gameweek 19 rules out the second half's one in gameweek 20."""
+    for gameweek in (19, 20, 21):
+        fixtures[gameweek] = _blank({CLUBS[0], CLUBS[1]})
+
+    decisions = decide_chips(
+        _squad(), {Chip.FREE_HIT}, [19, 20, 21], "tag", season="2526"
+    )
+
+    chips = _chips(decisions)
+    assert chips[0] is Chip.FREE_HIT
+    assert chips[1] is not Chip.FREE_HIT
+    assert chips[2] is Chip.FREE_HIT
+
+
+@pytest.mark.parametrize(
+    ("doubled", "chip"),
+    [(CLUBS[:15], Chip.BENCH_BOOST), ([CLUBS[0]], Chip.TRIPLE_CAPTAIN)],
+)
+def test_new_squad_can_play_chip_in_first_gameweek(fixtures, doubled, chip):
+    fixtures[4] = _double(doubled)
+    decisions = decide_chips(
+        _squad(), ALL_CHIPS, [4, 5], "tag", season="2526", is_new_squad=True
+    )
+    assert _chips(decisions) == [chip, None]
+
+
+def test_new_squad_is_not_replaced_in_first_gameweek(fixtures):
+    fixtures[4] = fixtures[5] = _blank({CLUBS[0], CLUBS[1]})
+    decisions = decide_chips(
+        _squad(), ALL_CHIPS, [4, 5], "tag", season="2526", is_new_squad=True
+    )
+    assert _chips(decisions) == [None, Chip.FREE_HIT]
+
+
+def test_expiring_chips_with_new_squad(fixtures):
+    """There are four chips to play in three gameweeks, but two can't be first."""
+    decisions = decide_chips(
+        _squad(), ALL_CHIPS, [17, 18, 19], "tag", season="2526", is_new_squad=True
+    )
+    assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN, Chip.BENCH_BOOST, Chip.FREE_HIT]
+
+
 def test_only_wildcard_expires_mid_season_before_2526(fixtures):
     """The other chips can wait until the end of the season."""
     decisions = decide_chips(_squad(), ALL_CHIPS, [17, 18, 19], "tag", season="2425")
@@ -310,89 +354,12 @@ def test_chip_gameweeks_uses_first_gameweek_for_each_chip():
         (21, Chip.BENCH_BOOST, ""),
     ]
 
-    assert chip_gameweeks(decisions) == ChipGameweeks(wildcard=19, bench_boost=21)
+    assert gameweeks_from_decisions(decisions) == ChipGameweeks(
+        wildcard=19, bench_boost=21
+    )
 
 
 # ------------------------------------------ which chips are available
-
-
-class _Fetcher:
-    """An entry's chips, from the logged in API or its public history."""
-
-    def __init__(self, names=(), active=None, history=None, logged_in=True):
-        self.names = list(names)
-        self.active = active
-        self.history = history
-        self.logged_in = logged_in
-
-    def get_chips(self, fpl_team_id=None):  # noqa: ARG002
-        if not self.logged_in:
-            msg = "log in"
-            raise RemoteError(msg)
-        chips = [{"name": n, "status_for_entry": "available"} for n in self.names]
-        if self.active:
-            chips.append({"name": self.active, "status_for_entry": "active"})
-        return chips
-
-    def get_available_chips(self, fpl_team_id=None):
-        return [
-            chip["name"]
-            for chip in self.get_chips(fpl_team_id)
-            if chip["status_for_entry"] == "available"
-        ]
-
-    def get_fpl_team_history_data(self, fpl_team_id=None):  # noqa: ARG002
-        if self.history is None:
-            msg = "down"
-            raise RemoteError(msg)
-        return {"chips": self.history}
-
-
-def test_available_chips_from_api():
-    available = rt.available_chips(
-        ChipGameweeks(), 5, season="2526", fetcher=_Fetcher(["freehit", "3xc"])
-    )
-    assert available == {Chip.FREE_HIT, Chip.TRIPLE_CAPTAIN}
-
-
-def test_unknown_chip_is_ignored():
-    """A new type of chip must not stop every run from working."""
-    fetcher = _Fetcher(["mystery", "wildcard"])
-    available = rt.available_chips(ChipGameweeks(), 5, season="2526", fetcher=fetcher)
-    assert available == {Chip.WILDCARD}
-
-
-def test_available_chips_without_login():
-    """The chips already played are in the entry's public history."""
-    history = [{"event": 3, "name": "wildcard"}, {"event": 10, "name": "bboost"}]
-    fetcher = _Fetcher(history=history, logged_in=False)
-
-    assert rt.available_chips(ChipGameweeks(), 12, season="2526", fetcher=fetcher) == {
-        Chip.FREE_HIT,
-        Chip.TRIPLE_CAPTAIN,
-    }
-    assert (
-        rt.available_chips(ChipGameweeks(), 20, season="2526", fetcher=fetcher)
-        == ALL_CHIPS
-    )
-
-
-def test_no_chips_available_if_api_is_down():
-    """Don't suggest a chip that might have been used."""
-    fetcher = _Fetcher(logged_in=False)
-    available = rt.available_chips(ChipGameweeks(), 5, season="2526", fetcher=fetcher)
-    assert available == frozenset()
-
-
-def test_available_chips_from_chips_played():
-    chips = ChipGameweeks(played=((3, Chip.WILDCARD), (10, Chip.BENCH_BOOST)))
-
-    assert rt.available_chips(chips, 12, season="2526") == {
-        Chip.FREE_HIT,
-        Chip.TRIPLE_CAPTAIN,
-    }
-    # there is a new set of chips for the second half
-    assert rt.available_chips(chips, 20, season="2526") == ALL_CHIPS
 
 
 def test_heuristic_keeps_chips_already_played(fixtures):
@@ -419,8 +386,8 @@ def test_heuristic_plays_chip_already_active(
     It is only active in the next gameweek, not the first of a later window.
     """
     fixtures[4] = _blank({CLUBS[0], CLUBS[1]})
-    monkeypatch.setattr(rt, "next_gameweek", lambda: next_gameweek)
-    fetcher = _Fetcher(["freehit"], active="bboost")
+    monkeypatch.setattr(entry_chips, "next_gameweek", lambda: next_gameweek)
+    fetcher = ChipFetcher(["freehit"], active="bboost")
 
     decided = rt._chips_by_heuristic(
         ChipGameweeks(heuristic=True),

@@ -284,7 +284,7 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/squad.py` | `Squad.get_actual_points` | `squad/squad.py::Squad.get_actual_points` | same name |
 | `airsenal/framework/squad.py` | `Squad.sale_value` | `squad/squad.py::Squad.sale_value` | same name |
 | `airsenal/framework/squad.py` | `get_current_squad_from_api` | `entry/state.py::get_current_squad_from_api` | same name |
-| `airsenal/framework/transaction_utils.py` | `free_hit_used_in_gameweek` | `entry/state.py::chip_used_in_gameweek` | generalised to any chip |
+| `airsenal/framework/transaction_utils.py` | `free_hit_used_in_gameweek` | `entry/chips.py::chip_used_in_gameweek` | generalised to any chip |
 | `airsenal/framework/transaction_utils.py` | `count_transactions` | `db/queries/transactions.py::count_transactions` | same name |
 | `airsenal/framework/transaction_utils.py` | `transaction_exists` | `db/queries/transactions.py::transaction_exists` | same name |
 | `airsenal/framework/transaction_utils.py` | `add_transaction` | `db/queries/transactions.py::add_transaction` | same name |

@@ -169,11 +169,11 @@ def test_search_uses_chips_from_heuristic(monkeypatch, fill_players):
     """The search must play the heuristic's chips, and knows which have been used."""
     decided = []
 
-    def decide_chips(squad, available, gameweeks, tag, season=None, active=None):
+    def heuristic(squad, available, gameweeks, tag, season=None, active=None):
         decided.append(available)
-        return [(1, None, ""), (2, Chip.FREE_HIT, "a blank")]
+        return ChipGameweeks(free_hit=2)
 
-    monkeypatch.setattr(rt, "decide_chips", decide_chips)
+    monkeypatch.setattr(rt, "heuristic_chip_gameweeks", heuristic)
     plan = Plan(root_gameweek=1, outcomes=(_outcome(1, GameweekMove(1), (0,), (30,)),))
     optimizer = RecordingOptimizer(plan)
     played = ((1, Chip.WILDCARD),)

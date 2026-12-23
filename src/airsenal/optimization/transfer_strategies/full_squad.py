@@ -14,7 +14,7 @@ from airsenal.optimization.protocols import (
     TransferRequest,
     progress_total,
 )
-from airsenal.optimization.squad_optimizers import GeneticSquadOptimizer
+from airsenal.optimization.squad_optimizers import build_squad_optimizer
 
 
 class FullSquadStrategy:
@@ -23,7 +23,7 @@ class FullSquadStrategy:
     @staticmethod
     def _optimizer(request: TransferRequest) -> SquadOptimizer:
         """The whole-squad optimizer set in the request, or the default."""
-        return request.squad_optimizer or GeneticSquadOptimizer()
+        return request.squad_optimizer or build_squad_optimizer()
 
     def n_increments(self, request: TransferRequest) -> int:
         return (

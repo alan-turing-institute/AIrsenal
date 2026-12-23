@@ -243,13 +243,26 @@ def test_points_include_chip_played(chip, expected_flags):
     assert row.chip_played == (str(chip) if chip else None)
 
 
-def test_no_chip_if_gameweek_has_no_plan():
-    """There is no plan, so no chip, when building a new squad."""
-    squad = ChipRecordingSquad()
-    row = _gameweek_outcome("tag", 1, squad, None, "2526")
+def test_chip_played_with_new_squad(pipeline_db, tmp_path):
+    """A chip played in the first gameweek is recorded, and can't be played again."""
+    optimizer = WildcardWheneverAllowed()
+    pipeline = replace(
+        _pipeline(chips=ChipGameweeks(bench_boost=FIRST_GAMEWEEK)),
+        transfer_optimizer=optimizer,
+    )
 
-    assert squad.actual_calls == [(False, False)]
-    assert row.chip_played is None
+    result = replay_season(
+        pipeline,
+        ReplaySettings(
+            gameweek_start=FIRST_GAMEWEEK,
+            gameweek_end=LAST_GAMEWEEK,
+            tag_prefix="test_replay_first_chip",
+            output_dir=tmp_path,
+        ),
+    )
+
+    assert result.gameweeks[0].chip_played == "bench_boost"
+    assert optimizer.requests[0].chips_played == ((FIRST_GAMEWEEK, Chip.BENCH_BOOST),)
 
 
 class WildcardWheneverAllowed:

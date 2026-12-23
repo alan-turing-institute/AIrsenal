@@ -12,9 +12,9 @@ from airsenal.db.queries.transactions import (
     transaction_exists,
 )
 from airsenal.db.session import get_session
+from airsenal.entry.chips import chip_used_in_gameweek
 from airsenal.entry.pricing import set_selling_prices
 from airsenal.entry.state import (
-    chip_used_in_gameweek,
     get_current_squad_from_api,
     get_entry_start_gameweek,
     get_players_for_gameweek,

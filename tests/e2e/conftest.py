@@ -9,10 +9,11 @@ seasons to fit the models, and three future gameweeks to predict. Nothing is ran
 the database is always the same.
 """
 
+import random
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from airsenal.db.models import (
@@ -21,6 +22,7 @@ from airsenal.db.models import (
     Fixture,
     Player,
     PlayerAttributes,
+    PlayerPrediction,
     PlayerScore,
     Result,
     Team,
@@ -43,6 +45,8 @@ PAST_SEASONS = sort_seasons(get_past_seasons(2), desc=False)
 TEAMS = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"]
 GAMEWEEKS_PER_PAST_SEASON = 8
 FUTURE_GAMEWEEKS = [1, 2, 3]
+# The predictions added by the `random_predictions` fixture.
+RANDOM_POINTS_TAG = "random_points"
 
 # Enough players in each position for a legal squad (2/5/5/3) and transfers, with no
 # more than three players per team.
@@ -253,6 +257,40 @@ def pipeline_db(tmp_path_factory):
             yield session
     finally:
         configure_database(None)
+
+
+@pytest.fixture(scope="module")
+def random_predictions(pipeline_db):
+    """Different predicted points for every player and gameweek, with some zeros."""
+    rng = random.Random(1)
+    fixtures = pipeline_db.scalars(
+        select(Fixture).where(Fixture.season == SEASON)
+    ).all()
+    teams = dict(
+        pipeline_db.execute(
+            select(PlayerAttributes.player_id, PlayerAttributes.team).where(
+                PlayerAttributes.season == SEASON, PlayerAttributes.gameweek == 1
+            )
+        ).all()
+    )
+    for player_id in pipeline_db.scalars(select(Player.player_id)).all():
+        for fixture in fixtures:
+            if teams[player_id] in (fixture.home_team, fixture.away_team):
+                pipeline_db.add(
+                    PlayerPrediction(
+                        player_id=player_id,
+                        fixture_id=fixture.fixture_id,
+                        predicted_points=max(0, rng.uniform(-1, 8)),
+                        tag=RANDOM_POINTS_TAG,
+                    )
+                )
+    pipeline_db.commit()
+    yield pipeline_db
+    # other tests use the same database
+    pipeline_db.execute(
+        delete(PlayerPrediction).where(PlayerPrediction.tag == RANDOM_POINTS_TAG)
+    )
+    pipeline_db.commit()
 
 
 # MCMC takes minutes with the default number of samples. These tests only check that the

@@ -131,7 +131,8 @@ a row names a module that doesn't exist.
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
 | `squad/lineup.py` | choosing the starting eleven, bench order and captain |
 | `squad/pricing.py` | how players' selling prices are calculated |
-| `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, players and chips by gameweek |
+| `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, and players by gameweek |
+| `entry/chips.py` | the chips the user's entry has played, has left, or has activated |
 | `entry/history.py` | the user's transaction history, rebuilt from the FPL API, and the squad it gives |
 | `entry/pricing.py` | the selling prices of the user's players, from the FPL API |
 | `reporting/top_players.py` | the top predicted players, as tables and Discord posts |
@@ -165,11 +166,12 @@ a row names a module that doesn't exist.
 | `optimization/squad_score.py` | a squad's score over several gameweeks, and `SquadScoringConfig` |
 | `optimization/chip_timing.py` | the rules that decide chip gameweeks for `--chip-heuristic` |
 | `optimization/run_transfers.py` | running a transfer search: everything around the algorithm |
-| `optimization/run_squad.py` | running a from-scratch squad build |
+| `optimization/new_squad_plan.py` | picking a new squad and when to play each chip, using any squad optimizer |
+| `optimization/run_squad.py` | running a from-scratch squad build: reporting and saving the result |
 | `optimization/persist.py` | writing a plan to the `optimization_run`, `transfer_suggestion` and `transaction` tables |
 | `optimization/transfer_optimizers/` | one module per whole-window search |
 | `optimization/transfer_strategies/` | one module per way of choosing a gameweek's transfers |
-| `optimization/squad_optimizers/` | one module per whole-squad builder |
+| `optimization/squad_optimizers/` | one module per whole-squad builder: an exact solver (`milp.py`, the default), and a genetic algorithm |
 | `apply/transfers.py` | posting the suggested transfers, and `build_transfer_payload` for checking them without posting |
 | `apply/lineup.py` | posting the starting eleven, captain and bench order, and any bench boost or triple captain |
 | `apply/chips.py` | which chip to send with the transfers or lineup, keeping one that is already active |

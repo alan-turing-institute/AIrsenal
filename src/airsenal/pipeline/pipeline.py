@@ -26,7 +26,7 @@ from airsenal.optimization.protocols import (
 )
 from airsenal.optimization.run_squad import build_new_squad
 from airsenal.optimization.run_transfers import run_optimization
-from airsenal.optimization.squad_optimizers import GeneticSquadOptimizer
+from airsenal.optimization.squad_optimizers import build_squad_optimizer
 from airsenal.optimization.squad_score import SquadScoringConfig
 from airsenal.optimization.transfer_optimizers import AutoOptimizer
 from airsenal.pipeline.settings import PipelineSettings, StaleDatabase
@@ -51,7 +51,7 @@ class AIrsenalPipeline:
 
     points_model: PointsModel = field(default_factory=build_points_model)
     transfer_optimizer: TransferOptimizer = field(default_factory=AutoOptimizer)
-    squad_optimizer: SquadOptimizer = field(default_factory=GeneticSquadOptimizer)
+    squad_optimizer: SquadOptimizer = field(default_factory=build_squad_optimizer)
     constraints: TransferConstraints = field(default_factory=TransferConstraints)
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)
     settings: PipelineSettings = field(default_factory=PipelineSettings)
@@ -97,12 +97,11 @@ class AIrsenalPipeline:
         tag: str,
         fpl_team_id: int,
         is_replay: bool = False,
-    ) -> tuple[Squad, Plan | None]:
+    ) -> tuple[Squad, Plan]:
         """
         Choose a squad: build one from scratch, or transfer into the current one.
 
-        Returns the squad and the plan that produced it, or None for the plan when
-        the squad was built from scratch.
+        Returns the squad for the first gameweek, and the plan for every gameweek.
         """
         self._require_predictions(gameweeks, tag)
         set_multiprocessing_start_method()
@@ -118,7 +117,7 @@ class AIrsenalPipeline:
                 remove_zero=self.settings.remove_zero_points_players,
                 chips=self.settings.chips,
                 is_replay=is_replay,
-            ), None
+            )
 
         logger.info("[bold]Optimising Transfers[/bold]")
         return run_optimization(

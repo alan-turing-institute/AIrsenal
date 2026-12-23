@@ -256,7 +256,7 @@ NGenerations = Annotated[
     int | None,
     typer.Option(
         min=1,
-        help="Genetic algorithm generations.",
+        help="Generations, for the genetic squad optimizer.",
         rich_help_panel=OPTIMISATION,
     ),
 ]
@@ -265,7 +265,7 @@ PopulationSize = Annotated[
     int | None,
     typer.Option(
         min=1,
-        help="Candidate squads per generation.",
+        help="Squads per generation, for the genetic squad optimizer.",
         rich_help_panel=OPTIMISATION,
     ),
 ]
@@ -275,8 +275,9 @@ NIterations = Annotated[
     typer.Option(
         min=1,
         help=(
-            "How hard to search when rebuilding a squad. Defaults to the "
-            "optimizer's own value."
+            "How hard to search for three or more transfers, or for a wildcard or "
+            "free hit with the genetic squad optimizer. Defaults to the optimizer's "
+            "own value."
         ),
         rich_help_panel=OPTIMISATION,
     ),
