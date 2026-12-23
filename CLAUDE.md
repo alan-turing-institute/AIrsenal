@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 AIrsenal is a machine learning package for optimizing Fantasy Premier League (FPL) team
 selection and transfer decisions. It uses statistical models to predict player/team
-performance, a tree search over each gameweek's transfers to optimize them, and a DEAP
-genetic algorithm for initial whole-squad selection — all under FPL constraints (budget,
-squad size, position limits, chips, etc.).
+performance, a tree search over each gameweek's transfers to optimize them, and integer
+programming for whole-squad selection — all under FPL constraints (budget, squad size,
+position limits, chips, etc.).
 
 ## Read these first
 

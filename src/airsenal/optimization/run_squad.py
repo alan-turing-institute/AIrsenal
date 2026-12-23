@@ -18,7 +18,7 @@ from airsenal.optimization.protocols import (
     SquadRequest,
     progress_total,
 )
-from airsenal.optimization.squad_optimizers import GeneticSquadOptimizer
+from airsenal.optimization.squad_optimizers import build_squad_optimizer
 from airsenal.optimization.squad_score import (
     SquadScoringConfig,
     get_discounted_squad_score,
@@ -56,7 +56,7 @@ def build_new_squad(
     chips: ChipGameweeks | None = None,
 ) -> Squad:
     if optimizer is None:
-        optimizer = GeneticSquadOptimizer()
+        optimizer = build_squad_optimizer()
     scoring = scoring if scoring is not None else SquadScoringConfig()
     sub_weights = scoring.sub_weights
     with progress_bar(transient=True) as progress:

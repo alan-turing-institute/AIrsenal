@@ -58,7 +58,11 @@ def test_transfer_options_are_used():
     pipeline = build_pipeline(
         PipelineSettings(),
         transfers=TransferOptions(
-            n_free_transfers=3, max_hit=4, wildcard_gameweek=7, n_generations=11
+            n_free_transfers=3,
+            max_hit=4,
+            wildcard_gameweek=7,
+            squad_optimizer="genetic",
+            n_generations=11,
         ),
     )
     assert pipeline.settings.n_free_transfers == 3

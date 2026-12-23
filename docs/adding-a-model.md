@@ -10,7 +10,7 @@ AIrsenalPipeline(
         minutes_model=build_minutes_model("recent"),
     ),
     transfer_optimizer=TreeSearchOptimizer(),
-    squad_optimizer=GeneticSquadOptimizer(),
+    squad_optimizer=MILPSquadOptimizer(),
     settings=PipelineSettings(...),
 ).run()
 ```
@@ -395,9 +395,6 @@ so changes to the search can be measured in the same way as changes to a model.
 The default transfer optimizer, `auto`, searches the whole plan tree when it is small
 and uses MCTS once the tree has more than twice as many nodes as the MCTS budget
 (`--max-expansions`), which is about from a six-gameweek window on. To compare the
-two searches on the same window, name each with `--transfer-optimizer`. A replay's
-first squad is built from scratch by the genetic algorithm, so two replays start
-from different squads. With `--squad-optimizer milp`, they start from the same squad
-if their predictions are the same. Otherwise, to compare searches, resume both from the
-same squad with `--resume --gameweek-start 2`, each on a copy of a database that holds
-only that replay's first-gameweek transactions.
+two searches on the same window, name each with `--transfer-optimizer`. Replays with the
+same predictions start from the same squad, so any difference is due to the search. This
+isn't true with `--squad-optimizer genetic`, as it is random.

@@ -17,7 +17,7 @@ from airsenal.optimization.squad_optimizers.genetic import (
 )
 from airsenal.optimization.squad_optimizers.milp import MILPConfig, MILPSquadOptimizer
 
-DEFAULT_SQUAD_OPTIMIZER = "genetic"
+DEFAULT_SQUAD_OPTIMIZER = "milp"
 
 
 def _genetic(
@@ -36,7 +36,8 @@ def _milp(
 ) -> MILPSquadOptimizer:
     if n_generations is not None or population_size is not None:
         msg = (
-            "--n-generations and --population-size only apply to the genetic algorithm"
+            "--n-generations and --population-size only apply to the genetic "
+            "algorithm: add --squad-optimizer genetic to use it"
         )
         raise ConfigError(msg)
     return MILPSquadOptimizer()

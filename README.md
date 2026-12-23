@@ -228,7 +228,7 @@ Note that `airsenal optimize transfers` should only be used for transfer suggest
 airsenal optimize squad --n-gameweeks 3
 ```
 
-This uses a genetic algorithm by default. Add `--squad-optimizer milp` to use an exact solver instead, which finds the squad with the highest predicted score. The option also applies to wildcards and free hits in `airsenal optimize transfers`.
+This uses an exact solver to find the squad with the highest predicted score. Add `--squad-optimizer genetic` to use a genetic algorithm instead. The option also applies to wildcards and free hits in `airsenal optimize transfers`.
 
 ### 5. Apply Transfers and Lineup
 
