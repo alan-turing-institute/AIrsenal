@@ -169,7 +169,7 @@ a row names a module that doesn't exist.
 | `optimization/persist.py` | writing a plan to the `optimization_run`, `transfer_suggestion` and `transaction` tables |
 | `optimization/transfer_optimizers/` | one module per whole-window search |
 | `optimization/transfer_strategies/` | one module per way of choosing a gameweek's transfers |
-| `optimization/squad_optimizers/` | one module per whole-squad builder |
+| `optimization/squad_optimizers/` | one module per whole-squad builder: a genetic algorithm (the default), and an exact solver (`milp.py`) |
 | `apply/transfers.py` | posting the suggested transfers, and `build_transfer_payload` for checking them without posting |
 | `apply/lineup.py` | posting the starting eleven, captain and bench order, and any bench boost or triple captain |
 | `apply/chips.py` | which chip to send with the transfers or lineup, keeping one that is already active |

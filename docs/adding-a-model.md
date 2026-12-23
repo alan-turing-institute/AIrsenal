@@ -397,6 +397,7 @@ and uses MCTS once the tree has more than twice as many nodes as the MCTS budget
 (`--max-expansions`), which is about from a six-gameweek window on. To compare the
 two searches on the same window, name each with `--transfer-optimizer`. A replay's
 first squad is built from scratch by the genetic algorithm, so two replays start
-from different squads. To compare searches, resume both from the same squad with
-`--resume --gameweek-start 2`, each on a copy of a database that holds only that
-replay's first-gameweek transactions.
+from different squads. With `--squad-optimizer milp`, they start from the same squad
+if their predictions are the same. Otherwise, to compare searches, resume both from the
+same squad with `--resume --gameweek-start 2`, each on a copy of a database that holds
+only that replay's first-gameweek transactions.
