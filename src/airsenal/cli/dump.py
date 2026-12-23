@@ -6,6 +6,7 @@ from airsenal.cli import options
 from airsenal.export.api_dump import dump_api
 from airsenal.export.attributes import save_attributes
 from airsenal.export.db_dump import dump_db
+from airsenal.export.risks import save_risks
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.remote.transfermarkt import scrape_transfermarkt
 
@@ -38,3 +39,9 @@ def transfermarkt(
 def attributes() -> None:
     """Append the current player attributes to the packaged history file."""
     save_attributes()
+
+
+@app.command()
+def risks() -> None:
+    """Append the current player risks to the packaged history file."""
+    save_risks()
