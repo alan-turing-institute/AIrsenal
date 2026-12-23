@@ -79,6 +79,7 @@ class FakeFPL:
             for i, position in enumerate(TEAM_SHAPE):
                 self.add_player(f"Team{team}", f"{position}{i}", team, position)
         self.squad = self._first_squad()
+        self.purchase_prices = {e: self.elements[e]["now_cost"] for e in self.squad}
         self.picks = {gw: list(self.squad) for gw in range(entry_start, next_gameweek)}
 
     def new_auth(self, logged_in=True):
@@ -112,14 +113,24 @@ class FakeFPL:
         }
         return api_id
 
+    def change_price(self, api_id, change):
+        self.elements[api_id]["now_cost"] += change
+        self.elements[api_id]["cost_change_start"] += change
+
+    def selling_price(self, api_id):
+        """What the entry can sell a player for: they keep half of any rise."""
+        bought, now = self.purchase_prices[api_id], self.elements[api_id]["now_cost"]
+        return bought + (now - bought) // 2 if now > bought else now
+
     def make_transfer(self, element_out, element_in):
         """Make a transfer for the next gameweek, on the FPL website."""
         self.squad[self.squad.index(element_out)] = element_in
+        self.purchase_prices[element_in] = self.elements[element_in]["now_cost"]
         self.transfers.append(
             {
                 "event": self.next_gameweek,
                 "element_out": element_out,
-                "element_out_cost": self.elements[element_out]["now_cost"],
+                "element_out_cost": self.selling_price(element_out),
                 "element_in": element_in,
                 "element_in_cost": self.elements[element_in]["now_cost"],
                 "time": f"transfer {len(self.transfers)}",
@@ -287,8 +298,8 @@ class FakeFPL:
                 {
                     "element": e,
                     "position": i,
-                    "purchase_price": self.elements[e]["now_cost"],
-                    "selling_price": self.elements[e]["now_cost"],
+                    "purchase_price": self.purchase_prices[e],
+                    "selling_price": self.selling_price(e),
                 }
                 for i, e in enumerate(self.squad, start=1)
             ],

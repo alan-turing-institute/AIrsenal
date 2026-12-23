@@ -39,6 +39,7 @@ class DummyPlayer:
         self.position = position
         self.team = f"DUMMY_TEAM_{player_id}"
         self.purchase_price = 0
+        self.selling_price = None
         self.is_starting = True
         self.is_captain = False
         self.is_vice_captain = False

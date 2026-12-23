@@ -33,7 +33,7 @@ CHIP_LITERAL_EXEMPT = {
 }
 
 # banned name -> what to use instead
-BANNED_PARAMETERS = {
+BANNED_NAMES = {
     "gw_range": "gameweeks",
     "gameweek_range": "gameweeks",
     "weeks_ahead": "n_gameweeks",
@@ -54,7 +54,7 @@ def squashed(name):
 
 # Other ways to write the same names are also banned, such as `weeks_ahead`,
 # `WeeksAhead` and `--weeks-ahead`.
-BANNED_SPELLINGS = {squashed(old): new for old, new in BANNED_PARAMETERS.items()}
+BANNED_SPELLINGS = {squashed(old): new for old, new in BANNED_NAMES.items()}
 
 
 def source_files():
@@ -75,18 +75,6 @@ def parameters_of(node):
     for arg in (args.vararg, args.kwarg):
         if arg is not None:
             yield arg
-
-
-@pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
-def test_no_banned_parameter_names(path):
-    offenders = [
-        f"{path.relative_to(SRC)}:{arg.lineno} {node.name}({arg.arg}=...) "
-        f"- use {BANNED_PARAMETERS[arg.arg]}"
-        for node in functions_in(path)
-        for arg in parameters_of(node)
-        if arg.arg in BANNED_PARAMETERS
-    ]
-    assert not offenders, "\n".join(offenders)
 
 
 # Gameweek is always written in full, such as `gameweek`, `n_gameweeks`,
@@ -141,11 +129,11 @@ def names_and_parameters(path):
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(SRC)))
 def test_no_banned_names(path):
-    """Banned names can't be used for anything, including types and options."""
+    """Banned names can't be used for anything, including parameters and options."""
     offenders = [
         f"{path.relative_to(SRC)}:{lineno} {name} "
         f"- use {BANNED_SPELLINGS[squashed(name)]}"
-        for name, lineno in named_nodes(ast.parse(path.read_text()))
+        for name, lineno in names_and_parameters(path)
         if squashed(name) in BANNED_SPELLINGS
     ]
     assert not offenders, "\n".join(offenders)

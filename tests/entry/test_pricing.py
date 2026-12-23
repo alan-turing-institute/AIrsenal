@@ -6,8 +6,13 @@ from types import SimpleNamespace
 import pytest
 
 from airsenal.entry import pricing
-from airsenal.entry.pricing import entry_sell_price, selling_price_from_api
+from airsenal.entry.pricing import (
+    entry_sell_price,
+    selling_price_from_api,
+    set_selling_prices,
+)
 from airsenal.game.season import CURRENT_SEASON
+from airsenal.remote.errors import RemoteError
 
 
 class _Recorder(logging.Handler):
@@ -107,3 +112,47 @@ def test_entry_sell_price(monkeypatch, picks, expected):
     price = entry_sell_price(player, season=CURRENT_SEASON, fetcher=fetcher)
 
     assert price == expected
+
+
+@pytest.mark.parametrize(
+    ("picks", "summary", "expected"),
+    [
+        # both players' selling prices are in the API
+        ({7: {"selling_price": 62}, 8: {"selling_price": 41}}, None, [62, 41]),
+        # one is missing, so use half the rise in their current price
+        ({7: {"selling_price": 62}}, {8: {"now_cost": 65}}, [62, 57]),
+        # no login
+        (None, {7: {"now_cost": 48}, 8: {"now_cost": 65}}, [48, 57]),
+        # no API, so they are left for the squad to calculate from the database
+        (None, None, [None, None]),
+    ],
+)
+def test_set_selling_prices(monkeypatch, picks, summary, expected):
+    """Each API request is made once at most, even if it fails."""
+    requests = []
+
+    def respond(name, response):
+        requests.append(name)
+        if response is None:
+            raise RemoteError(name)
+        return response
+
+    fetcher = SimpleNamespace(
+        get_current_picks=lambda _team_id: respond("picks", picks),
+        get_player_summary_data=lambda: respond("summary", summary),
+    )
+    monkeypatch.setattr(
+        pricing,
+        "get_player",
+        lambda player_id, **_: SimpleNamespace(fpl_api_id=player_id),
+    )
+    players = [
+        SimpleNamespace(player_id=api_id, purchase_price=50, selling_price=None)
+        for api_id in (7, 8)
+    ]
+    squad = SimpleNamespace(players=players, season=CURRENT_SEASON)
+
+    set_selling_prices(squad, fpl_team_id=1, fetcher=fetcher)
+
+    assert [p.selling_price for p in players] == expected
+    assert len(requests) == len(set(requests))

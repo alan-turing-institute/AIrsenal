@@ -7,11 +7,67 @@ from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player
 from airsenal.db.session import get_session
 from airsenal.game.season import CURRENT_SEASON
+from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
 from airsenal.squad.player import SquadPlayer
 from airsenal.squad.pricing import sell_price
+from airsenal.squad.squad import Squad
 
 logger = get_logger(__name__)
+
+
+def set_selling_prices(
+    squad: Squad,
+    *,
+    fpl_team_id: int,
+    fetcher: FPLDataFetcher,
+    dbsession: Session | None = None,
+) -> None:
+    """
+    Set the `selling_price` of each player in the entry's squad from the FPL API.
+
+    Players without a selling price in the API, e.g. if not logged in, have it
+    calculated from their current price in the API. If that is not available either
+    their `selling_price` is None, so the squad uses their price in the database.
+    """
+    api_ids = {}
+    for player in squad.players:
+        player_db = get_player(player.player_id, dbsession=dbsession)
+        api_ids[player.player_id] = player_db.fpl_api_id if player_db else None
+
+    # Each request is only made once, not for every player, as failed requests are slow.
+    try:
+        picks = fetcher.get_current_picks(fpl_team_id)
+    except RemoteError:
+        logger.warning(
+            "Failed to get selling prices from a logged in API. Will calculate them "
+            "from the players' current prices instead."
+        )
+        picks = {}
+    for player in squad.players:
+        pick = picks.get(api_ids[player.player_id], {})
+        player.selling_price = pick.get("selling_price")
+
+    unpriced = [p for p in squad.players if p.selling_price is None]
+    if not unpriced:
+        return
+    try:
+        summary = fetcher.get_player_summary_data()
+    except RemoteError:
+        logger.warning(
+            "Failed to get current prices from the API. Will use the latest prices in "
+            "the database instead, which may be out of date."
+        )
+        return
+    for player in unpriced:
+        api_id = api_ids[player.player_id]
+        if api_id in summary:
+            player.selling_price = sell_price(
+                player,
+                price_now=summary[api_id]["now_cost"],
+                season=squad.season,
+                dbsession=dbsession,
+            )
 
 
 def entry_sell_price(

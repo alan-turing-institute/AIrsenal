@@ -66,6 +66,8 @@ class CandidatePlayer:
                 msg = f"{self} has no price for season {season}, gameweek {gameweek}"
                 raise ValueError(msg)
         self.purchase_price = purchase_price
+        # Only set if the FPL API was used to get it. If None, it is calculated.
+        self.selling_price: int | None = None
         self.is_starting = True
         self.is_captain = False
         self.is_vice_captain = False
@@ -158,6 +160,7 @@ class DummyPlayer:
         self.display_name = "DUMMY"
         self.position = position
         self.purchase_price = purchase_price
+        self.selling_price: int | None = None
         # a unique team, so a dummy never counts towards the three-per-club limit
         self.team = str(uuid.uuid4())
         self.pts = pts

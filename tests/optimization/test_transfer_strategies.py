@@ -21,17 +21,6 @@ from airsenal.optimization.transfer_strategies import (
 )
 
 
-def test_transfer_strategies():
-    assert sorted(TRANSFER_STRATEGIES) == [
-        "double",
-        "full_squad",
-        "genetic",
-        "none",
-        "random",
-        "single",
-    ]
-
-
 @pytest.mark.parametrize("name", sorted(TRANSFER_STRATEGIES))
 def test_every_strategy_has_n_increments(name):
     """

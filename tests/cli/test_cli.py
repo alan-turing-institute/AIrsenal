@@ -9,35 +9,6 @@ from airsenal.cli.main import app
 runner = CliRunner(env={"COLUMNS": "200"})
 
 
-def test_run_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["run", "--help"])
-
-    assert result.exit_code == 0
-    assert "Run the full AIrsenal pipeline." in result.stdout
-    assert "--n-gameweeks" in result.stdout
-
-
-def test_db_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["db", "--help"])
-
-    assert result.exit_code == 0
-    assert "create" in result.stdout
-    assert "update" in result.stdout
-
-
-def test_db_clean_help():
-    result = runner.invoke(app, ["db", "clean", "--help"])
-
-    assert result.exit_code == 0
-    assert "--all" in result.stdout
-    assert "--my-transactions" in result.stdout
-    assert "--yes" in result.stdout
-
-
 @pytest.fixture
 def clean_calls(monkeypatch):
     """Record what 'db clean' would delete for team 42, without deleting anything."""
@@ -89,7 +60,10 @@ def test_db_clean_without_a_default_team(clean_calls, monkeypatch):
 
     result = runner.invoke(app, ["db", "clean"], input="y\n")
 
-    prompt = "all predictions, transfer suggestions, and every transaction. Continue?"
+    prompt = (
+        "all predictions, optimization runs, transfer suggestions, and every "
+        "transaction. Continue?"
+    )
     assert prompt in _flatten(result.stdout)
     assert clean_calls == [("generated data", None)]
 
@@ -113,75 +87,6 @@ def test_db_clean_asks_for_confirmation(clean_calls, options, prompt):
 
     assert accepted.exit_code == 0
     assert len(clean_calls) == 1
-
-
-def test_predict_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["predict", "--help"])
-
-    assert result.exit_code == 0
-    assert "Predict player scores for a gameweek range." in result.stdout
-    assert "--team-model" in result.stdout
-
-
-def test_optimize_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["optimize", "--help"])
-
-    assert result.exit_code == 0
-    assert "transfers" in result.stdout
-    assert "squad" in result.stdout
-
-
-def test_env_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["env", "--help"])
-
-    assert result.exit_code == 0
-    assert "delete" in result.stdout
-    assert "names" in result.stdout
-
-
-def test_apply_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["apply", "--help"])
-
-    assert result.exit_code == 0
-    assert "transfers" in result.stdout
-    assert "lineup" in result.stdout
-
-
-def test_dump_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["dump", "--help"])
-
-    assert result.exit_code == 0
-    assert "transfermarkt" in result.stdout
-    assert "attributes" in result.stdout
-
-
-def test_replay_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["replay", "--help"])
-
-    assert result.exit_code == 0
-    assert "Replay a historical FPL season." in result.stdout
-    assert "--resume" in result.stdout
-
-
-def test_plot_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["plot", "--help"])
-
-    assert result.exit_code == 0
-    assert "Plot a mini-league metric by gameweek." in result.stdout
 
 
 class TestModelSelection:
@@ -226,8 +131,12 @@ ALL_COMMANDS = [
     ["apply", "lineup"],
     ["env", "get"],
     ["env", "set"],
+    ["env", "delete"],
     ["env", "names"],
+    ["dump", "api"],
+    ["dump", "db"],
     ["dump", "transfermarkt"],
+    ["dump", "attributes"],
 ]
 
 
@@ -290,6 +199,8 @@ class TestUserFacingSettings:
             (["run"], "--gameweek-start"),
             (["predict"], "--no-def-con"),
             (["replay"], "--wildcard-gameweek"),
+            (["replay"], "--resume"),
+            (["run"], "--n-gameweeks"),
             (["run"], "--each-chip-once"),
             (["optimize", "transfers"], "--each-chip-once"),
             (["replay"], "--each-chip-once"),

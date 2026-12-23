@@ -3,10 +3,12 @@
 from sqlalchemy import func, select
 from typer.testing import CliRunner
 
+from airsenal.apply.chips import suggested_chip
 from airsenal.cli.main import app
 from airsenal.db.models import (
     Base,
     Fixture,
+    OptimizationRun,
     PlayerPrediction,
     Transaction,
     TransferSuggestion,
@@ -17,23 +19,36 @@ from airsenal.db.session import (
     configure_database,
     get_session,
 )
+from airsenal.game.enums import Chip
+from airsenal.game.season import CURRENT_SEASON
 from tests.conftest import session_scope
 
 MY_TEAM = 1
 REPLAY_TEAM = -1
+GENERATED = (PlayerPrediction, OptimizationRun, TransferSuggestion, Transaction)
 
 
 def _add_generated_rows(dbsession):
-    """Predictions, a suggestion, and one transaction for two teams each.
+    """A prediction, a run, its suggestion, and one transaction for each of two teams.
 
     The dummy database is shared across tests, so start from a known state by
-    clearing these three tables first.
+    clearing these tables first.
     """
-    for model in (PlayerPrediction, TransferSuggestion, Transaction):
+    for model in GENERATED:
         dbsession.execute(model.__table__.delete())
     dbsession.add(
         PlayerPrediction(
             fixture_id=1, predicted_points=5.0, tag="unit-tests", player_id=1
+        )
+    )
+    dbsession.add(
+        OptimizationRun(
+            timestamp="t",
+            season=CURRENT_SEASON,
+            fpl_team_id=MY_TEAM,
+            gameweek=1,
+            chip_played=Chip.BENCH_BOOST,
+            is_new_squad=False,
         )
     )
     dbsession.add(
@@ -76,13 +91,27 @@ def test_clean_deletes_every_generated_row_by_default():
         deleted = clean_generated_data(dbsession=dbsession)
 
         assert deleted["player_prediction"] == 1
+        assert deleted["optimization_run"] == 1
         assert deleted["transfer_suggestion"] == 1
         assert deleted["transaction"] == 2
         assert _count(dbsession, PlayerPrediction) == 0
+        assert _count(dbsession, OptimizationRun) == 0
         assert _count(dbsession, TransferSuggestion) == 0
         assert _count(dbsession, Transaction) == 0
         # the ingested fixtures are left alone
         assert _count(dbsession, Fixture) == fixtures_before
+
+
+def test_clean_removes_suggested_chip(monkeypatch):
+    """Otherwise `apply lineup` could play a chip from before the clean."""
+    with session_scope() as dbsession:
+        _add_generated_rows(dbsession)
+        monkeypatch.setattr("airsenal.apply.chips.get_session", lambda: dbsession)
+        assert suggested_chip(1, MY_TEAM) == Chip.BENCH_BOOST
+
+        clean_generated_data(keep_team_id=MY_TEAM, dbsession=dbsession)
+
+        assert suggested_chip(1, MY_TEAM) is None
 
 
 def test_clean_keeps_one_team_s_transactions():
@@ -105,13 +134,14 @@ def test_clean_keeps_one_team_s_transactions():
 
 def test_clean_reports_zero_on_an_empty_database():
     with session_scope() as dbsession:
-        for model in (PlayerPrediction, TransferSuggestion, Transaction):
+        for model in GENERATED:
             dbsession.execute(model.__table__.delete())
 
         deleted = clean_generated_data(dbsession=dbsession)
 
         assert deleted == {
             "player_prediction": 0,
+            "optimization_run": 0,
             "transfer_suggestion": 0,
             "transaction": 0,
         }

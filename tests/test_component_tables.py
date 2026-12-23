@@ -42,16 +42,9 @@ ENTRIES = [(kind, name) for kind, (table, _) in TABLES.items() for name in table
 
 
 @pytest.mark.parametrize(("kind", "name"), ENTRIES)
-def test_every_component_can_be_created_without_arguments(kind, name):
-    """Every component can be created without any arguments."""
-    table, _methods = TABLES[kind]
-    assert table[name]() is not None
-
-
-@pytest.mark.parametrize(("kind", "name"), ENTRIES)
 def test_every_component_has_protocol_methods(kind, name):
     """
-    Every component has the methods in its protocol.
+    Every component can be created without arguments, and has its protocol's methods.
 
     The type checker checks their arguments and return types, using the type of each
     table. We don't use isinstance (with runtime_checkable protocols), as it only checks

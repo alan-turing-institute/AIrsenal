@@ -23,8 +23,7 @@ def parse_datetime(check_date: datetime | str) -> datetime:
 
 @lru_cache(365)
 def parse_date(check_date: date | datetime | str) -> date:
-    return (
-        check_date
-        if isinstance(check_date, date)
-        else parse_datetime(check_date).date()
-    )
+    # a datetime is also a date, but can't be compared with one
+    if isinstance(check_date, date) and not isinstance(check_date, datetime):
+        return check_date
+    return parse_datetime(check_date).date()

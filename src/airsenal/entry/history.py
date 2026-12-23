@@ -12,6 +12,7 @@ from airsenal.db.queries.transactions import (
     transaction_exists,
 )
 from airsenal.db.session import get_session
+from airsenal.entry.pricing import set_selling_prices
 from airsenal.entry.state import (
     chip_used_in_gameweek,
     get_current_squad_from_api,
@@ -209,7 +210,12 @@ def get_starting_squad(
     fetcher: FPLDataFetcher | None = None,
     dbsession: Session | None = None,
 ) -> Squad:
-    """This entry's current squad, from the transactions table or the FPL API."""
+    """
+    This entry's current squad, from the transactions table or the FPL API.
+
+    With `use_api` the players' selling prices are from the API too. Anything the API
+    does not give is taken from the database instead.
+    """
     gameweek = next_gameweek() if gameweek is None else gameweek
     if use_api:
         if season != CURRENT_SEASON or gameweek != next_gameweek():
@@ -220,14 +226,20 @@ def get_starting_squad(
             raise RuntimeError(msg)
         fetcher = fetcher if fetcher is not None else get_fetcher()
         try:
-            return get_current_squad_from_api(fpl_team_id=fpl_team_id, fetcher=fetcher)
-
+            squad = get_current_squad_from_api(fpl_team_id=fpl_team_id, fetcher=fetcher)
         except RemoteError:
             logger.warning(
                 "Failed to get current squad from API. Using DB instead, which "
                 "may be out of date.",
                 exc_info=True,
             )
+            squad = get_squad_from_transactions(
+                gameweek, season, fpl_team_id, dbsession
+            )
+        set_selling_prices(
+            squad, fpl_team_id=fpl_team_id, fetcher=fetcher, dbsession=dbsession
+        )
+        return squad
 
     return get_squad_from_transactions(gameweek, season, fpl_team_id, dbsession)
 

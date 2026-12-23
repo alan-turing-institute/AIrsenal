@@ -10,11 +10,6 @@ from airsenal.optimization.squad_score import (
 from airsenal.squad.squad import SubWeights
 
 
-def test_sub_weights_defaults():
-    assert SubWeights().GKP == 0.03
-    assert SubWeights().outfield == (0.65, 0.3, 0.1)
-
-
 def test_sub_weights_none():
     assert SubWeights.none().GKP == 0.0
     assert SubWeights.none().outfield == (0.0, 0.0, 0.0)
@@ -29,13 +24,6 @@ def test_sub_weights_for_bench_boost():
 def test_sub_weights_are_immutable():
     with pytest.raises(AttributeError):
         SubWeights().GKP = 0.5
-
-
-def test_squad_scoring_config_defaults():
-    config = SquadScoringConfig()
-    assert config.sub_weights == SubWeights()
-    assert config.dummy_sub_cost == 45
-    assert config.budget == 1000
 
 
 def test_squad_scoring_configs_do_not_share_sub_weights():

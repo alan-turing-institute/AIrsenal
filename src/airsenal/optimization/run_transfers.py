@@ -18,7 +18,6 @@ from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player, get_player_name
 from airsenal.db.session import get_session
 from airsenal.entry.history import NoSquadError, get_starting_squad
-from airsenal.entry.pricing import entry_sell_price
 from airsenal.entry.state import active_chip, get_free_transfers
 from airsenal.game.chips import chips_used_up
 from airsenal.game.enums import Chip
@@ -71,8 +70,6 @@ def transfer_rows(
     plan: Plan,
     starting_squad: Squad,
     season: str,
-    use_api: bool,
-    fetcher: FPLDataFetcher | None = None,
     dbsession: Session | None = None,
 ) -> list[TransferRow]:
     """
@@ -98,18 +95,8 @@ def transfer_rows(
             outcome.players_out, outcome.players_in, strict=True
         ):
             out_player = squad.get_player_from_id(pid_out)
-            sale_price = (
-                entry_sell_price(
-                    out_player,
-                    gameweek=priced_at,
-                    season=squad.season,
-                    fetcher=fetcher,
-                    dbsession=dbsession,
-                )
-                if use_api
-                else squad.get_sell_price_for_player(
-                    out_player, gameweek=priced_at, dbsession=dbsession
-                )
+            sale_price = squad.get_sell_price_for_player(
+                out_player, gameweek=priced_at, dbsession=dbsession
             )
             removed_ok = squad.remove_player(
                 pid_out, price=sale_price, gameweek=priced_at
@@ -170,30 +157,13 @@ def plan_rows(plan: Plan) -> list[GameweekRow]:
     ]
 
 
-def squad_for_next_gameweek(
-    plan: Plan,
-    season: str = CURRENT_SEASON,
-    fpl_team_id: int | None = None,
-    use_api: bool = False,
-) -> Squad:
+def squad_for_next_gameweek(plan: Plan, starting_squad: Squad) -> Squad:
     """The squad after making the transfers in the plan's first gameweek."""
     outcome = plan.outcomes[0]
     gameweek = outcome.gameweek
-    squad = get_starting_squad(
-        gameweek=gameweek,
-        season=season,
-        fpl_team_id=fpl_team_id,
-        use_api=use_api,
-    )
+    squad = fastcopy(starting_squad)
     for pid_out in outcome.players_out:
-        price = (
-            entry_sell_price(
-                squad.get_player_from_id(pid_out), gameweek=gameweek, season=season
-            )
-            if use_api
-            else None
-        )
-        if not squad.remove_player(pid_out, price=price, gameweek=gameweek):
+        if not squad.remove_player(pid_out, gameweek=gameweek):
             msg = f"Player {pid_out} is not in the squad"
             raise SquadError(msg)
     for pid_in in outcome.players_in:
@@ -477,18 +447,10 @@ def run_optimization(
 
     best_plan = result.best
     plan = plan_rows(best_plan)
-    transfers = transfer_rows(
-        best_plan,
-        fastcopy(starting_squad),
-        season,
-        use_api=use_api,
-        fetcher=fetcher,
-    )
+    transfers = transfer_rows(best_plan, fastcopy(starting_squad), season)
     _print_result(result, plan, transfers, fpl_team_id)
 
-    best_squad = squad_for_next_gameweek(
-        best_plan, season=season, fpl_team_id=fpl_team_id, use_api=use_api
-    )
+    best_squad = squad_for_next_gameweek(best_plan, starting_squad)
     first_outcome = best_plan.outcomes[0]
     console.print(
         formation_table(
