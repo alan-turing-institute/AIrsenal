@@ -7,7 +7,7 @@ Every player starts every match, unless they are given a flag or have just joine
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, update
 from sqlalchemy.orm import Session
 
 from airsenal.db.models import (
@@ -155,7 +155,7 @@ def test_only_uses_matches_before_the_gameweek(session):
     after = _fit(session, FLAGGED_GAMEWEEK)
     assert after.availability == before.availability
     assert after.yellow_cards_per_minute == before.yellow_cards_per_minute
-    assert after.new_players.minutes == before.new_players.minutes
+    assert (after.new_players.minutes == before.new_players.minutes).all()
     assert (after.new_players.coefficients == before.new_players.coefficients).all()
 
 
@@ -186,10 +186,24 @@ def test_new_players_are_predicted_from_price(session):
     assert expensive > 70
 
 
-def test_new_players_do_not_play_without_earlier_seasons(session):
-    """In the first season, we don't know who is new."""
-    model = WeightedMinutesModel().fit(N_GAMEWEEKS + 1, "2324", session)
-    assert _expected_minutes(model, session, FIRST_NEW_PLAYER, 1) == 0
+def test_new_players_without_an_earlier_season(session):
+    """Everyone's minutes are used if we don't know which players were new."""
+    history = MinutesHistory(N_GAMEWEEKS + 1, "2324", session)
+    assert history.first_season == "2324"
+    model = WeightedMinutesModel().fit(1, "2425", session)
+    assert _expected_minutes(model, session, FIRST_NEW_PLAYER, 1) > 45
+
+
+def test_new_player_is_compared_with_others_at_their_team(session):
+    session.execute(
+        update(PlayerAttributes)
+        .where(PlayerAttributes.player_id == 1, PlayerAttributes.gameweek == 3)
+        .values(price=130)
+    )
+    history = MinutesHistory(5, "2425", session)
+    assert history.before(3, 2, "2425").highest_team_price == 70
+    assert history.before(3, 3, "2425").highest_team_price == 130
+    assert history.before(3, 3, "2425").lowest_price == 40
 
 
 def test_absences_known_in_advance_are_not_used(session):

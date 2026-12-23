@@ -11,9 +11,10 @@ from airsenal.prediction.minutes_models.fitting import (
     WeightedMinutesConfig,
     fit_minutes,
     get_flag,
+    new_player_features,
     weight_matches,
 )
-from airsenal.prediction.minutes_models.history import MinutesHistory, PlayerHistory
+from airsenal.prediction.minutes_models.history import MinutesHistory
 from airsenal.prediction.protocols import MinutesDistribution, MinutesRequest
 
 logger = get_logger(__name__)
@@ -67,8 +68,15 @@ class WeightedMinutesModel:
             dbsession=request.dbsession,
         )
 
-        minutes, probabilities = self._minutes_if_available(
-            player, request.root_gameweek, season, self.fitted
+        minutes, probabilities = weight_matches(player, self.config)
+        # anything left is for the estimate from their price
+        new_players = self.fitted.new_players
+        from_price = new_players.probabilities(
+            np.array(new_player_features(player, request.root_gameweek))
+        )
+        minutes = np.concatenate([minutes, new_players.minutes])
+        probabilities = np.concatenate(
+            [probabilities, max(0.0, 1 - probabilities.sum()) * from_price]
         )
         booked = self.fitted.yellow_cards_per_minute * float(minutes @ probabilities)
         available *= 1 - _suspension_probability(
@@ -80,23 +88,6 @@ class WeightedMinutesModel:
         return MinutesDistribution(
             minutes=(0.0, *minutes.tolist()),
             weights=(1 - available, *(available * probabilities).tolist()),
-        )
-
-    def _minutes_if_available(
-        self, player: PlayerHistory, gameweek: int, season: str, fitted: FittedMinutes
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Possible minutes and their probabilities."""
-        minutes, probabilities = weight_matches(player, self.config)
-        new_players = fitted.new_players
-        features = new_players.features(
-            player.position, player.price, gameweek=gameweek, season=season
-        )
-        from_price = new_players.probabilities(np.array([features]))[0]
-        return (
-            np.concatenate([minutes, new_players.minutes]),
-            np.concatenate(
-                [probabilities, max(0.0, 1 - probabilities.sum()) * from_price]
-            ),
         )
 
 

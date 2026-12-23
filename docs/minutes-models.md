@@ -79,12 +79,35 @@ with no flag. `availability_prior_matches` sets how quickly the data takes over.
 **Players with no matches to go on.** About 160-200 players a season have no Premier League
 matches for their team before gameweek 1, and `recent` predicts them zero minutes. They
 play about 27-33 minutes on average. A multinomial logistic regression predicts whether
-they will play 0, 1-59, 60-79 or 80+ minutes, from their price, whether they are a
-goalkeeper, and whether they joined after gameweek 1. How many managers own them predicts
-it a bit better, but it isn't used, as it changes up to the deadline.
+they will play 0, 1-59, 60-79 or 80+ minutes, from:
 
-This needs a full season in the database before the ones it is fitted to, as otherwise we
-don't know who is new. If there isn't one, new players are predicted zero minutes.
+- their price, above the cheapest in the position
+- how much cheaper they are than the most expensive player in the position at their team
+- whether they are a goalkeeper, and whether they joined after gameweek 1.
+
+Without the second, players at promoted teams are predicted too few minutes, as they are
+cheap even if they are first choice. With it, whether a team is promoted makes no
+difference. The minutes RMSE and bias for new players at gameweek 1, over the next three
+gameweeks:
+
+| | `recent` | without price gap | with price gap |
+|---|---|---|---|
+| all new players | 45.1 (-26.3) | 37.3 (-8.9) | 33.2 (-0.9) |
+| at promoted teams | 47.2 (-28.1) | 40.3 (-12.7) | 34.2 (-2.6) |
+
+The model isn't too keen on new players: the best squads for gameweek 1 of 2425, 2526 and
+2627 have none of them.
+
+These were tried too, and not used:
+
+- The ratio of the price to the most expensive at their team was worse than the difference.
+- Price rank in the position at their team was as good as the price difference, but needs
+  an assumption about how many of each position play.
+- Minutes last season for another Premier League team made little difference.
+- How many managers own them predicts it a bit better, but changes up to the deadline.
+
+In the first season in the database we don't know who is new, so it is only used if there
+isn't a later one. In that case the model is fitted to everyone in gameweek 1.
 
 ## Absences known in advance
 

@@ -32,11 +32,10 @@ FITTED = FittedMinutes(
     },
     yellow_cards_per_minute=0.1 / 90,
     new_players=NewPlayerModel(
-        minutes=(0.0, 20.0, 80.0),
+        minutes=np.array([0.0, 20.0, 80.0]),
         coefficients=np.array(
-            [[0.0] * 4, [-2.0, 0.0, 1.0, 0.0], [-2.0, 0.0, 1.0, 0.0]]
+            [[0.0] * 5, [-2.0, 0.0, 1.0, 0.0, 0.0], [-2.0, 0.0, 1.0, 0.0, 0.0]]
         ),
-        lowest_price={("2526", Position.DEF): 40},
     ),
 )
 
@@ -48,6 +47,8 @@ class _History:
         self.player = PlayerHistory(
             position=Position.DEF,
             price=50,
+            lowest_price=40,
+            highest_team_price=70,
             chance=None,
             return_gameweek=None,
             this_season=np.full(10, 90.0),

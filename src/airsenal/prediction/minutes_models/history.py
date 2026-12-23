@@ -20,6 +20,10 @@ class PlayerHistory:
 
     position: str
     price: int
+    # in the player's position: the cheapest in FPL when the season started, and the
+    # most expensive at their team now
+    lowest_price: int
+    highest_team_price: int
     # The FPL API's chance of playing and return gameweek, None if not given.
     chance: int | None
     return_gameweek: int | None
@@ -71,6 +75,8 @@ class MinutesHistory:
         # (player_id, season, gameweek) of absences that were known in advance
         self.known_absences = _load_known_absences(dbsession)
         self.first_season = min((s for _, s in self._matches), default=season)
+        self._lowest_prices = self._get_lowest_prices()
+        self._highest_team_prices = self._get_highest_team_prices()
 
     def before(self, player_id: int, gameweek: int, season: str) -> PlayerHistory:
         """What was known when predicting from `gameweek`."""
@@ -85,6 +91,10 @@ class MinutesHistory:
         return PlayerHistory(
             position=str(now.position),
             price=now.price,
+            lowest_price=self._lowest_prices.get((season, now.position), now.price),
+            highest_team_price=self._highest_team_prices[
+                season, now.gameweek, now.team, now.position
+            ],
             chance=now.chance_of_playing_next_round,
             return_gameweek=now.return_gameweek,
             this_season=matches.minutes_at_team(team, before_gameweek=gameweek),
@@ -101,18 +111,26 @@ class MinutesHistory:
             if (player_id, season) in self:
                 yield player_id, season, matches.gameweek, matches.minutes
 
-    def lowest_prices(self) -> dict[tuple[str, str], int]:
-        """The lowest price in each (season, position), at the start of the season."""
-        prices: dict[tuple[str, str], int] = {}
+    def _get_lowest_prices(self) -> dict[tuple[str, str], int]:
+        """By season and position, in the first gameweek."""
+        first_rows = [attributes.rows[0] for attributes in self._attributes.values()]
         start: dict[str, int] = {}
-        for (_, season), attributes in self._attributes.items():
-            first = int(attributes.gameweek[0])
-            start[season] = min(first, start.get(season, first))
-        for (_, season), attributes in self._attributes.items():
-            row = attributes.rows[0]
-            if row.gameweek == start[season]:
-                key = season, str(row.position)
+        for row in first_rows:
+            start[row.season] = min(row.gameweek, start.get(row.season, row.gameweek))
+        prices: dict[tuple[str, str], int] = {}
+        for row in first_rows:
+            if row.gameweek == start[row.season]:
+                key = row.season, row.position
                 prices[key] = min(row.price, prices.get(key, row.price))
+        return prices
+
+    def _get_highest_team_prices(self) -> dict[tuple[str, int, str, str], int]:
+        """By season, gameweek, team and position."""
+        prices: dict[tuple[str, int, str, str], int] = {}
+        for attributes in self._attributes.values():
+            for row in attributes.rows:
+                key = row.season, row.gameweek, row.team, row.position
+                prices[key] = max(row.price, prices.get(key, row.price))
         return prices
 
     def yellow_cards_per_minute(self) -> float:
