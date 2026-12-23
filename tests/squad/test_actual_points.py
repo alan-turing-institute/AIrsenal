@@ -10,6 +10,7 @@ import pytest
 
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.squad import squad as squad_module
+from airsenal.squad.lineup import substitutes_used
 from airsenal.squad.squad import Squad
 from tests.conftest import session_scope
 
@@ -109,3 +110,23 @@ def test_vice_captain_points_in_double_gameweek(fill_players, scores):
 
     # 9 players with 2 points each, and double the vice-captain's 11 points
     assert points == 9 * 2 + 11 + 11
+
+
+@pytest.mark.parametrize(
+    ("absent", "expected"),
+    [
+        ([], []),
+        # the first substitute who played comes on
+        ([DEFS[0]], [MIDS[4]]),
+        ([DEFS[0], MIDS[4]], [FWDS[1]]),
+        # keepers can only replace each other
+        ([GKS[0]], [GKS[1]]),
+        ([GKS[0], GKS[1]], []),
+    ],
+)
+def test_substitutes_used(fill_players, absent, expected):
+    starting = [GKS[0], *DEFS, *MIDS[:4], FWDS[0]]  # 5-4-1
+    with session_scope() as ts:
+        squad = build_squad(ts, starting, [MIDS[4], FWDS[1], FWDS[2], GKS[1]])
+    used = substitutes_used(squad.players, lambda p: p.player_id not in absent)
+    assert [p.player_id for p in used] == expected

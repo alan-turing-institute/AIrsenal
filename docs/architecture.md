@@ -131,7 +131,7 @@ a row names a module that doesn't exist.
 | `prediction/predict.py` | filling the prediction table, and the tag that groups a run's rows |
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
-| `squad/lineup.py` | choosing the starting eleven, bench order and captain |
+| `squad/lineup.py` | choosing the starting eleven, bench order and captain, and which substitutes are used |
 | `squad/pricing.py` | how players' selling prices are calculated |
 | `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, and players by gameweek |
 | `entry/chips.py` | the chips the user's entry has played, has left, or has activated |
