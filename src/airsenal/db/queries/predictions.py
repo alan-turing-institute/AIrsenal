@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from airsenal.core.caching import cache_ignoring_session
 from airsenal.core.logging import get_logger
-from airsenal.db.models import Fixture, Player, PlayerPrediction, TransferSuggestion
+from airsenal.db.models import (
+    Fixture,
+    OptimizationRun,
+    Player,
+    PlayerPrediction,
+    TransferSuggestion,
+)
 from airsenal.db.queries.gameweeks import get_max_gameweek
 from airsenal.db.queries.players import list_players
 from airsenal.db.session import get_session
@@ -145,6 +151,23 @@ def get_predictions_for_gameweeks(
     )
 
 
+def get_latest_optimization_run(
+    season: str | None = None,
+    fpl_team_id: int | None = None,
+    *,
+    dbsession: Session,
+) -> OptimizationRun | None:
+    """The most recent optimization run, optionally for one season or entry."""
+    query = select(OptimizationRun)
+    if season:
+        query = query.where(OptimizationRun.season == season)
+    if fpl_team_id:
+        query = query.where(OptimizationRun.fpl_team_id == fpl_team_id)
+    return dbsession.scalars(
+        query.order_by(OptimizationRun.timestamp.desc(), OptimizationRun.id.desc())
+    ).first()
+
+
 def get_transfer_suggestions(
     *,
     gameweek: int | None = None,
@@ -153,30 +176,21 @@ def get_transfer_suggestions(
     dbsession: Session,
 ) -> Sequence[TransferSuggestion]:
     """
-    The most recent transfer suggestions, optionally filtered.
+    The transfers suggested by the most recent optimization run, optionally filtered.
 
-    There is one row for each player bought or sold in each gameweek. All rows from the
-    same optimization run have the same timestamp.
+    There is one row for each player bought or sold in each gameweek, so none if the run
+    suggested no transfers. All rows from the same run have the same timestamp.
 
     `season` and `fpl_team_id` filter which run to use, and `gameweek` filters the
     suggestions from that run.
     """
-    # Filters for which run to use (the gameweek is applied later)
-    run = []
-    if season:
-        run.append(TransferSuggestion.season == season)
-    if fpl_team_id:
-        run.append(TransferSuggestion.fpl_team_id == fpl_team_id)
-
-    last_timestamp = dbsession.scalars(
-        select(TransferSuggestion.timestamp)
-        .where(*run)
-        .order_by(TransferSuggestion.timestamp.desc())
-    ).first()
-    if last_timestamp is None:
+    run = get_latest_optimization_run(season, fpl_team_id, dbsession=dbsession)
+    if run is None:
         return []
     query = select(TransferSuggestion).where(
-        TransferSuggestion.timestamp == last_timestamp, *run
+        TransferSuggestion.timestamp == run.timestamp,
+        TransferSuggestion.season == run.season,
+        TransferSuggestion.fpl_team_id == run.fpl_team_id,
     )
     if gameweek:
         query = query.where(TransferSuggestion.gameweek == gameweek)

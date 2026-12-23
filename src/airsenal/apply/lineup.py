@@ -2,34 +2,60 @@
 
 from typing import Any
 
+from airsenal.apply.chips import (
+    LINEUP_CHIPS,
+    ChipUnavailableError,
+    chip_label,
+    chip_to_send,
+    suggested_chip,
+)
 from airsenal.core.console import confirm, console
 from airsenal.core.logging import get_logger
+from airsenal.core.lookup import ConfigError
 from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import (
     require_api_id,
     require_player,
     require_player_from_api_id,
 )
-from airsenal.db.queries.tags import get_latest_prediction_tag
-from airsenal.game.enums import Position
+from airsenal.db.queries.tags import check_tag_valid, get_latest_prediction_tag
+from airsenal.game.enums import Chip, Position
+from airsenal.game.mappings import api_names_by_chip
 from airsenal.remote.fpl_api import get_fetcher
 from airsenal.reporting.squad_view import formation_table
 from airsenal.squad.player import SquadPlayer, bench_position
 from airsenal.squad.squad import Squad
+from airsenal.squad.state import active_chip
 
 logger = get_logger(__name__)
 
 
-def check_proceed(squad: Squad, tag: str, gameweek: int) -> bool:
+def print_lineup(squad: Squad, chip: Chip | None, tag: str, gameweek: int) -> None:
+    console.print(
+        formation_table(
+            squad,
+            tag,
+            gameweek,
+            bench_boost=chip == Chip.BENCH_BOOST,
+            triple_captain=chip == Chip.TRIPLE_CAPTAIN,
+        )
+    )
+
+
+def check_proceed(
+    squad: Squad, tag: str, gameweek: int, *, chip: Chip | None = None
+) -> bool:
     """Show the lineup and ask before posting it."""
-    console.print(formation_table(squad, tag, gameweek))
+    print_lineup(squad, chip, tag, gameweek)
     if not confirm("Apply changes to lineup?", default=False):
         return False
     logger.info("Applying Changes...")
     return True
 
 
-def build_lineup_payload(squad: Squad) -> list[dict[str, Any]]:
+def build_lineup_payload(squad: Squad, chip: Chip | None = None) -> dict[str, Any]:
+    """The body of a lineup request. With no `chip`, cancels any that is active."""
+
     def to_dict(player: SquadPlayer, pos_int: int) -> dict[str, Any]:
         return {
             "element": require_api_id(require_player(player.player_id)),
@@ -43,12 +69,12 @@ def build_lineup_payload(squad: Squad) -> list[dict[str, Any]]:
         (p for p in squad.players if p.is_starting),
         key=lambda p: Position.back_to_front().index(Position(p.position)),
     )
-    payload = [to_dict(p, i) for i, p in enumerate(lineup, start=1)]
+    picks = [to_dict(p, i) for i, p in enumerate(lineup, start=1)]
 
     sub_gk = next(
         p for p in squad.players if not p.is_starting and p.position == Position.GKP
     )
-    payload.append(to_dict(sub_gk, 12))
+    picks.append(to_dict(sub_gk, 12))
 
     available_sub_positions = list(range(4))
     available_sub_positions.remove(bench_position(sub_gk))
@@ -56,11 +82,26 @@ def build_lineup_payload(squad: Squad) -> list[dict[str, Any]]:
         p for p in squad.players if not p.is_starting and p.position != Position.GKP
     ]
     for s in subs_outfield:
-        payload.append(
-            to_dict(s, 13 + available_sub_positions.index(bench_position(s)))
-        )
+        picks.append(to_dict(s, 13 + available_sub_positions.index(bench_position(s))))
 
-    return payload
+    return {"chip": api_names_by_chip[chip] if chip else None, "picks": picks}
+
+
+def lineup_chip(
+    entry_chips: list[dict[str, Any]], gameweek: int, fpl_team_id: int | None = None
+) -> Chip | None:
+    """
+    The bench boost or triple captain to send with the lineup, if any.
+
+    The lineup can still be set if the suggested chip can't be played, so that is only
+    a warning.
+    """
+    suggested = suggested_chip(gameweek, fpl_team_id)
+    try:
+        return chip_to_send(suggested, LINEUP_CHIPS, entry_chips)
+    except ChipUnavailableError as error:
+        logger.warning("%s Setting the lineup without it.", error)
+        return chip_to_send(None, LINEUP_CHIPS, entry_chips)
 
 
 def get_lineup_from_payload(lineup: dict[str, Any]) -> Squad:
@@ -73,7 +114,13 @@ def get_lineup_from_payload(lineup: dict[str, Any]) -> Squad:
     """
     s = Squad()
     for p in lineup["picks"]:
-        s.add_player(require_player_from_api_id(p["element"]), check_budget=False)
+        # An existing squad can have more than three players from one club, if a player
+        # has moved there since they were bought.
+        s.add_player(
+            require_player_from_api_id(p["element"]),
+            check_budget=False,
+            check_team=False,
+        )
 
     if s.is_complete():
         return s
@@ -89,10 +136,26 @@ def set_lineup(
     """
     Choose the best lineup and captain using the latest predictions, and post them.
 
+    Also plays a bench boost or triple captain, if the latest optimization run suggests
+    one for the next gameweek. If one is already active it is kept.
+
     Args:
         skip_check: Post without asking. Ignored under `dry_run`.
         dry_run: Show the payload without posting it.
+
+    Raises:
+        ConfigError: The latest predictions don't include the next gameweek, so every
+            player would be predicted to score zero.
     """
+    gameweek = next_gameweek()
+    tag = get_latest_prediction_tag()
+    if not check_tag_valid(tag, [gameweek]):
+        msg = (
+            f"The latest predictions don't include gameweek {gameweek}, so can't be "
+            "used to choose a lineup. Run `airsenal predict` first."
+        )
+        raise ConfigError(msg)
+
     fetcher = get_fetcher(fpl_team_id)
     logger.info("fpl_team_id is %s", fetcher.FPL_TEAM_ID)
     picks = fetcher.get_lineup()
@@ -100,18 +163,29 @@ def set_lineup(
     squad = get_lineup_from_payload(picks)
     logger.debug("got squad: %s", squad)
 
-    tag = get_latest_prediction_tag()
-    squad.optimize_lineup(tag, next_gameweek())
+    squad.optimize_lineup(tag, gameweek)
 
-    payload = build_lineup_payload(squad)
+    active = active_chip(picks["chips"])
+    chip = lineup_chip(picks["chips"], gameweek, fetcher.FPL_TEAM_ID)
+    if chip is not None and chip == active:
+        logger.info("Keeping your active %s", chip_label(chip))
+
     if dry_run:
-        console.print(formation_table(squad, tag, next_gameweek()))
+        print_lineup(squad, chip, tag, gameweek)
         console.print("[bold]Dry run: this is what would be posted[/bold]")
-        console.print(payload)
+        console.print(build_lineup_payload(squad, chip))
         return
 
-    if not skip_check and not check_proceed(squad, tag, next_gameweek()):
-        logger.info("Not proceeding with lineup update")
-        return
+    if not skip_check:
+        if not check_proceed(squad, tag, gameweek, chip=chip):
+            logger.info("Not proceeding with lineup update")
+            return
+        if (
+            chip is not None
+            and chip != active
+            and not confirm(f"Also play your {chip_label(chip)} chip?", default=False)
+        ):
+            logger.info("Setting the lineup without your %s", chip_label(chip))
+            chip = None
 
-    fetcher.post_lineup(payload)
+    fetcher.post_lineup(build_lineup_payload(squad, chip))

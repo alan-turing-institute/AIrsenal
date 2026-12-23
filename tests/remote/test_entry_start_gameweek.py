@@ -1,5 +1,7 @@
 """`get_entry_start_gameweek` treats different remote errors differently."""
 
+import pytest
+
 from airsenal.remote.errors import RemoteConnectionError, RemoteHTTPError
 from airsenal.squad import state
 
@@ -42,3 +44,21 @@ def test_stops_after_connection_error(monkeypatch):
     monkeypatch.setattr(state, "get_players_for_gameweek", unreachable)
     state.get_entry_start_gameweek(123, fetcher=object())
     assert calls == [1]
+
+
+@pytest.mark.parametrize("status_code", [403, 429, 500, 503, None])
+def test_other_http_errors_are_raised(monkeypatch, status_code):
+    """
+    Only a 404 means the entry had not started.
+
+    Otherwise an entry looks new if the API is down, and all its players are replaced.
+    """
+    monkeypatch.setattr(state, "next_gameweek", lambda *a, **k: 10)
+
+    def unavailable(gameweek, fpl_team_id=None, fetcher=None):
+        msg = "unavailable"
+        raise RemoteHTTPError(msg, status_code)
+
+    monkeypatch.setattr(state, "get_players_for_gameweek", unavailable)
+    with pytest.raises(RemoteHTTPError):
+        state.get_entry_start_gameweek(123, fetcher=object())

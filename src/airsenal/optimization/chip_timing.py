@@ -226,6 +226,8 @@ def decide_chips(
     tag: str,
     season: str = CURRENT_SEASON,
     dbsession: Session | None = None,
+    *,
+    active: Chip | None = None,
 ) -> list[tuple[int, Chip | None, str]]:
     """
     Decide whether to play a chip in each gameweek of the window, in order.
@@ -236,6 +238,8 @@ def decide_chips(
     Args:
         available: The chips the entry has left going into the window. Those
             given twice per season are added back at the start of the second half.
+        active: A chip already activated for the first gameweek, which is played
+            whatever its fixtures.
 
     Returns:
         (gameweek, chip or None, why) for each gameweek.
@@ -247,6 +251,10 @@ def decide_chips(
     for gameweek in gameweeks:
         if gameweek == FIRST_HALF_LAST_GAMEWEEK + 1:
             remaining |= {chip for chip in Chip if comes_twice(chip, season)}
+        if active is not None and gameweek == gameweeks[0]:
+            remaining.discard(active)
+            decisions.append((gameweek, active, "already active"))
+            continue
         chips_left = [chip for chip in Chip if chip in remaining]
         chip, why = _decide(
             squad,

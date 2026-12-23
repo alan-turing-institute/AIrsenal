@@ -80,11 +80,11 @@ def transfers(
     season: options.Season = CURRENT_SEASON,
     fpl_team_id: options.FplTeamId = None,
     # --- chips ---
-    wildcard_gameweek: options.WildcardGameweek = -1,
-    free_hit_gameweek: options.FreeHitGameweek = -1,
-    triple_captain_gameweek: options.TripleCaptainGameweek = -1,
-    bench_boost_gameweek: options.BenchBoostGameweek = -1,
-    chip_heuristic: options.ChipHeuristic = False,
+    wildcard_gameweek: options.WildcardGameweek = None,
+    free_hit_gameweek: options.FreeHitGameweek = None,
+    triple_captain_gameweek: options.TripleCaptainGameweek = None,
+    bench_boost_gameweek: options.BenchBoostGameweek = None,
+    chip_heuristic: options.ChipHeuristic = None,
     each_chip_once: options.EachChipOnce = False,
     # --- optimisation ---
     transfer_optimizer: options.TransferOptimizer = DEFAULT_TRANSFER_OPTIMIZER,

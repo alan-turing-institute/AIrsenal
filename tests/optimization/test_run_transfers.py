@@ -2,6 +2,7 @@
 
 import pytest
 
+from airsenal.core.lookup import ConfigError
 from airsenal.game.enums import Chip
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization import run_transfers as rt
@@ -12,6 +13,7 @@ from airsenal.optimization.plan import (
     TransferSearchResult,
 )
 from airsenal.optimization.run_transfers import run_optimization, transfer_rows
+from airsenal.squad.history import NoSquadError
 from airsenal.squad.squad import Squad
 from tests.conftest import session_scope
 
@@ -173,7 +175,7 @@ def test_search_uses_chips_from_heuristic(monkeypatch, fill_players):
     """The search must play the heuristic's chips, and knows which have been used."""
     decided = []
 
-    def decide_chips(squad, available, gameweeks, tag, season=None):
+    def decide_chips(squad, available, gameweeks, tag, season=None, active=None):
         decided.append(available)
         return [(1, None, ""), (2, Chip.FREE_HIT, "a blank")]
 
@@ -271,3 +273,41 @@ def test_player_who_cannot_be_added_raises(monkeypatch):
 
     with pytest.raises(RuntimeError, match="Could not add player 30"):
         rt.squad_for_next_gameweek(plan, season="2223")
+
+
+def _optimize_without_squad(monkeypatch, error, gameweek, is_replay=False):
+    """Run the optimization when getting the starting squad fails with `error`."""
+    built = []
+
+    def fail(**kwargs):
+        raise error
+
+    monkeypatch.setattr(rt, "get_fetcher", lambda *a, **k: None)
+    monkeypatch.setattr(rt, "get_starting_squad", fail)
+    monkeypatch.setattr(rt, "build_new_squad", lambda **k: built.append(k))
+    run_optimization(
+        gameweeks=[gameweek],
+        tag="test_no_squad",
+        season=CURRENT_SEASON,
+        fpl_team_id=4321,
+        is_replay=is_replay,
+    )
+    return built
+
+
+@pytest.mark.parametrize(("gameweek", "is_replay"), [(1, False), (1, True), (5, True)])
+def test_new_squad_built_if_there_is_none(monkeypatch, gameweek, is_replay):
+    error = NoSquadError("none")
+    assert len(_optimize_without_squad(monkeypatch, error, gameweek, is_replay)) == 1
+
+
+def test_missing_squad_mid_season_raises(monkeypatch):
+    """The real entry has a squad, so failing to load it is an error."""
+    with pytest.raises(ConfigError, match="Could not get the current squad"):
+        _optimize_without_squad(monkeypatch, NoSquadError("none"), gameweek=5)
+
+
+@pytest.mark.parametrize("error", [ValueError("bad data"), TypeError("bad data")])
+def test_other_errors_do_not_build_new_squad(monkeypatch, error):
+    with pytest.raises(type(error), match="bad data"):
+        _optimize_without_squad(monkeypatch, error, gameweek=1)

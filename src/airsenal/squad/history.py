@@ -30,6 +30,10 @@ from airsenal.squad.state import (
 logger = get_logger(__name__)
 
 
+class NoSquadError(ValueError):
+    """There are no transactions in the database to get a squad from."""
+
+
 def record_initial_squad_transactions(
     tag: str = "AIrsenal" + CURRENT_SEASON,
     season: str = CURRENT_SEASON,
@@ -230,6 +234,9 @@ def get_squad_from_transactions(
     they only last for one gameweek. Players are given their club in `gameweek`, not
     when they were bought. Budget and squad constraints are not checked after each
     transfer, as only the final squad needs to meet them.
+
+    Raises:
+        NoSquadError: There are no transactions before `gameweek`.
     """
     dbsession = dbsession if dbsession is not None else get_session()
     if not fpl_team_id:
@@ -242,7 +249,7 @@ def get_squad_from_transactions(
         ).first()
         if most_recent is None:
             msg = "No transactions in database."
-            raise ValueError(msg)
+            raise NoSquadError(msg)
         fpl_team_id = most_recent.fpl_team_id
     logger.debug("Getting starting squad for %s", fpl_team_id)
 
@@ -258,7 +265,7 @@ def get_squad_from_transactions(
     ).all()
     if len(transactions) == 0:
         msg = f"No transactions in database for team ID {fpl_team_id}"
-        raise ValueError(msg)
+        raise NoSquadError(msg)
 
     s = Squad(season=season)
     for trans in transactions:

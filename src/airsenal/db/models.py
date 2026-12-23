@@ -484,6 +484,24 @@ class Transaction(Base):
         return trans_str
 
 
+class OptimizationRun(Base):
+    """
+    One optimization run, including those that suggest no transfers.
+
+    `TransferSuggestion` only has rows for players bought or sold, so can't show that
+    the latest run was to keep the same squad.
+    """
+
+    __tablename__ = "optimization_run"
+    id: Mapped[intpk] = mapped_column(autoincrement=True)
+    timestamp: Mapped[str100]  # the same as for the run's TransferSuggestion rows
+    season: Mapped[str100]
+    fpl_team_id: Mapped[int]
+    gameweek: Mapped[int]  # the first gameweek optimized
+    chip_played: Mapped[str100_optional]  # in the first gameweek
+    is_new_squad: Mapped[bool]  # whether the squad was built from scratch
+
+
 class TransferSuggestion(Base):
     __tablename__ = "transfer_suggestion"
     id: Mapped[intpk] = mapped_column(autoincrement=True)

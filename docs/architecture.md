@@ -157,12 +157,13 @@ a row names a module that doesn't exist.
 | `optimization/chip_timing.py` | the rules that decide chip gameweeks for `--chip-heuristic` |
 | `optimization/run_transfers.py` | running a transfer search: everything around the algorithm |
 | `optimization/run_squad.py` | running a from-scratch squad build |
-| `optimization/persist.py` | writing a plan to the `transfer_suggestion` and `transaction` tables |
+| `optimization/persist.py` | writing a plan to the `optimization_run`, `transfer_suggestion` and `transaction` tables |
 | `optimization/transfer_optimizers/` | one module per whole-window search |
 | `optimization/strategies/` | one module per way of choosing a gameweek's transfers |
 | `optimization/squad_optimizers/` | one module per whole-squad builder |
 | `apply/transfers.py` | posting the suggested transfers, and `build_transfer_payload` for checking them without posting |
-| `apply/lineup.py` | posting the starting eleven, captain and bench order |
+| `apply/lineup.py` | posting the starting eleven, captain and bench order, and any bench boost or triple captain |
+| `apply/chips.py` | which chip to send with the transfers or lineup, keeping one that is already active |
 | `pipeline/run.py` | `AIrsenalPipeline`: the swappable models and optimizers, and the stages that use them |
 | `pipeline/settings.py` | `PipelineSettings`: a run's options (season, gameweeks, chips, whether to apply transfers, …), as opposed to the models and optimizers it uses |
 | `pipeline/replay.py` | replaying a past season, and the `ReplayResult` it scores |

@@ -67,7 +67,10 @@ The schema is defined with `sqlalchemy` in `airsenal.db.models`.
   wildcard or free hit keeps the count where it was: you keep the free transfers you
   had, but don't gain one for that gameweek.
 - **PlayerPrediction** — predicted points per player per fixture from a prediction run.
-- **TransferSuggestion** — recommended transfers from an optimisation run.
+- **OptimizationRun** — one row per optimisation run, including runs that recommend no
+  transfers. `airsenal apply` only uses the latest run for your team.
+- **TransferSuggestion** — recommended transfers from an optimisation run, with one row
+  per player bought or sold. They have the same `timestamp` as their run.
 
 ### Interacting with the FPL API
 

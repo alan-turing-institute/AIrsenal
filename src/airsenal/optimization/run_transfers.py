@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from airsenal.core.console import console
 from airsenal.core.copy import fastcopy
 from airsenal.core.logging import get_logger
+from airsenal.core.lookup import ConfigError
+from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player, get_player_name
 from airsenal.db.session import get_session
 from airsenal.game.chips import chips_used_up
@@ -35,6 +37,7 @@ from airsenal.optimization.transfer_optimizers import (
     AutoOptimizer,
 )
 from airsenal.remote.discord import post_webhook
+from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher, require_fpl_team_id
 from airsenal.reporting.optimization import (
     GameweekRow,
@@ -46,9 +49,9 @@ from airsenal.reporting.optimization import (
     print_transfer_table,
 )
 from airsenal.reporting.squad_view import formation_table
-from airsenal.squad.history import get_starting_squad
+from airsenal.squad.history import NoSquadError, get_starting_squad
 from airsenal.squad.squad import Squad, SquadError
-from airsenal.squad.state import get_free_transfers
+from airsenal.squad.state import active_chip, get_free_transfers
 
 logger = get_logger(__name__)
 
@@ -196,17 +199,54 @@ def available_chips(
     """
     The chips the entry has left to play in `gameweek`.
 
-    If given a fetcher this comes from the API, which needs a login. Otherwise (e.g. in
-    a replay) it is worked out from the chips in `chips.played`.
+    If given a fetcher this comes from the API. Without a login it is worked out from
+    the chips in the entry's public history, or if that fails too then no chips are
+    available. Without a fetcher (e.g. in a replay) `chips.played` is used instead.
     """
     if fetcher is None:
         return frozenset(Chip) - set(chips_used_up(chips.played, gameweek, season))
-    names = fetcher.get_available_chips(fpl_team_id)
+    try:
+        names = fetcher.get_available_chips(fpl_team_id)
+    except RemoteError:
+        logger.warning(
+            "Failed to get available chips from a logged in API. Will work them out "
+            "from the chips played in past gameweeks."
+        )
+        return _chips_left_from_history(gameweek, season, fpl_team_id, fetcher)
     unknown = sorted(set(names) - set(chips_by_api_name))
     if unknown:
-        msg = f"The FPL API reported chips AIrsenal does not know: {unknown}"
-        raise ValueError(msg)
-    return frozenset(chips_by_api_name[name] for name in names)
+        logger.warning("Ignoring chips AIrsenal does not know: %s", unknown)
+    return frozenset(
+        chips_by_api_name[name] for name in names if name in chips_by_api_name
+    )
+
+
+def _chips_left_from_history(
+    gameweek: int, season: str, fpl_team_id: int | None, fetcher: FPLDataFetcher
+) -> frozenset[Chip]:
+    """The chips not yet played in the entry's history, which doesn't need a login."""
+    try:
+        history = fetcher.get_fpl_team_history_data(fpl_team_id)
+    except RemoteError:
+        logger.warning("Failed to get the chips already played, so won't play any.")
+        return frozenset()
+    played = [
+        (chip["event"], chips_by_api_name.get(chip["name"]))
+        for chip in history.get("chips", [])
+    ]
+    return frozenset(Chip) - set(chips_used_up(played, gameweek, season))
+
+
+def _already_active_chip(
+    gameweek: int, fpl_team_id: int | None, fetcher: FPLDataFetcher | None
+) -> Chip | None:
+    """The chip the entry has activated for `gameweek`, if that is the next one."""
+    if fetcher is None or gameweek != next_gameweek():
+        return None
+    try:
+        return active_chip(fetcher.get_chips(fpl_team_id))
+    except RemoteError:
+        return None
 
 
 def _chips_by_heuristic(
@@ -222,7 +262,10 @@ def _chips_by_heuristic(
     available = available_chips(
         chips, gameweeks[0], season=season, fpl_team_id=fpl_team_id, fetcher=fetcher
     )
-    decisions = decide_chips(squad, available, gameweeks, tag, season=season)
+    active = _already_active_chip(gameweeks[0], fpl_team_id, fetcher)
+    decisions = decide_chips(
+        squad, available, gameweeks, tag, season=season, active=active
+    )
     for gameweek, chip, why in decisions:
         if chip is not None:
             logger.info("Chip heuristic: %s in gameweek %s - %s", chip, gameweek, why)
@@ -272,7 +315,17 @@ def run_optimization(
                 use_api=use_api,
                 fetcher=fetcher,
             )
-        except (ValueError, TypeError):
+        except NoSquadError as e:
+            if use_api and gameweeks[0] > 1:
+                # The entry's squad could not be loaded, which doesn't mean it has none.
+                # A new squad would suggest replacing every player.
+                msg = (
+                    f"Could not get the current squad of FPL team {fpl_team_id} from "
+                    "the API or the database. Check your login details and run "
+                    "`airsenal db update`, or use `airsenal optimize squad` if the "
+                    "team has not played a gameweek yet."
+                )
+                raise ConfigError(msg) from e
             # first gameweek for this squad?
             logger.warning(
                 "No existing squad or transfers found for team_id %s", fpl_team_id

@@ -292,16 +292,17 @@ DryRun = Annotated[
 
 # ------------------------------------------------------------------ chips ----
 
-WildcardGameweek = Annotated[int, _chip_option("Wildcard")]
-FreeHitGameweek = Annotated[int, _chip_option("Free hit")]
-TripleCaptainGameweek = Annotated[int, _chip_option("Triple captain")]
-BenchBoostGameweek = Annotated[int, _chip_option("Bench boost")]
+WildcardGameweek = Annotated[int | None, _chip_option("Wildcard")]
+FreeHitGameweek = Annotated[int | None, _chip_option("Free hit")]
+TripleCaptainGameweek = Annotated[int | None, _chip_option("Triple captain")]
+BenchBoostGameweek = Annotated[int | None, _chip_option("Bench boost")]
 ChipHeuristic = Annotated[
-    bool,
+    bool | None,
     typer.Option(
         help=(
-            "Choose each chip's gameweek by rules about the fixtures, in place of "
-            "the four chip gameweek options."
+            "Choose when to play your available chips by rules about the fixtures, in "
+            "place of the four chip gameweek options. Except in a replay, this is the "
+            "default if none of those is given."
         )
     ),
 ]
