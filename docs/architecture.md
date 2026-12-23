@@ -144,6 +144,7 @@ a row names a module that doesn't exist.
 | `export/db_dump.py` | `airsenal dump db`: every table to CSV |
 | `export/api_dump.py` | `airsenal dump api`: saving what the API returns to the packaged data |
 | `export/attributes.py` | `airsenal dump attributes`: today's attributes appended to the season history |
+| `export/risks.py` | `airsenal dump risks`: today's player risks appended to the season history |
 | `export/player_details.py` | every player's gameweek scores this season, for the packaged data |
 | `export/player_summary.py` | the player summary files, for the packaged data |
 | `export/results.py` | the results CSVs, for the packaged data |

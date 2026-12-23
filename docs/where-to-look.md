@@ -28,6 +28,7 @@ Every command, where it is defined, and the function that does the work.
 | `airsenal dump api` | `cli/dump.py` | `dump_api` in `export/api_dump.py` |
 | `airsenal dump db` | `cli/dump.py` | `dump_db` in `export/db_dump.py` |
 | `airsenal dump attributes` | `cli/dump.py` | `save_attributes` in `export/attributes.py` |
+| `airsenal dump risks` | `cli/dump.py` | `save_risks` in `export/risks.py` |
 | `airsenal dump transfermarkt` | `cli/dump.py` | `scrape_transfermarkt` in `remote/transfermarkt.py` |
 | `airsenal plot` | `cli/plot.py` | `plot_standings` in `reporting/plots.py` |
 

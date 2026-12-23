@@ -23,9 +23,15 @@ jobs:
         run: uv sync --locked --no-dev
 
       - name: Append the latest attributes
+        id: attributes
         run: uv run --no-dev airsenal dump attributes
 
-      - name: Push updated attributes
+      - name: Append the latest risks
+        run: uv run --no-dev airsenal dump risks
+
+      - name: Push updated attributes and risks
+        # even if saving the risks failed
+        if: ${{ !cancelled() && steps.attributes.outcome == 'success' }}
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
