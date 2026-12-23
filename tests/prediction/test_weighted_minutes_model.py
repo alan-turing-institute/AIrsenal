@@ -12,7 +12,10 @@ from airsenal.prediction.minutes_models import (
     WeightedMinutesModel,
     weighted,
 )
-from airsenal.prediction.minutes_models.availability import AvailabilityModel, Flag
+from airsenal.prediction.minutes_models.availability import (
+    AvailabilityModel,
+    AvailabilityStatus,
+)
 from airsenal.prediction.minutes_models.fitting import (
     FittedMinutes,
     NewPlayerModel,
@@ -24,15 +27,16 @@ from airsenal.prediction.protocols import MinutesRequest
 FITTED = FittedMinutes(
     availability=AvailabilityModel(
         shares={
-            Flag.FIT: (0.98, 0.95, 0.9),
-            Flag.CHANCE_75: (0.6, 0.7, 0.8),
-            Flag.CHANCE_50: (0.3, 0.5, 0.6),
-            Flag.CHANCE_25: (0.1, 0.2, 0.3),
-            Flag.OUT: (0.0, 0.05, 0.1),
-            Flag.RETURNED: (0.2, 0.6, 0.7),
-            Flag.LEFT: (0.0, 0.0, 0.0),
+            AvailabilityStatus.FIT: (0.98, 0.95, 0.9),
+            AvailabilityStatus.CHANCE_75: (0.6, 0.7, 0.8),
+            AvailabilityStatus.CHANCE_50: (0.3, 0.5, 0.6),
+            AvailabilityStatus.CHANCE_25: (0.1, 0.2, 0.3),
+            AvailabilityStatus.NO_RETURN_DATE: (0.0, 0.05, 0.1),
+            AvailabilityStatus.DUE_BACK_NOW: (0.2, 0.6, 0.7),
+            AvailabilityStatus.DUE_BACK_LATER: (0.0, 0.0, 0.0),
+            AvailabilityStatus.LEFT_CLUB: (0.0, 0.0, 0.0),
         },
-        missed_exponents=dict.fromkeys(Flag, (0.3, 0.2, 0.1)),
+        missed_exponents=dict.fromkeys(AvailabilityStatus, (0.3, 0.2, 0.1)),
         word_effects={"suspended": 1.0, "knee": -1.0},
     ),
     yellow_cards_per_minute=0.1 / 90,

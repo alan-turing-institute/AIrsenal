@@ -17,9 +17,9 @@ from airsenal.game.enums import Position
 from airsenal.game.suspensions import one_yellow_from_suspension
 from airsenal.prediction.minutes_models.availability import (
     AvailabilityModel,
-    Flag,
+    AvailabilityStatus,
     fit_availability,
-    get_flag,
+    get_status,
 )
 from airsenal.prediction.minutes_models.history import MinutesHistory, PlayerHistory
 
@@ -43,7 +43,7 @@ class WeightedMinutesConfig:
     last_season_weight: float = 0.3
     # How many gameweeks to fit the availability for. Later ones use the last value.
     n_gameweeks_ahead: int = 4
-    # How many matches it takes to trust the data on a flag as much as FPL's own chance.
+    # How many matches it takes to trust the data on a status as much as FPL's chance.
     availability_prior_matches: float = 10.0
     # The same for each word in the news, compared with it making no difference.
     word_prior_matches: float = 1.0
@@ -165,11 +165,12 @@ def _past_predictions(
             features = new_player_features(player, int(root))
             for i in np.flatnonzero(np.isin(gameweeks - root, aheads)):
                 gameweek = int(gameweeks[i])
-                flag = get_flag(
+                status = get_status(
                     player.chance, player.return_gameweek, player.news, gameweek
                 )
                 if (
-                    flag is None
+                    # assumed to be certain to miss it, so there is nothing to fit
+                    status == AvailabilityStatus.DUE_BACK_LATER
                     or (player_id, season, gameweek) in history.known_absences
                     or (
                         gameweek > root
@@ -182,7 +183,7 @@ def _past_predictions(
                 rows.append(
                     {
                         "ahead": gameweek - int(root),
-                        "flag": flag,
+                        "status": status,
                         "n_missed": player.n_missed,
                         "news": player.news,
                         "features": features,
@@ -210,7 +211,7 @@ def _fit_new_players(examples: pd.DataFrame, penalty: float) -> NewPlayerModel:
     used = examples[
         examples["no_matches"]
         & (examples["ahead"] == 0)
-        & (examples["flag"] == Flag.FIT)
+        & (examples["status"] == AvailabilityStatus.FIT)
     ]
     if used.empty:
         return nobody_plays

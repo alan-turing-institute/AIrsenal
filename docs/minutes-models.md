@@ -58,17 +58,18 @@ predict (`weighted.py`).
 
 **Availability.** The model works out what it would have predicted for every past
 performance if the player was fit, and compares it to the minutes they got. This gives a
-multiplier for each FPL flag and number of gameweeks ahead. Fitted before gameweek 17 of
-2627:
+multiplier for each status (from FPL's chance of playing, return date and news) and
+number of gameweeks ahead. Fitted before gameweek 17 of 2627:
 
-| flag | this gameweek | next | 2 ahead | 3 ahead |
+| status | this gameweek | next | 2 ahead | 3 ahead |
 |---|---|---|---|---|
-| none | 0.99 | 0.95 | 0.91 | 0.89 |
+| fit | 0.99 | 0.95 | 0.91 | 0.89 |
 | 75% | 0.57 | 0.72 | 0.79 | 0.79 |
 | 50% | 0.32 | 0.53 | 0.67 | 0.69 |
 | 25% | 0.08 | 0.26 | 0.40 | 0.50 |
 | 0%, no return date | 0.01 | 0.12 | 0.25 | 0.37 |
 | 0%, due back by then | 0.11 | 0.75 | 0.77 | 0.81 |
+| 0%, due back later | 0 | 0 | 0 | 0 |
 | 0%, left the club | 0.00 | 0.00 | 0.00 | 0.00 |
 
 These are for players who have not missed any matches yet, and before using the news.
@@ -76,18 +77,18 @@ These are for players who have not missed any matches yet, and before using the 
 `recent` treats 75% as fit, and 50% or less as out until any return date, then fit.
 
 The FPL API's flags between 0% and 100% are only in the database from 2526. Before there
-is data, each flag is assumed to mean what it says, e.g. 75% of the minutes of a player
-with no flag. `availability_prior_matches` sets how quickly the data takes over.
+is data, each status is assumed to mean what it says, e.g. 75% of the minutes of a fit
+player. Players due back later are always assumed to miss the gameweek. `availability_prior_matches` sets how quickly the data takes over.
 
 **After an absence.** Players just back from injury play less in their first match, and less
 again if they were out for longer. The availability is multiplied by
-`(1 + matches missed) ** -exponent`, with an exponent fitted for each flag and number of
-gameweeks ahead. For players with no flag now, or who were due back by then:
+`(1 + matches missed) ** -exponent`, with an exponent fitted for each status and number
+of gameweeks ahead. For players who are fit now, or who were due back by then:
 
 | matches missed in a row | 0 | 1 | 4 | 10 |
 |---|---|---|---|---|
-| no flag, this gameweek | 1.00 | 0.79 | 0.57 | 0.43 |
-| no flag, next gameweek | 1.00 | 0.91 | 0.80 | 0.71 |
+| fit, this gameweek | 1.00 | 0.79 | 0.57 | 0.43 |
+| fit, next gameweek | 1.00 | 0.91 | 0.80 | 0.71 |
 | 0%, due back by the next gameweek | 1.00 | 0.85 | 0.69 | 0.57 |
 
 It only applies until their first match back. In the second they got 94% of their usual
@@ -114,8 +115,8 @@ players got 39% of their usual minutes in the gameweek they were due back. In 25
 with no return date from 5.8 to 5.5. It made no real difference in 2425, where the news and
 return dates are not FPL's but were worked out afterwards from Transfermarkt.
 
-Players whose news says they have left the club, including on loan, have a flag of their
-own instead. "Transferred to" doesn't count: it is Transfermarkt's wording, for time at
+Players whose news says they have left the club, including on loan, have a status of
+their own instead. "Transferred to" doesn't count: it is Transfermarkt's wording, for time at
 another club before joining this one.
 
 Words are not used for players with a 25-75% chance of playing. They made the predictions

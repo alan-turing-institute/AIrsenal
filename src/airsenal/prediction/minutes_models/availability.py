@@ -15,23 +15,33 @@ FULL_MATCH = 90.0
 _MAX_MISSED_EXPONENT = 2.0
 
 
-class Flag(StrEnum):
-    """What the FPL API says about whether a player will be available."""
+class AvailabilityStatus(StrEnum):
+    """
+    What the FPL API says about whether a player will be available for a gameweek.
+
+    A player's status can be different for each gameweek being predicted, as it depends
+    on whether they are due back by then.
+    """
 
     FIT = "fit"
     CHANCE_75 = "75%"
     CHANCE_50 = "50%"
     CHANCE_25 = "25%"
-    # with no date given for their return
-    OUT = "0%"
-    # 0%, but due back by the gameweek being predicted
-    RETURNED = "0%, due back"
-    # 0%, as they are now at another club
-    LEFT = "left club"
+    # The rest are for players at 0%, but DUE_BACK_LATER includes those at 25% or 50%.
+    NO_RETURN_DATE = "0%, no return date"
+    # Due back by the gameweek being predicted, so either in it or before it.
+    DUE_BACK_NOW = "0%, due back now"
+    # due back after the gameweek being predicted
+    DUE_BACK_LATER = "0%, due back later"
+    # including on loan
+    LEFT_CLUB = "0%, left club"
 
 
 # The news isn't used for the others, as FPL's chance of playing already allows for it.
-_FLAGS_USING_NEWS = (Flag.OUT, Flag.RETURNED)
+_STATUSES_USING_NEWS = (
+    AvailabilityStatus.NO_RETURN_DATE,
+    AvailabilityStatus.DUE_BACK_NOW,
+)
 # Words that don't say anything about the reason for an absence.
 _STOP_WORDS = re.compile(
     r"\b(a|an|and|any|are|as|at|be|been|by|for|from|had|has|have|he|her|his|if|in|into|"
@@ -40,56 +50,55 @@ _STOP_WORDS = re.compile(
 )
 
 
-def get_flag(
+def get_status(
     chance: float | None, return_gameweek: float | None, news: str | None, gameweek: int
-) -> Flag | None:
-    """
-    The flag that applies when predicting `gameweek`.
-
-    None if the player is not due back by then, so is certain to miss it.
-    """
+) -> AvailabilityStatus:
+    """The status that applies when predicting `gameweek`."""
     if chance is None or chance == 100:
-        return Flag.FIT
+        return AvailabilityStatus.FIT
     if chance > 50:
-        return Flag.CHANCE_75
+        return AvailabilityStatus.CHANCE_75
     if return_gameweek is not None and return_gameweek > gameweek:
-        return None
+        return AvailabilityStatus.DUE_BACK_LATER
     if chance > 25:
-        return Flag.CHANCE_50
+        return AvailabilityStatus.CHANCE_50
     if chance > 0:
-        return Flag.CHANCE_25
-    if return_gameweek is not None:
-        return Flag.RETURNED
-    return Flag.LEFT if has_left_club(news or "") else Flag.OUT
+        return AvailabilityStatus.CHANCE_25
+    if return_gameweek is not None and return_gameweek <= gameweek:
+        return AvailabilityStatus.DUE_BACK_NOW
+    if has_left_club(news or ""):
+        return AvailabilityStatus.LEFT_CLUB
+    return AvailabilityStatus.NO_RETURN_DATE
 
 
-def _stated_chance(flag: Flag, ahead: int) -> float:
+def _stated_chance(status: AvailabilityStatus, ahead: int) -> float:
     """
-    What to assume about a flag without any data: that the FPL API is right.
+    What to assume about a status without any data: that the FPL API is right.
 
-    This is relative to a player with no flag. The percentage is for the gameweek being
+    This is relative to a player who is fit. The percentage is for the gameweek being
     predicted from, so a player at 0% has no chance of playing in it, even if they are
     due back.
     """
-    if flag == Flag.RETURNED:
+    if status == AvailabilityStatus.DUE_BACK_NOW:
         return 0.0 if ahead == 0 else 1.0
     return {
-        Flag.FIT: 1.0,
-        Flag.CHANCE_75: 0.75,
-        Flag.CHANCE_50: 0.5,
-        Flag.CHANCE_25: 0.25,
-        Flag.OUT: 0.0,
-        Flag.LEFT: 0.0,
-    }[flag]
+        AvailabilityStatus.FIT: 1.0,
+        AvailabilityStatus.CHANCE_75: 0.75,
+        AvailabilityStatus.CHANCE_50: 0.5,
+        AvailabilityStatus.CHANCE_25: 0.25,
+        AvailabilityStatus.NO_RETURN_DATE: 0.0,
+        AvailabilityStatus.DUE_BACK_LATER: 0.0,
+        AvailabilityStatus.LEFT_CLUB: 0.0,
+    }[status]
 
 
-def news_words(flag: Flag, news: str | None) -> tuple[str, ...]:
+def news_words(status: AvailabilityStatus, news: str | None) -> tuple[str, ...]:
     """
-    The different words for why a player is out, if they are used for this flag.
+    The different words for why a player is out, if they are used for this status.
 
-    Without the return date or chance of playing, as those are in the flag.
+    Without the return date or chance of playing, as those are in the status.
     """
-    if not news or flag not in _FLAGS_USING_NEWS:
+    if not news or status not in _STATUSES_USING_NEWS:
         return ()
     reason = _STOP_WORDS.sub("", get_reason(news).lower())
     return tuple(sorted(set(re.findall(r"[^\W\d_]{2,}", reason))))
@@ -105,27 +114,29 @@ class AvailabilityModel:
     """
 
     # for a player who has not missed a match yet, before allowing for the news
-    shares: dict[Flag, tuple[float, ...]]
+    shares: dict[AvailabilityStatus, tuple[float, ...]]
     # How much less players get after a longer absence. Zero is no difference.
-    missed_exponents: dict[Flag, tuple[float, ...]]
+    missed_exponents: dict[AvailabilityStatus, tuple[float, ...]]
     # what each word in the news adds to the log odds of the share
     word_effects: dict[str, float]
 
-    def predict(self, flag: Flag, ahead: int, n_missed: int, news: str | None) -> float:
+    def predict(
+        self, status: AvailabilityStatus, ahead: int, n_missed: int, news: str | None
+    ) -> float:
         """
         The share of their usual minutes.
 
         Args:
             n_missed: How many matches in a row they have just missed.
         """
-        ahead = min(ahead, len(self.shares[flag]) - 1)
+        ahead = min(ahead, len(self.shares[status]) - 1)
         effect = sum(
-            self.word_effects.get(word, 0.0) for word in news_words(flag, news)
+            self.word_effects.get(word, 0.0) for word in news_words(status, news)
         )
         share = _change_odds(
-            np.array(self.shares[flag][ahead]), np.exp(np.array(effect))
+            np.array(self.shares[status][ahead]), np.exp(np.array(effect))
         )
-        return float(share * (1 + n_missed) ** -self.missed_exponents[flag][ahead])
+        return float(share * (1 + n_missed) ** -self.missed_exponents[status][ahead])
 
 
 def _change_odds(share: np.ndarray, ratio: np.ndarray) -> np.ndarray:
@@ -146,38 +157,41 @@ def fit_availability(
     absence nor the news make a difference.
 
     Args:
-        examples: Past performances, with the "flag", gameweeks "ahead", "n_missed",
+        examples: Past performances, with the "status", gameweeks "ahead", "n_missed",
             "news", "expected" minutes if fit, and "actual" minutes.
         prior_matches: The weight of the priors, in matches.
         word_prior_matches: The same for the effect of each word in the news.
     """
     aheads = range(n_gameweeks_ahead)
     weights = prior_matches, word_prior_matches
-    no_flag = _fit(examples, {(Flag.FIT, ahead): 1.0 for ahead in aheads}, *weights)
-    flagged = _fit(
+    fit = _fit(
+        examples, {(AvailabilityStatus.FIT, ahead): 1.0 for ahead in aheads}, *weights
+    )
+    others = _fit(
         examples,
         {
-            (flag, ahead): _stated_chance(flag, ahead) * no_flag.shares[Flag.FIT][ahead]
-            for flag in Flag
-            if flag != Flag.FIT
+            (status, ahead): _stated_chance(status, ahead)
+            * fit.shares[AvailabilityStatus.FIT][ahead]
+            for status in AvailabilityStatus
+            if status != AvailabilityStatus.FIT
             for ahead in aheads
         },
         *weights,
     )
     return AvailabilityModel(
-        shares=no_flag.shares | flagged.shares,
-        missed_exponents=no_flag.missed_exponents | flagged.missed_exponents,
-        word_effects=flagged.word_effects,
+        shares=fit.shares | others.shares,
+        missed_exponents=fit.missed_exponents | others.missed_exponents,
+        word_effects=others.word_effects,
     )
 
 
 def _fit(
     examples: pd.DataFrame,
-    priors: dict[tuple[Flag, int], float],
+    priors: dict[tuple[AvailabilityStatus, int], float],
     prior_matches: float,
     word_prior_matches: float,
 ) -> AvailabilityModel:
-    """Fit the flags and gameweeks ahead in `priors`, which has their shares."""
+    """Fit the statuses and gameweeks ahead in `priors`, which has their shares."""
     prior = np.array(list(priors.values()))
     n_shares = len(prior)
     groups = _group_examples(examples, priors)
@@ -228,25 +242,25 @@ def _fit(
     )
     share, exponent, effect = np.split(fitted.x, [n_shares, 2 * n_shares])
 
-    def by_flag(values: np.ndarray) -> dict[Flag, tuple[float, ...]]:
+    def by_status(values: np.ndarray) -> dict[AvailabilityStatus, tuple[float, ...]]:
         return {
-            flag: tuple(
+            status: tuple(
                 float(value)
                 for (other, _), value in zip(priors, values, strict=True)
-                if other == flag
+                if other == status
             )
-            for flag, _ in priors
+            for status, _ in priors
         }
 
     return AvailabilityModel(
-        shares=by_flag(share),
-        missed_exponents=by_flag(exponent),
+        shares=by_status(share),
+        missed_exponents=by_status(exponent),
         word_effects=dict(zip(vocabulary, effect.tolist(), strict=True)),
     )
 
 
 def _group_examples(
-    examples: pd.DataFrame, priors: dict[tuple[Flag, int], float]
+    examples: pd.DataFrame, priors: dict[tuple[AvailabilityStatus, int], float]
 ) -> pd.DataFrame:
     """
     The sums needed for the squared error of examples with the same prediction.
@@ -261,15 +275,15 @@ def _group_examples(
     used = examples.assign(
         index=[
             positions.get(key, -1)
-            for key in zip(examples["flag"], examples["ahead"], strict=True)
+            for key in zip(examples["status"], examples["ahead"], strict=True)
         ],
         product=examples["expected"] * examples["actual"] / FULL_MATCH**2,
         square=(examples["expected"] / FULL_MATCH) ** 2,
     )
     used = used[used["index"] >= 0]
     words = [
-        news_words(flag, news)
-        for flag, news in zip(used["flag"], used["news"], strict=True)
+        news_words(status, news)
+        for status, news in zip(used["status"], used["news"], strict=True)
     ]
     used = used.assign(words=pd.Series(words, index=used.index, dtype=object))
     return used.groupby(columns, as_index=False)[["product", "square"]].sum()
