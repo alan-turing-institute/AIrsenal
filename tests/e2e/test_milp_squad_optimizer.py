@@ -1,14 +1,11 @@
 """Tests for the integer programming squad optimizer, on the small test database."""
 
-import random
 import subprocess
 import sys
 
 import pytest
-from sqlalchemy import delete, select
 
 from airsenal.core.lookup import ConfigError
-from airsenal.db.models import Fixture, Player, PlayerAttributes, PlayerPrediction
 from airsenal.optimization.protocols import SquadRequest
 from airsenal.optimization.squad_optimizers import (
     GeneticAlgorithmConfig,
@@ -23,43 +20,10 @@ from airsenal.optimization.squad_score import (
     get_discounted_squad_score,
 )
 from airsenal.squad.squad import SubWeights
-from tests.e2e.conftest import FUTURE_GAMEWEEKS, SEASON
+from tests.e2e.conftest import FUTURE_GAMEWEEKS, RANDOM_POINTS_TAG, SEASON
 
-TAG = "random_points"
 # too little for the best players in every position, so the budget matters
 BUDGET = 820
-
-
-@pytest.fixture(scope="module")
-def random_predictions(pipeline_db):
-    """Different predicted points for every player and gameweek, with some zeros."""
-    rng = random.Random(1)
-    fixtures = pipeline_db.scalars(
-        select(Fixture).where(Fixture.season == SEASON)
-    ).all()
-    teams = dict(
-        pipeline_db.execute(
-            select(PlayerAttributes.player_id, PlayerAttributes.team).where(
-                PlayerAttributes.season == SEASON, PlayerAttributes.gameweek == 1
-            )
-        ).all()
-    )
-    for player_id in pipeline_db.scalars(select(Player.player_id)).all():
-        for fixture in fixtures:
-            if teams[player_id] in (fixture.home_team, fixture.away_team):
-                pipeline_db.add(
-                    PlayerPrediction(
-                        player_id=player_id,
-                        fixture_id=fixture.fixture_id,
-                        predicted_points=max(0, rng.uniform(-1, 8)),
-                        tag=TAG,
-                    )
-                )
-    pipeline_db.commit()
-    yield pipeline_db
-    # other tests use the same database
-    pipeline_db.execute(delete(PlayerPrediction).where(PlayerPrediction.tag == TAG))
-    pipeline_db.commit()
 
 
 @pytest.fixture
@@ -68,7 +32,7 @@ def make_request(random_predictions):
         kwargs.setdefault("gameweeks", FUTURE_GAMEWEEKS)
         kwargs.setdefault("scoring", SquadScoringConfig(budget=BUDGET))
         return SquadRequest(
-            tag=TAG, season=SEASON, dbsession=random_predictions, **kwargs
+            tag=RANDOM_POINTS_TAG, season=SEASON, dbsession=random_predictions, **kwargs
         )
 
     return _make_request

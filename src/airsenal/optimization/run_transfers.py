@@ -358,7 +358,7 @@ def run_optimization(
     scoring: SquadScoringConfig | None = None,
     save_plans: Path | None = None,
     is_replay: bool = False,
-) -> tuple[Squad, Plan | None]:
+) -> tuple[Squad, Plan]:
     """
     Search every move-and-gameweek combination for the best whole-window plan.
 
@@ -386,7 +386,7 @@ def run_optimization(
         )
         if starting_squad is None:
             logger.info("Will suggest a new starting squad:")
-            new_squad = build_new_squad(
+            return build_new_squad(
                 tag=tag,
                 gameweeks=gameweeks,
                 season=season,
@@ -396,7 +396,6 @@ def run_optimization(
                 is_replay=is_replay,
                 chips=chips,
             )
-            return new_squad, None
 
         if n_free_transfers is None:
             n_free_transfers = get_free_transfers(

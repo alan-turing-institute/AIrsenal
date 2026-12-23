@@ -97,12 +97,11 @@ class AIrsenalPipeline:
         tag: str,
         fpl_team_id: int,
         is_replay: bool = False,
-    ) -> tuple[Squad, Plan | None]:
+    ) -> tuple[Squad, Plan]:
         """
         Choose a squad: build one from scratch, or transfer into the current one.
 
-        Returns the squad and the plan that produced it, or None for the plan when
-        the squad was built from scratch.
+        Returns the squad for the first gameweek, and the plan for every gameweek.
         """
         self._require_predictions(gameweeks, tag)
         set_multiprocessing_start_method()
@@ -118,7 +117,7 @@ class AIrsenalPipeline:
                 remove_zero=self.settings.remove_zero_points_players,
                 chips=self.settings.chips,
                 is_replay=is_replay,
-            ), None
+            )
 
         logger.info("[bold]Optimising Transfers[/bold]")
         return run_optimization(
