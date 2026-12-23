@@ -1,6 +1,10 @@
-"""Fits the parts of the weighted minutes model that come from past seasons."""
+"""
+The parts of the weighted minutes model that are fitted to past matches.
 
-from collections.abc import Callable
+These are what each FPL flag means for a player's minutes, and the minutes of players
+with few matches to go on.
+"""
+
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -8,19 +12,55 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 from scipy.special import log_softmax, softmax
-from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session
 
-from airsenal.db.models import Fixture, PlayerAttributes, PlayerRisk, PlayerScore
-from airsenal.db.queries.risks import INTERNATIONAL_DUTY, LOAN_INELIGIBLE
-from airsenal.db.queries.scores import was_available
 from airsenal.game.enums import Position
-from airsenal.game.season import get_previous_season
 from airsenal.game.suspensions import one_yellow_from_suspension
+from airsenal.prediction.minutes_models.history import MinutesHistory, PlayerHistory
 
 FULL_MATCH = 90.0
 # The lowest minutes for each outcome of `NewPlayerModel`, after not playing.
 _OUTCOME_LIMITS = (1.0, 60.0, 80.0)
+
+
+@dataclass(frozen=True)
+class WeightedMinutesConfig:
+    """
+    Settings that are chosen rather than fitted, see docs/minutes-models.md.
+
+    `tools/tune_minutes_model.py` compares values of them.
+    """
+
+    # the most recent matches to use, including last season's if there are too few
+    n_matches: int = 20
+    # the weight of each match relative to the one after it
+    recency: float = 0.85
+    # An extra weight for last season's matches, as a lot can change over the summer.
+    last_season_weight: float = 0.3
+    # How many gameweeks to fit the availability for. Later ones use the last value.
+    n_gameweeks_ahead: int = 4
+    # How many matches it takes to trust the data on a flag as much as FPL's own chance.
+    availability_prior_matches: float = 10.0
+    # shrinks the coefficients that predict a new player's minutes from their price
+    new_player_penalty: float = 0.002
+
+
+def weight_matches(
+    history: PlayerHistory, config: WeightedMinutesConfig
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    The minutes in a player's recent matches, and the probability of repeating each.
+
+    The probabilities sum to less than one if there are fewer than `n_matches`. The
+    rest is for the estimate from their price, which has the weight of one more match.
+    """
+    this_season = history.this_season[: config.n_matches]
+    last_season = history.last_season[: config.n_matches - len(this_season)]
+    minutes = np.concatenate([this_season, last_season])
+    weights = config.recency ** np.arange(len(minutes) + 1, dtype=float)
+    weights[len(this_season) : -1] *= config.last_season_weight
+    if len(minutes) == config.n_matches:
+        weights[-1] = 0.0
+    return minutes, weights[:-1] / weights.sum()
 
 
 class Flag(StrEnum):
@@ -86,25 +126,26 @@ class NewPlayerModel:
     """
 
     minutes: tuple[float, ...]
-    # (n_outcomes - 1, n_features), the log odds of each outcome against not playing
+    # (n_outcomes, n_features) for the log odds of each outcome. The first is all zeros.
     coefficients: np.ndarray
     # by season and position, in the first gameweek
     lowest_price: dict[tuple[str, str], int]
 
     def features(
-        self, position: str, price: float, *, season: str, joined_late: bool
+        self, position: str, price: float, *, gameweek: int, season: str
     ) -> list[float]:
         lowest = self.lowest_price.get((season, position), price)
         return [
             1.0,
             float(position == Position.GKP),
             float(np.log1p(max(0.0, price - lowest))),
-            float(joined_late),
+            # joined after the start of the season
+            float(gameweek > 1),
         ]
 
     def probabilities(self, features: np.ndarray) -> np.ndarray:
         """Shape (n_players, n_outcomes), from features of (n_players, n_features)."""
-        return softmax(_log_odds(self.coefficients, features), axis=1)
+        return softmax(features @ self.coefficients.T, axis=1)
 
 
 @dataclass(frozen=True)
@@ -123,338 +164,129 @@ class FittedMinutes:
 
 
 def fit_minutes(
-    gameweek: int,
-    season: str,
-    *,
-    match_weights: Callable[[int, int], np.ndarray],
-    n_matches: int,
-    n_gameweeks_ahead: int,
-    availability_prior_matches: float,
-    new_player_penalty: float,
-    dbsession: Session,
+    history: MinutesHistory, config: WeightedMinutesConfig
 ) -> FittedMinutes:
-    """
-    Fit to every season in the database, up to but not including `gameweek`.
-
-    Args:
-        match_weights: The weights of a player's matches, latest first, followed by the
-            weight of the estimate from their price, given how many matches there are
-            from this season and from last season.
-        n_gameweeks_ahead: How many gameweeks to fit the availability for.
-        availability_prior_matches: How many matches the prior for each availability is
-            worth.
-        new_player_penalty: How strongly to shrink the new player coefficients to zero.
-    """
-    scores = _load_scores(gameweek, season, dbsession)
-    attributes = _load_attributes(gameweek, season, dbsession)
-    examples = _past_predictions(
-        scores,
-        attributes,
-        _load_known_absences(dbsession),
-        match_weights,
-        n_matches,
-        n_gameweeks_ahead,
+    examples = _past_predictions(history, config)
+    new_players = _fit_new_players(
+        examples, history.lowest_prices(), config.new_player_penalty
     )
-    new_players = _fit_new_players(examples, attributes, new_player_penalty)
-    minutes = scores["minutes"].sum()
     return FittedMinutes(
-        availability=_fit_availability(
-            examples, new_players, n_gameweeks_ahead, availability_prior_matches
-        ),
-        yellow_cards_per_minute=(
-            float(scores["yellow_cards"].sum() / minutes) if minutes else 0.0
-        ),
+        availability=_fit_availability(examples, new_players, config),
+        yellow_cards_per_minute=history.yellow_cards_per_minute(),
         new_players=new_players,
     )
 
 
-def _load_scores(gameweek: int, season: str, dbsession: Session) -> pd.DataFrame:
-    """Every performance before `gameweek`, in order."""
-    rows = dbsession.execute(
-        select(
-            PlayerScore.player_id,
-            Fixture.season,
-            Fixture.gameweek,
-            PlayerScore.player_team,
-            PlayerScore.minutes,
-            PlayerScore.yellow_cards,
-            was_available(),
-        )
-        .join(Fixture, PlayerScore.fixture_id == Fixture.fixture_id)
-        .where(
-            Fixture.gameweek.is_not(None),
-            or_(
-                Fixture.season < season,
-                and_(Fixture.season == season, Fixture.gameweek < gameweek),
-            ),
-        )
-        .order_by(PlayerScore.player_id, Fixture.season, Fixture.gameweek)
-    )
-    scores = pd.DataFrame(
-        [tuple(row) for row in rows],
-        columns=[
-            "player_id",
-            "season",
-            "gameweek",
-            "team",
-            "minutes",
-            "yellow_cards",
-            "available",
-        ],
-    )
-    return scores.astype(
-        {"minutes": float, "yellow_cards": float, "available": bool}
-    ).fillna({"yellow_cards": 0.0})
-
-
-def _load_attributes(gameweek: int, season: str, dbsession: Session) -> pd.DataFrame:
-    """Everyone's team, price and flags, up to and including `gameweek`."""
-    rows = dbsession.execute(
-        select(
-            PlayerAttributes.player_id,
-            PlayerAttributes.season,
-            PlayerAttributes.gameweek,
-            PlayerAttributes.team,
-            PlayerAttributes.position,
-            PlayerAttributes.price,
-            PlayerAttributes.chance_of_playing_next_round,
-            PlayerAttributes.return_gameweek,
-        )
-        .where(
-            or_(
-                PlayerAttributes.season < season,
-                and_(
-                    PlayerAttributes.season == season,
-                    PlayerAttributes.gameweek <= gameweek,
-                ),
-            )
-        )
-        .order_by(
-            PlayerAttributes.player_id,
-            PlayerAttributes.season,
-            PlayerAttributes.gameweek,
-        )
-    )
-    attributes = pd.DataFrame(
-        [tuple(row) for row in rows],
-        columns=[
-            "player_id",
-            "season",
-            "gameweek",
-            "team",
-            "position",
-            "price",
-            "chance",
-            "return_gameweek",
-        ],
-    )
-    # pandas changes None to NaN
-    for column in ("chance", "return_gameweek"):
-        values = attributes[column].astype(object)
-        attributes[column] = values.where(values.notna(), None)
-    return attributes
-
-
-def _load_known_absences(dbsession: Session) -> set[tuple[int, str, int]]:
-    """The (player_id, season, gameweek) of absences that were known in advance."""
-    return {
-        (player_id, season, gameweek)
-        for player_id, season, gameweek in dbsession.execute(
-            select(PlayerRisk.player_id, PlayerRisk.season, PlayerRisk.gameweek).where(
-                PlayerRisk.property.in_([INTERNATIONAL_DUTY, LOAN_INELIGIBLE]),
-                PlayerRisk.gameweek.is_not(None),
-            )
-        )
-        if gameweek is not None
-    }
-
-
 def _past_predictions(
-    scores: pd.DataFrame,
-    attributes: pd.DataFrame,
-    known_absences: set[tuple[int, str, int]],
-    match_weights: Callable[[int, int], np.ndarray],
-    n_matches: int,
-    n_gameweeks_ahead: int,
+    history: MinutesHistory, config: WeightedMinutesConfig
 ) -> pd.DataFrame:
     """
     What could have been predicted for every past performance.
 
-    There is a row for each number of gameweeks ahead it could be predicted from, with
-    the minutes from the player's previous matches. Performances that another part of
-    the model explains are left out: absences known in advance, and those of players
-    one yellow card from a suspension.
+    There is a row for each number of gameweeks ahead it could be predicted from.
+    Performances that another part of the model explains are left out: absences known in
+    advance, and those of players one yellow card from a suspension.
     """
-    columns: dict[tuple[int, str], dict[str, np.ndarray]] = {}
-    for _, group in scores.groupby(["player_id", "season"], sort=False):
-        first = group.iloc[0]
-        columns[int(first["player_id"]), str(first["season"])] = {
-            name: group[name].to_numpy()
-            for name in ("gameweek", "team", "minutes", "yellow_cards", "available")
-        }
-    first_season = scores["season"].min() if len(scores) else ""
-
     rows = []
-    for _, group in attributes.groupby(["player_id", "season"], sort=False):
-        first = group.iloc[0]
-        player_id, season = int(first["player_id"]), str(first["season"])
-        matches = columns.get((player_id, season))
-        if matches is None:
-            continue
-        previous = columns.get((player_id, get_previous_season(season)))
-        known = {name: group[name].to_numpy() for name in group.columns}
-        gameweeks = matches["gameweek"]
-        for root in np.unique(
-            np.concatenate([gameweeks - ahead for ahead in range(n_gameweeks_ahead)])
-        ):
+    for player_id, season, gameweeks, minutes in history.matches():
+        aheads = np.arange(config.n_gameweeks_ahead)
+        for root in np.unique(gameweeks[:, None] - aheads):
             if root < 1:
                 continue
-            now = int(np.abs(known["gameweek"] - root).argmin())
-            team = known["team"][int(np.abs(known["gameweek"] - (root - 1)).argmin())]
-            recent = matches["minutes"][
-                (gameweeks < root) & matches["available"] & (matches["team"] == team)
-            ][::-1][:n_matches]
-            before = (
-                previous["minutes"][previous["available"] & (previous["team"] == team)][
-                    ::-1
-                ][: n_matches - len(recent)]
-                if previous is not None
-                else recent[:0]
-            )
-            weights = match_weights(len(recent), len(before))
-            n_used = len(recent) + len(before)
-            minutes = np.concatenate([recent, before])
-            n_yellow_cards = int(matches["yellow_cards"][gameweeks < root].sum())
-            for i in np.flatnonzero(
-                (gameweeks >= root) & (gameweeks < root + n_gameweeks_ahead)
-            ):
+            player = history.before(player_id, int(root), season)
+            past_minutes, probabilities = weight_matches(player, config)
+            for i in np.flatnonzero(np.isin(gameweeks - root, aheads)):
                 gameweek = int(gameweeks[i])
-                flag = get_flag(
-                    known["chance"][now], known["return_gameweek"][now], gameweek
-                )
+                flag = get_flag(player.chance, player.return_gameweek, gameweek)
                 if (
                     flag is None
-                    or (player_id, season, gameweek) in known_absences
+                    or (player_id, season, gameweek) in history.known_absences
                     or (
                         gameweek > root
-                        and one_yellow_from_suspension(n_yellow_cards, gameweek - 1)
+                        and one_yellow_from_suspension(
+                            player.n_yellow_cards, gameweek - 1
+                        )
                     )
                 ):
                     continue
                 rows.append(
-                    (
-                        season,
-                        int(root),
-                        gameweek - int(root),
-                        flag,
-                        str(known["position"][now]),
-                        float(known["price"][now]),
-                        n_used,
-                        float(weights[:n_used] @ minutes),
-                        float(weights[n_used:].sum()),
-                        float(weights.sum()),
-                        float(matches["minutes"][i]),
-                        season == first_season,
-                    )
+                    {
+                        "season": season,
+                        "root_gameweek": int(root),
+                        "ahead": gameweek - int(root),
+                        "flag": flag,
+                        "position": player.position,
+                        "price": player.price,
+                        # new to their team, as far as we know
+                        "new": len(past_minutes) == 0
+                        and season != history.first_season,
+                        "minutes_from_matches": past_minutes @ probabilities,
+                        "price_probability": 1 - probabilities.sum(),
+                        "actual": minutes[i],
+                    }
                 )
-    return pd.DataFrame(
-        rows,
-        columns=[
-            "season",
-            "root_gameweek",
-            "ahead",
-            "flag",
-            "position",
-            "price",
-            "n_used",
-            "weighted_minutes",
-            "price_weight",
-            "total_weight",
-            "actual",
-            # so we don't know if they played last season
-            "first_season",
-        ],
-    )
-
-
-def _log_odds(coefficients: np.ndarray, features: np.ndarray) -> np.ndarray:
-    """Log odds of each outcome against the first, which are always zero for itself."""
-    return np.concatenate(
-        [np.zeros((len(features), 1)), features @ coefficients.T], axis=1
-    )
+    return pd.DataFrame(rows)
 
 
 def _fit_new_players(
-    examples: pd.DataFrame, attributes: pd.DataFrame, penalty: float
+    examples: pd.DataFrame, lowest_price: dict[tuple[str, str], int], penalty: float
 ) -> NewPlayerModel:
     """
     Fit a multinomial logistic regression to players with no matches to go on.
 
     If there haven't been any, they are predicted not to play.
     """
-    lowest_price = {
-        (str(season), str(position)): int(price)
-        for season, group in attributes.groupby("season")
-        for position, price in group[group["gameweek"] == group["gameweek"].min()]
-        .groupby("position")["price"]
-        .min()
-        .items()
-    }
+    n_outcomes = len(_OUTCOME_LIMITS) + 1
+    nobody = NewPlayerModel((0.0,), np.zeros((1, 4)), lowest_price)
+    if examples.empty:
+        return nobody
     new = examples[
-        (examples["n_used"] == 0)
-        & (examples["ahead"] == 0)
-        & (examples["flag"] == Flag.FIT)
-        & ~examples["first_season"].astype(bool)
+        examples["new"] & (examples["ahead"] == 0) & (examples["flag"] == Flag.FIT)
     ]
     if new.empty:
-        return NewPlayerModel((0.0,), np.zeros((0, 4)), lowest_price)
+        return nobody
 
-    n_outcomes = len(_OUTCOME_LIMITS) + 1
     actual = new["actual"].to_numpy(dtype=float)
     outcome = np.digitize(actual, _OUTCOME_LIMITS)
-    minutes = tuple(
-        float(actual[outcome == i].mean()) if (outcome == i).any() else default
-        for i, default in enumerate((0.0, *_OUTCOME_LIMITS))
-    )
-    unfitted = NewPlayerModel(minutes, np.zeros((n_outcomes - 1, 4)), lowest_price)
-    features = _features(new, unfitted)
+    is_outcome = np.eye(n_outcomes)[outcome]
+    features = _features(new, nobody)
+
+    def with_reference(values: np.ndarray) -> np.ndarray:
+        """Add the zeros for the first outcome."""
+        others = values.reshape(n_outcomes - 1, -1)
+        return np.vstack([np.zeros(features.shape[1]), others])
 
     def loss(values: np.ndarray) -> tuple[float, np.ndarray]:
-        coefficients = values.reshape(n_outcomes - 1, -1)
-        log_probabilities = log_softmax(_log_odds(coefficients, features), axis=1)
-        errors = np.exp(log_probabilities) - np.eye(n_outcomes)[outcome]
+        log_probabilities = log_softmax(features @ with_reference(values).T, axis=1)
+        errors = np.exp(log_probabilities) - is_outcome
         return (
             float(
-                -log_probabilities[np.arange(len(outcome)), outcome].mean()
+                -(log_probabilities * is_outcome).sum() / len(new)
                 + penalty * (values**2).sum()
             ),
-            (errors[:, 1:].T @ features / len(outcome)).ravel() + 2 * penalty * values,
+            (errors[:, 1:].T @ features / len(new)).ravel() + 2 * penalty * values,
         )
 
-    fitted = minimize(loss, np.zeros(unfitted.coefficients.size), jac=True)
-    return NewPlayerModel(minutes, fitted.x.reshape(n_outcomes - 1, -1), lowest_price)
+    fitted = minimize(loss, np.zeros((n_outcomes - 1) * features.shape[1]), jac=True)
+    minutes = tuple(
+        float(actual[outcome == i].mean()) if (outcome == i).any() else lowest
+        for i, lowest in enumerate((0.0, *_OUTCOME_LIMITS))
+    )
+    return NewPlayerModel(minutes, with_reference(fitted.x), lowest_price)
 
 
 def _features(examples: pd.DataFrame, model: NewPlayerModel) -> np.ndarray:
+    columns = examples[["position", "price", "root_gameweek", "season"]]
     return np.array(
         [
-            model.features(position, price, season=season, joined_late=root > 1)
-            for position, price, season, root in zip(
-                examples["position"],
-                examples["price"],
-                examples["season"],
-                examples["root_gameweek"],
-                strict=True,
-            )
+            model.features(position, price, gameweek=gameweek, season=season)
+            for position, price, gameweek, season in columns.itertuples(index=False)
         ]
     )
 
 
 def _fit_availability(
-    examples: pd.DataFrame,
-    new_players: NewPlayerModel,
-    n_gameweeks_ahead: int,
-    prior_matches: float,
+    examples: pd.DataFrame, new_players: NewPlayerModel, config: WeightedMinutesConfig
 ) -> dict[Flag, tuple[float, ...]]:
     """
     The minutes players got, relative to what they'd be predicted to get if fit.
@@ -462,36 +294,38 @@ def _fit_availability(
     This is the multiplier with the lowest squared error for each flag and number of
     gameweeks ahead, with a prior from `_stated_chance`.
     """
-    if examples.empty:
-        expected = np.zeros(0)
-    else:
-        estimate = new_players.probabilities(_features(examples, new_players)) @ (
-            np.array(new_players.minutes)
-        )
+    # The sums needed for each multiplier, which are zero for flags without examples.
+    products: dict[tuple[Flag, int], float] = {}
+    squares: dict[tuple[Flag, int], float] = {}
+    if not examples.empty:
+        from_price = new_players.probabilities(
+            _features(examples, new_players)
+        ) @ np.array(new_players.minutes)
         expected = (
-            examples["weighted_minutes"].to_numpy()
-            + examples["price_weight"].to_numpy() * estimate
-        ) / examples["total_weight"].to_numpy()
-    actual = examples["actual"].to_numpy(dtype=float)
-    prior_weight = prior_matches * FULL_MATCH**2
-
-    def multiplier(flag: Flag, ahead: int, prior: float) -> float:
-        used = ((examples["flag"] == flag) & (examples["ahead"] == ahead)).to_numpy(
-            dtype=bool
+            examples["minutes_from_matches"]
+            + examples["price_probability"] * from_price
         )
-        x, y = expected[used], actual[used]
-        value = (x @ y + prior_weight * prior) / (x @ x + prior_weight)
-        return float(np.clip(value, 0.0, 1.0))
+        groups = [examples["flag"], examples["ahead"]]
+        products = (expected * examples["actual"]).groupby(groups).sum().to_dict()
+        squares = (expected**2).groupby(groups).sum().to_dict()
+    prior_weight = config.availability_prior_matches * FULL_MATCH**2
 
-    fit = tuple(multiplier(Flag.FIT, ahead, 1.0) for ahead in range(n_gameweeks_ahead))
-    return {
-        Flag.FIT: fit,
-        **{
-            flag: tuple(
-                multiplier(flag, ahead, _stated_chance(flag, ahead) * fit[ahead])
-                for ahead in range(n_gameweeks_ahead)
+    def multipliers(flag: Flag, prior: list[float]) -> tuple[float, ...]:
+        return tuple(
+            min(
+                1.0,
+                (products.get((flag, ahead), 0.0) + prior_weight * value)
+                / (squares.get((flag, ahead), 0.0) + prior_weight),
             )
-            for flag in Flag
-            if flag != Flag.FIT
-        },
+            for ahead, value in enumerate(prior)
+        )
+
+    fit = multipliers(Flag.FIT, [1.0] * config.n_gameweeks_ahead)
+    return {
+        flag: fit
+        if flag == Flag.FIT
+        else multipliers(
+            flag, [_stated_chance(flag, ahead) * x for ahead, x in enumerate(fit)]
+        )
+        for flag in Flag
     }

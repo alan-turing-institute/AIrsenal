@@ -169,18 +169,6 @@ class Player(Base):
         logger.warning("No position found for %s in %s season.", self, season)
         return None
 
-    def availability(self, gameweek: int, season: str) -> tuple[int | None, int | None]:
-        """
-        The chance of playing and return gameweek FPL gave this player in a gameweek.
-
-        Either is None if it wasn't given, which for the chance of playing means there
-        was no reason to expect the player to be unavailable.
-        """
-        attr = self._nearest_attributes(gameweek, season)
-        if attr is None:
-            return None, None
-        return attr.chance_of_playing_next_round, attr.return_gameweek
-
     def is_injured_or_suspended(
         self, season: str, current_gameweek: int, fixture_gameweek: int
     ) -> bool:

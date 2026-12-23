@@ -7,7 +7,7 @@ Every player starts every match, unless they are given a flag or have just joine
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, delete
 from sqlalchemy.orm import Session
 
 from airsenal.db.models import (
@@ -24,6 +24,7 @@ from airsenal.prediction.minutes_models import (
     WeightedMinutesModel,
 )
 from airsenal.prediction.minutes_models.fitting import Flag, get_flag
+from airsenal.prediction.minutes_models.history import MinutesHistory
 from airsenal.prediction.protocols import MinutesRequest
 
 SEASONS = ["2324", "2425"]
@@ -243,3 +244,42 @@ def test_empty_database():
 )
 def test_get_flag(chance, return_gameweek, expected):
     assert get_flag(chance, return_gameweek, gameweek=10) is expected
+
+
+def test_history_only_has_what_was_known(session):
+    """Attributes for the gameweek are known before it starts, but not matches."""
+    history = MinutesHistory(FLAGGED_GAMEWEEK, "2425", session)
+    player = history.before(0, FLAGGED_GAMEWEEK, "2425")
+    assert player.chance == 75
+    assert len(player.this_season) == FLAGGED_GAMEWEEK - 1
+    assert len(player.last_season) == N_GAMEWEEKS
+    assert history.before(0, FLAGGED_GAMEWEEK - 1, "2425").chance is None
+
+
+def test_players_who_have_not_joined_are_not_in_the_history(session):
+    joined = 4
+    session.execute(
+        delete(PlayerAttributes).where(
+            PlayerAttributes.player_id == 0,
+            PlayerAttributes.season == "2425",
+            PlayerAttributes.gameweek < joined,
+        )
+    )
+    assert (0, "2425") not in MinutesHistory(joined - 1, "2425", session)
+    assert (0, "2425") in MinutesHistory(joined, "2425", session)
+
+
+def test_matches_in_a_double_gameweek_are_ordered_by_date(session):
+    first, second = session.query(Fixture).filter(
+        Fixture.season == "2425", Fixture.gameweek.in_([1, 2])
+    )
+    # move the first into the second's gameweek, but after it
+    first.gameweek, first.date = 2, "2024-12-31"
+    for score in session.query(PlayerScore).filter_by(player_id=0):
+        if score.fixture_id == first.fixture_id:
+            score.minutes = 1
+        if score.fixture_id == second.fixture_id:
+            score.minutes = 2
+    session.commit()
+    player = MinutesHistory(3, "2425", session).before(0, 3, "2425")
+    assert player.this_season.tolist() == [1, 2]

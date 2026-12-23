@@ -7,14 +7,12 @@ Minutes models: one module per way of predicting how long a player will play.
 from collections.abc import Callable
 
 from airsenal.core.lookup import lookup
+from airsenal.prediction.minutes_models.fitting import WeightedMinutesConfig
 from airsenal.prediction.minutes_models.recent import (
     RecentMinutesConfig,
     RecentMinutesModel,
 )
-from airsenal.prediction.minutes_models.weighted import (
-    WeightedMinutesConfig,
-    WeightedMinutesModel,
-)
+from airsenal.prediction.minutes_models.weighted import WeightedMinutesModel
 from airsenal.prediction.protocols import MinutesModel
 
 DEFAULT_MINUTES_MODEL = "recent"

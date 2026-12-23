@@ -10,33 +10,12 @@ from airsenal.db.session import get_session
 from airsenal.game.season import CURRENT_SEASON, get_previous_season
 
 
-def get_previous_season_minutes(
-    player: Player,
-    gameweek: int,
-    season: str = CURRENT_SEASON,
-    n_matches_to_use: int = 10,
-    dbsession: Session | None = None,
-) -> list[float]:
-    """
-    Minutes in each of the player's last matches of the previous season.
-
-    Only includes matches the player was available for, at the team they are at in
-    `gameweek` of `season`. Empty if there are none.
-    """
-    dbsession = get_session(dbsession)
-    query = (
-        select(PlayerScore.minutes)
-        .join(Fixture, PlayerScore.fixture)
-        .where(
-            PlayerScore.player_id == player.player_id,
-            Fixture.season == get_previous_season(season),
-            PlayerScore.player_team == player.team(gameweek, season),
-            was_available(),
-        )
-        .order_by(Fixture.gameweek.desc())
-        .limit(n_matches_to_use)
-    )
-    return [float(minutes) for minutes in dbsession.scalars(query)]
+def calc_average_minutes(player_scores: list[PlayerScore]) -> float:
+    """Mean minutes played across a list of PlayerScore rows."""
+    total = 0.0
+    for ps in player_scores:
+        total += ps.minutes
+    return total / len(player_scores)
 
 
 def estimate_minutes_from_prev_season(
@@ -51,42 +30,30 @@ def estimate_minutes_from_prev_season(
 
     Only includes matches the player was available for, at their current team.
     """
-    minutes = get_previous_season_minutes(
-        player, gameweek, season, n_matches_to_use, dbsession=dbsession
+    dbsession = get_session(dbsession)
+    query = (
+        select(PlayerScore)
+        .join(Fixture, PlayerScore.fixture)
+        .where(
+            PlayerScore.player_id == player.player_id,
+            Fixture.season == get_previous_season(season),
+            PlayerScore.player_team == player.team(gameweek, season),
+            was_available(),
+        )
     )
-    if not minutes:
+    player_scores = list(
+        dbsession.scalars(
+            query.order_by(Fixture.gameweek.desc()).limit(n_matches_to_use)
+        ).all()
+    )
+
+    if len(player_scores) == 0:
         # no FPL history / didn't play for current team last season
         return [0]
 
     # This average can be skewed by increased rotation at the end of the season, when
     # teams don't have anything to play for.
-    return [sum(minutes) / len(minutes)]
-
-
-def get_recent_season_minutes(
-    player: Player,
-    n_matches_to_use: int,
-    season: str = CURRENT_SEASON,
-    *,
-    last_gameweek: int,
-    dbsession: Session | None = None,
-) -> list[float]:
-    """
-    Minutes in each of the last `n_matches_to_use` matches this season, latest first.
-
-    Only includes matches the player was available for, at their current team.
-    `last_gameweek` is inclusive.
-    """
-    rows = get_recent_playerscore_rows(
-        player,
-        n_matches_to_use,
-        season,
-        last_gameweek,
-        exclude_unavailable=True,
-        current_team_only=True,
-        dbsession=dbsession,
-    )
-    return [float(row.minutes) for row in rows]
+    return [calc_average_minutes(player_scores)]
 
 
 def get_recent_minutes_for_player(
@@ -97,15 +64,23 @@ def get_recent_minutes_for_player(
     last_gameweek: int,
     dbsession: Session | None = None,
 ) -> list[float]:
-    """As `get_recent_season_minutes`, adding last season's average if too few."""
+    """
+    Minutes played in each of the last `n_matches_to_use` matches.
+
+    Only includes matches the player was available for, at their current team.
+    `last_gameweek` is inclusive.
+    """
     dbsession = get_session(dbsession)
-    minutes = get_recent_season_minutes(
+    playerscores = get_recent_playerscore_rows(
         player,
         n_matches_to_use,
         season,
-        last_gameweek=last_gameweek,
+        last_gameweek,
+        exclude_unavailable=True,
+        current_team_only=True,
         dbsession=dbsession,
     )
+    minutes = [float(r.minutes) for r in playerscores]
 
     if len(minutes) < n_matches_to_use:
         minutes += estimate_minutes_from_prev_season(

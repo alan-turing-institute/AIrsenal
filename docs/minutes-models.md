@@ -50,8 +50,9 @@ amount of minutes the player never gets, e.g. 45 for one who plays half the matc
 
 ## What is fitted
 
-`fit` uses every match in the database from before the gameweek being predicted, so a
-replay or backtest never uses the future. See `prediction/minutes_models/fitting.py`.
+`fit` loads what was known before the gameweek being predicted
+(`prediction/minutes_models/history.py`), so a replay or backtest never uses the future.
+The same history is used to fit the model (`fitting.py`) and to predict (`weighted.py`).
 
 **Availability.** The model works out what it would have predicted for every past
 performance if the player was fit, and compares it to the minutes they got. This gives a

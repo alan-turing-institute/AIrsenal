@@ -1,15 +1,24 @@
-"""Tests for the weighted minutes model, with made-up matches and availability."""
+"""Tests for the weighted minutes model, with a made-up history and fit."""
+
+from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from airsenal.game.enums import Position
-from airsenal.prediction.minutes_models import WeightedMinutesModel, weighted
+from airsenal.prediction.minutes_models import (
+    WeightedMinutesConfig,
+    WeightedMinutesModel,
+    weighted,
+)
 from airsenal.prediction.minutes_models.fitting import (
     FittedMinutes,
     Flag,
     NewPlayerModel,
+    weight_matches,
 )
+from airsenal.prediction.minutes_models.history import PlayerHistory
 from airsenal.prediction.protocols import MinutesRequest
 
 FITTED = FittedMinutes(
@@ -24,49 +33,65 @@ FITTED = FittedMinutes(
     yellow_cards_per_minute=0.1 / 90,
     new_players=NewPlayerModel(
         minutes=(0.0, 20.0, 80.0),
-        coefficients=np.array([[-2.0, 0.0, 1.0, 0.0], [-2.0, 0.0, 1.0, 0.0]]),
+        coefficients=np.array(
+            [[0.0] * 4, [-2.0, 0.0, 1.0, 0.0], [-2.0, 0.0, 1.0, 0.0]]
+        ),
         lowest_price={("2526", Position.DEF): 40},
     ),
 )
 
 
-class _Player:
-    player_id = 1
+class _History:
+    """What is known about one player, whichever gameweek it is."""
 
-    def __init__(self, chance=None, return_gameweek=None, price=50):
-        self._availability = (chance, return_gameweek)
-        self._price = price
+    def __init__(self):
+        self.player = PlayerHistory(
+            position=Position.DEF,
+            price=50,
+            chance=None,
+            return_gameweek=None,
+            this_season=np.full(10, 90.0),
+            last_season=np.array([90.0]),
+            n_yellow_cards=0,
+        )
 
-    def availability(self, gameweek, season):  # noqa: ARG002
-        return self._availability
+    def __contains__(self, player_and_season):
+        return True
 
-    def position(self, season):  # noqa: ARG002
-        return Position.DEF
+    def before(self, player_id, gameweek, season):  # noqa: ARG002
+        return self.player
 
-    def price(self, gameweek, season):  # noqa: ARG002
-        return self._price
+    def change(self, **changes):
+        self.player = replace(
+            self.player,
+            **{
+                k: np.array(v) if isinstance(v, list) else v for k, v in changes.items()
+            },
+        )
 
 
 @pytest.fixture
-def matches(monkeypatch):
-    """The player's matches, yellow cards and known absences."""
-    data = {"recent": [90.0] * 10, "previous": [90.0], "yellow_cards": 0, "known": 0.0}
-    for name, key in {
-        "get_recent_season_minutes": "recent",
-        "get_previous_season_minutes": "previous",
-        "count_yellow_cards": "yellow_cards",
-        "known_absence_probability": "known",
-    }.items():
-        monkeypatch.setattr(weighted, name, lambda *_a, _key=key, **_k: data[_key])
-    return data
+def history():
+    return _History()
 
 
-def _distribution(player=None, ahead=0, root_gameweek=10):
+@pytest.fixture(autouse=True)
+def known(monkeypatch):
+    """The probability of an absence known in advance."""
+    known = {"probability": 0.0}
+    monkeypatch.setattr(
+        weighted, "known_absence_probability", lambda *_a, **_k: known["probability"]
+    )
+    return known
+
+
+def _distribution(history, ahead=0, root_gameweek=10):
     model = WeightedMinutesModel()
+    model.history = history
     model.fitted = FITTED
     return model.predict(
         MinutesRequest(
-            player=player or _Player(),
+            player=SimpleNamespace(player_id=1),
             root_gameweek=root_gameweek,
             fixture_gameweek=root_gameweek + ahead,
             season="2526",
@@ -76,71 +101,70 @@ def _distribution(player=None, ahead=0, root_gameweek=10):
     )
 
 
-def _expected_minutes(player=None, ahead=0, root_gameweek=10):
-    return _distribution(player, ahead, root_gameweek).expected_minutes
+def _expected_minutes(history, ahead=0, root_gameweek=10):
+    return _distribution(history, ahead, root_gameweek).expected_minutes
 
 
-def test_recent_matches_count_more(matches):
-    matches["recent"] = [90.0, 0.0]
-    dropped_out = [0.0, 90.0]
-    returned = _expected_minutes()
-    matches["recent"] = dropped_out
-    assert returned > _expected_minutes()
+def test_recent_matches_count_more(history):
+    history.change(this_season=[90.0, 0.0])
+    returned = _expected_minutes(history)
+    history.change(this_season=[0.0, 90.0])
+    assert returned > _expected_minutes(history)
 
 
-def test_last_season_matters_less_after_more_matches(matches):
-    matches["previous"] = [0.0]
-    matches["recent"] = [90.0]
-    after_one = _expected_minutes()
-    matches["recent"] = [90.0] * 5
-    assert after_one < _expected_minutes()
+def test_last_season_matters_less_after_more_matches(history):
+    history.change(last_season=[0.0], this_season=[90.0])
+    after_one = _expected_minutes(history)
+    history.change(this_season=[90.0] * 5)
+    assert after_one < _expected_minutes(history)
 
 
-@pytest.mark.parametrize("n_recent", [0, 5, 19, 20, 30])
-def test_window_is_filled_with_last_seasons_matches(matches, monkeypatch, n_recent):
+@pytest.mark.parametrize("n_this_season", [0, 5, 19, 20, 30])
+def test_window_is_filled_with_last_seasons_matches(history, n_this_season):
     """This season's matches are always used before any from last season."""
-    limits = []
-
-    def previous(player, gameweek, season, n_matches_to_use, dbsession=None):
-        limits.append(n_matches_to_use)
-        return [0.0] * n_matches_to_use
-
-    monkeypatch.setattr(weighted, "get_previous_season_minutes", previous)
-    matches["recent"] = [90.0] * min(n_recent, 20)
-    _expected_minutes()
-    assert limits == ([20 - n_recent] if n_recent < 20 else [])
+    history.change(this_season=[90.0] * n_this_season, last_season=[0.0] * 38)
+    minutes, probabilities = weight_matches(history.player, WeightedMinutesConfig())
+    assert (minutes == 90).sum() == min(n_this_season, 20)
+    assert len(minutes) == 20
+    assert probabilities.sum() == pytest.approx(1.0)
 
 
-def test_new_player_estimate_depends_on_price(matches):
-    matches["recent"] = matches["previous"] = []
-    cheap = _expected_minutes(_Player(price=40), root_gameweek=1)
-    expensive = _expected_minutes(_Player(price=65), root_gameweek=1)
-    assert 0 < cheap < expensive < 90
+def test_new_player_estimate_depends_on_price(history):
+    history.change(this_season=[], last_season=[], price=40)
+    cheap = _expected_minutes(history, root_gameweek=1)
+    history.change(price=65)
+    assert 0 < cheap < _expected_minutes(history, root_gameweek=1) < 90
+
+
+def test_player_who_is_not_in_the_game(history, monkeypatch):
+    monkeypatch.setattr(_History, "__contains__", lambda *_: False)
+    assert _expected_minutes(history) == 0
 
 
 @pytest.mark.parametrize("ahead", [0, 1, 2, 5])
-def test_lower_chance_of_playing_gives_fewer_minutes(matches, ahead):
-    minutes = [
-        _expected_minutes(_Player(chance), ahead) for chance in (0, 25, 50, 75, 100)
-    ]
+def test_lower_chance_of_playing_gives_fewer_minutes(history, ahead):
+    minutes = []
+    for chance in (0, 25, 50, 75, 100, None):
+        history.change(chance=chance)
+        minutes.append(_expected_minutes(history, ahead))
     assert minutes == sorted(minutes)
     assert len(set(minutes)) == 5
-    assert _expected_minutes(_Player(None), ahead) == minutes[-1]
+    assert minutes[-1] == minutes[-2]
 
 
 @pytest.mark.parametrize("chance", [0, 25, 50])
-def test_no_minutes_before_return_date(matches, chance):
-    player = _Player(chance, return_gameweek=12)
-    assert _expected_minutes(player, ahead=1) == 0
-    assert _expected_minutes(player, ahead=2) > 0
+def test_no_minutes_before_return_date(history, chance):
+    history.change(chance=chance, return_gameweek=12)
+    assert _expected_minutes(history, ahead=1) == 0
+    assert _expected_minutes(history, ahead=2) > 0
 
 
-def test_near_suspension(matches):
+def test_near_suspension(history):
     """A yellow card this gameweek means no minutes at all in the next one."""
-    matches["recent"] = [90.0] * 20
-    fit = [_distribution(ahead=ahead) for ahead in range(3)]
-    matches["yellow_cards"] = 4
-    risky = [_distribution(ahead=ahead) for ahead in range(3)]
+    history.change(this_season=[90.0] * 20)
+    fit = [_distribution(history, ahead) for ahead in range(3)]
+    history.change(n_yellow_cards=4)
+    risky = [_distribution(history, ahead) for ahead in range(3)]
 
     assert risky[0] == fit[0]
     booked = 0.1  # playing 90 minutes
@@ -151,28 +175,27 @@ def test_near_suspension(matches):
         )
 
 
-def test_suspension_is_less_likely_if_player_rarely_plays(matches):
-    def lost(recent):
-        matches["recent"] = recent
-        matches["yellow_cards"] = 0
-        fit = _expected_minutes(ahead=1)
-        matches["yellow_cards"] = 4
-        return 1 - _expected_minutes(ahead=1) / fit
+def test_suspension_is_less_likely_if_player_rarely_plays(history):
+    def lost(minutes):
+        history.change(this_season=minutes, n_yellow_cards=0)
+        fit = _expected_minutes(history, ahead=1)
+        history.change(n_yellow_cards=4)
+        return 1 - _expected_minutes(history, ahead=1) / fit
 
     assert 0 < lost([90.0, 0.0] * 10) < lost([90.0] * 20)
 
 
-def test_absence_known_in_advance(matches):
-    fit = _expected_minutes()
-    matches["known"] = 0.5
-    assert _expected_minutes() == pytest.approx(fit / 2)
-    matches["known"] = 1.0
-    assert _expected_minutes() == 0
+def test_absence_known_in_advance(history, known):
+    fit = _expected_minutes(history)
+    known["probability"] = 0.5
+    assert _expected_minutes(history) == pytest.approx(fit / 2)
+    known["probability"] = 1.0
+    assert _expected_minutes(history) == 0
 
 
-def test_predicting_before_fitting_is_an_error(matches):
+def test_predicting_before_fitting_is_an_error():
     request = MinutesRequest(
-        player=_Player(),
+        player=None,
         root_gameweek=10,
         fixture_gameweek=10,
         season="2526",
