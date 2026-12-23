@@ -1,9 +1,8 @@
 """
-Quick tests for every team model, using the small test database.
+Tests for every team model, using the small test database.
 
-tests/prediction/test_team_model_fitting.py has similar tests that use two full seasons,
-which are marked `slow` so aren't run by default. These only have eight teams and 64
-matches.
+It only has eight teams and 64 matches. tests/prediction/test_team_model_fitting.py has
+similar tests that use two full seasons.
 
 They run for every model in `TEAM_MODELS`, so new models are tested automatically.
 """

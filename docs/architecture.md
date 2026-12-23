@@ -74,8 +74,12 @@ Ask these questions in order:
 Prefer adding a module to an existing package over creating a new subdirectory
 that contains a single file.
 
-[CodingConventions.md](../CodingConventions.md) is the definitive version of
-these rules, along with the naming and argument-order conventions.
+The historical CSV and JSON files used to fill the database are in
+`src/airsenal/data`. Get their paths with `data_file()` from `core/data_files.py`
+rather than from `__file__`, which breaks if the module is moved.
+
+For naming and the order of arguments, see
+[CodingConventions.md](../CodingConventions.md).
 
 ## The map
 
@@ -178,8 +182,8 @@ a row names a module that doesn't exist.
 | `cli/_components.py` | building the pipeline from those groups |
 
 Outside the package, `tests/` mostly mirrors the package layout, `tools/` holds
-one-off development scripts (installed with the `tools` extra, and
-type-checked), and `notebooks/` holds exploratory Jupyter notebooks.
+one-off development scripts (also type-checked), and `notebooks/` holds
+exploratory Jupyter notebooks.
 
 ## Constraints on future changes
 

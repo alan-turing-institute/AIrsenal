@@ -224,7 +224,7 @@ def test_too_few_picks_raises(fill_players, api_id_lookup):
 
 def test_four_players_from_one_club(fill_players, api_id_lookup, monkeypatch):
     """This is allowed if a player moved to the club after they were bought."""
-    monkeypatch.setattr(Squad, "check_num_per_team", lambda *a: False)
+    monkeypatch.setattr(Squad, "check_n_per_team", lambda *a: False)
     assert get_lineup_from_payload(picks()).is_complete()
 
 

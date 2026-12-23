@@ -25,6 +25,16 @@ Every public function, class and method on `main` (under `airsenal/framework/` a
 | `airsenal_plot` | `airsenal plot` |
 | `airsenal_save_absences` | removed: the Absence table is gone; availability is on PlayerAttributes |
 
+These options have been renamed since version 2.0.0:
+
+| old option | new option |
+|---|---|
+| `--n-previous` | `--n-previous-seasons` |
+| `--num-free-transfers` | `--n-free-transfers` |
+| `--num-generations` | `--n-generations` |
+| `--num-iterations` | `--n-iterations` |
+| `--num-thread` | `--n-threads` |
+
 ## Modules
 
 Where each old module's contents went. The number in brackets is how many names went there, largest first.
@@ -118,7 +128,7 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.login` | `remote/fpl_api.py::FPLDataFetcher.login` | same name |
 | `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_current_squad_data` | `remote/fpl_api.py::FPLDataFetcher.get_current_squad_data` | same name |
 | `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_current_picks` | `remote/fpl_api.py::FPLDataFetcher.get_current_picks` | same name |
-| `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_num_free_transfers` | `remote/fpl_api.py::FPLDataFetcher.get_num_free_transfers` | same name |
+| `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_num_free_transfers` | `remote/fpl_api.py::FPLDataFetcher.get_n_free_transfers` | renamed |
 | `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_current_bank` | `remote/fpl_api.py::FPLDataFetcher.get_current_bank` | same name |
 | `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_available_chips` | `remote/fpl_api.py::FPLDataFetcher.get_available_chips` | same name |
 | `airsenal/framework/data_fetcher.py` | `FPLDataFetcher.get_current_summary_data` | `remote/fpl_api.py::FPLDataFetcher.get_current_summary_data` | same name |
@@ -258,8 +268,8 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/framework/squad.py` | `Squad.get_player_from_id` | `squad/squad.py::Squad.get_player_from_id` | same name |
 | `airsenal/framework/squad.py` | `Squad.get_sell_price_for_player` | `squad/squad.py::Squad.get_sell_price_for_player` | same name |
 | `airsenal/framework/squad.py` | `Squad.check_no_duplicate_player` | `squad/squad.py::Squad.check_no_duplicate_player` | same name |
-| `airsenal/framework/squad.py` | `Squad.check_num_in_position` | `squad/squad.py::Squad.check_num_in_position` | same name |
-| `airsenal/framework/squad.py` | `Squad.check_num_per_team` | `squad/squad.py::Squad.check_num_per_team` | same name |
+| `airsenal/framework/squad.py` | `Squad.check_num_in_position` | `squad/squad.py::Squad.check_n_in_position` | renamed |
+| `airsenal/framework/squad.py` | `Squad.check_num_per_team` | `squad/squad.py::Squad.check_n_per_team` | renamed |
 | `airsenal/framework/squad.py` | `Squad.check_cost` | `squad/squad.py::Squad.check_cost` | same name |
 | `airsenal/framework/squad.py` | `Squad.optimize_subs` | `squad/lineup.py::choose_starting_eleven` | renamed; free function over players |
 | `airsenal/framework/squad.py` | `Squad.order_substitutes` | `squad/lineup.py::order_substitutes` | now a free function in lineup.py |
@@ -342,14 +352,14 @@ Where each old module's contents went. The number in brackets is how many names 
 | `airsenal/scripts/airsenal_run_pipeline.py` | `run_optimize_squad` | `pipeline/pipeline.py::AIrsenalPipeline.optimize` | merged into optimize (transfers branch) |
 | `airsenal/scripts/airsenal_run_pipeline.py` | `set_starting_11` | `pipeline/pipeline.py::AIrsenalPipeline._apply` | merged into _apply, calls set_lineup |
 | `airsenal/scripts/data_sanity_checks.py` | `result_string` | `ingest/checks.py::result_string` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `season_num_teams` | `ingest/checks.py::season_num_teams` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `season_num_new_teams` | `ingest/checks.py::season_num_new_teams` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `season_num_fixtures` | `ingest/checks.py::season_num_fixtures` | same name |
+| `airsenal/scripts/data_sanity_checks.py` | `season_num_teams` | `ingest/checks.py::season_n_teams` | renamed |
+| `airsenal/scripts/data_sanity_checks.py` | `season_num_new_teams` | `ingest/checks.py::season_n_new_teams` | renamed |
+| `airsenal/scripts/data_sanity_checks.py` | `season_num_fixtures` | `ingest/checks.py::season_n_fixtures` | renamed |
 | `airsenal/scripts/data_sanity_checks.py` | `fixture_player_teams` | `ingest/checks.py::fixture_player_teams` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_players` | `ingest/checks.py::fixture_num_players` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_goals` | `ingest/checks.py::fixture_num_goals` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_assists` | `ingest/checks.py::fixture_num_assists` | same name |
-| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_conceded` | `ingest/checks.py::fixture_num_conceded` | same name |
+| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_players` | `ingest/checks.py::fixture_n_players` | renamed |
+| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_goals` | `ingest/checks.py::fixture_n_goals` | renamed |
+| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_assists` | `ingest/checks.py::fixture_n_assists` | renamed |
+| `airsenal/scripts/data_sanity_checks.py` | `fixture_num_conceded` | `ingest/checks.py::fixture_n_conceded` | renamed |
 | `airsenal/scripts/data_sanity_checks.py` | `run_all_checks` | `ingest/checks.py::run_all_checks` | same name |
 | `airsenal/scripts/dump_db_contents.py` | `save_table_fields` | `export/db_dump.py::save_table` | renamed; the columns come from the table |
 | `airsenal/scripts/dump_db_contents.py` | `write_rows_to_csv` | `export/db_dump.py::write_rows_to_csv` | same name |

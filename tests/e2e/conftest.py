@@ -259,7 +259,7 @@ def pipeline_db(tmp_path_factory):
 # models can be fitted and used, so a few samples are enough.
 SLOW_PLAYER_MODELS = {
     "numpyro": lambda: NumpyroPlayerModel(
-        NumpyroPlayerConfig(num_warmup=20, num_samples=40)
+        NumpyroPlayerConfig(n_warmup=20, n_samples=40)
     )
 }
 

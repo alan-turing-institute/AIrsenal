@@ -39,7 +39,7 @@ logger = get_logger(__name__)
 
 
 def confirm_transfers(
-    num_transfers: int = 0, chip: Chip | None = None, is_new_squad: bool = False
+    n_transfers: int = 0, chip: Chip | None = None, is_new_squad: bool = False
 ) -> bool:
     """
     Ask before posting transfers to the real FPL entry.
@@ -55,7 +55,7 @@ def confirm_transfers(
         ):
             return False
     elif (
-        num_transfers > 2
+        n_transfers > 2
         and not is_new_squad
         and not confirm(
             "No wildcard or free hit will be played, so these transfers may cost a "

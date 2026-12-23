@@ -17,7 +17,7 @@ With many gameweeks the search can reach `max_expansions` before any plan reache
 last gameweek. The node with the best value is then used, with no transfers in the
 remaining gameweeks, so the search always suggests moves for the first gameweeks.
 
-Nearly all of the time is spent making nodes, so if `num_thread` is more than one they
+Nearly all of the time is spent making nodes, so if `n_threads` is more than one they
 are made by worker processes, while this process keeps the tree. Moves that a worker is
 still making count as visits in UCB1, so that workers explore different parts of the
 tree.
@@ -47,7 +47,7 @@ from airsenal.optimization.plan import (
     baseline_plan,
 )
 from airsenal.optimization.protocols import (
-    DEFAULT_NUM_ITERATIONS,
+    DEFAULT_N_ITERATIONS,
     Proposal,
     TransferRequest,
     TransferSearchRequest,
@@ -84,10 +84,10 @@ class MCTSConfig:
     # How much to favour moves that have rarely been tried over those with the best
     # value so far. In units of points, like the values of nodes.
     exploration_constant: float = 5.0
-    num_iterations: int = DEFAULT_NUM_ITERATIONS
+    n_iterations: int = DEFAULT_N_ITERATIONS
     # Number of worker processes. If one, everything runs in this process, which is
     # the only way to get repeatable results with a seed.
-    num_thread: int = 4
+    n_threads: int = 4
     seed: int | None = None
     strategies: StrategySet = field(default_factory=lambda: DEFAULT_STRATEGIES)
 
@@ -108,7 +108,7 @@ def _make_node(
         gameweeks=request.gameweeks[depth:],
         root_gameweek=request.gameweeks[0],
         season=request.season,
-        num_iterations=config.num_iterations,
+        n_iterations=config.n_iterations,
         scoring=request.scoring,
         squad_optimizer=request.squad_optimizer,
         candidates=candidates,
@@ -148,7 +148,7 @@ def _executor(request: TransferSearchRequest, config: MCTSConfig) -> Executor:
     """
     context = multiprocessing.get_context("fork") if os.name == "posix" else None
     return ProcessPoolExecutor(
-        max_workers=config.num_thread,
+        max_workers=config.n_threads,
         mp_context=context,
         initializer=_start_worker,
         initargs=(request, config),
@@ -208,7 +208,7 @@ class _Search:
         self.root = _Node(
             request.starting_squad,
             Plan(root_gameweek=request.gameweeks[0]),
-            request.num_free_transfers,
+            request.n_free_transfers,
             0,
         )
 
@@ -431,10 +431,10 @@ class _Search:
         return plan
 
     def run_in(self, executor: Executor, advance: Callable[[], None]) -> None:
-        """Make up to `num_thread` moves at a time, until there are none left."""
+        """Make up to `n_threads` moves at a time, until there are none left."""
         out: dict[Future[MadeNode], tuple[_Node, Branch]] = {}
         while True:
-            while len(out) < self.config.num_thread:
+            while len(out) < self.config.n_threads:
                 claim = self.claim()
                 if claim is None:
                     break
@@ -460,7 +460,7 @@ class MCTSOptimizer:
 
     def search(self, request: TransferSearchRequest) -> TransferSearchResult:
         search = _Search(request, self.config)
-        if self.config.num_thread <= 1:
+        if self.config.n_threads <= 1:
             return search.run()
         # Workers are forked inside this block, so their logs are relayed through this
         # process and don't interfere with the progress bar.

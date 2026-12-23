@@ -150,8 +150,8 @@ def test_no_plans_raises():
 
 
 def test_optimizer_uses_config():
-    optimizer = TreeSearchOptimizer(TreeSearchConfig(num_thread=2))
-    assert optimizer.config.num_thread == 2
+    optimizer = TreeSearchOptimizer(TreeSearchConfig(n_threads=2))
+    assert optimizer.config.n_threads == 2
 
 
 def test_config_default_strategies():

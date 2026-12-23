@@ -37,14 +37,14 @@ def build_pipeline(
         points_model=points_model(prediction),
         transfer_optimizer=build_transfer_optimizer(
             transfers.transfer_optimizer,
-            num_thread=transfers.num_thread,
-            num_iterations=transfers.num_iterations,
+            n_threads=transfers.n_threads,
+            n_iterations=transfers.n_iterations,
             max_expansions=transfers.max_expansions,
             profile=profile,
         ),
         squad_optimizer=build_squad_optimizer(
             transfers.squad_optimizer,
-            num_generations=transfers.num_generations,
+            n_generations=transfers.n_generations,
             population_size=transfers.population_size,
         ),
         constraints=transfer_constraints(
@@ -56,7 +56,7 @@ def build_pipeline(
         scoring=squad_scoring(transfers.subs),
         settings=replace(
             settings,
-            num_free_transfers=transfers.num_free_transfers,
+            n_free_transfers=transfers.n_free_transfers,
             chips=chip_gameweeks(
                 transfers.wildcard_gameweek,
                 transfers.free_hit_gameweek,

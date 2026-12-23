@@ -35,7 +35,7 @@ class EpsilonResult:
         return {
             "epsilon": self.epsilon,
             "total_log_prob": self.score.total_log_probability,
-            "num_fixtures": self.score.n_observations,
+            "n_fixtures": self.score.n_observations,
             "avg_log_prob": self.score.mean_log_probability,
         }
 
@@ -87,14 +87,14 @@ def main() -> None:
     parser.add_argument("--epsilons", type=float, nargs="*", default=None)
     parser.add_argument("--epsilon-start", type=float, default=0.0)
     parser.add_argument("--epsilon-stop", type=float, default=0.1)
-    parser.add_argument("--epsilon-num", type=int, default=11)
+    parser.add_argument("--n-epsilons", type=int, default=11)
     parser.add_argument("--first-gameweek", type=int, default=None)
     parser.add_argument("--last-gameweek", type=int, default=None)
     parser.add_argument("--out-csv", type=Path, default=None)
     args = parser.parse_args()
 
     grid = args.epsilons or list(
-        np.linspace(args.epsilon_start, args.epsilon_stop, args.epsilon_num)
+        np.linspace(args.epsilon_start, args.epsilon_stop, args.n_epsilons)
     )
     results = [
         evaluate_epsilon(

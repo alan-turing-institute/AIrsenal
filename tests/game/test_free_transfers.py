@@ -232,7 +232,7 @@ class StubFetcher:
     def __init__(self, played, live_count=None, chips=None):
         self.played, self.live_count, self.chips = played, live_count, chips or {}
 
-    def get_num_free_transfers(self, fpl_team_id=None):  # noqa: ARG002
+    def get_n_free_transfers(self, fpl_team_id=None):  # noqa: ARG002
         if self.live_count is None:
             msg = "not logged in"
             raise RemoteError(msg)

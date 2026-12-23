@@ -135,7 +135,7 @@ def test_unlimited_transfers_has_no_number_of_free_transfers():
     fetcher = FPLDataFetcher(123)
     fetcher.current_squad_data[123] = {"transfers": {"limit": None, "made": 4}}
     with pytest.raises(RemoteError, match="no limit"):
-        fetcher.get_num_free_transfers()
+        fetcher.get_n_free_transfers()
 
 
 def test_post_lineup_sends_payload_unchanged(monkeypatch):

@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 # 15 players choose 2, ignoring order: 15*14/2 = 105 candidate squads.
-NUM_PAIRS = 105
+N_PAIRS = 105
 
 
 def make_optimum_double_transfer(
@@ -127,8 +127,8 @@ def make_optimum_double_transfer(
 class DoubleTransferStrategy:
     """Try replacing each pair of players in turn and keep the best."""
 
-    def num_increments(self, request: TransferRequest) -> int:  # noqa: ARG002
-        return NUM_PAIRS
+    def n_increments(self, request: TransferRequest) -> int:  # noqa: ARG002
+        return N_PAIRS
 
     def propose(self, request: TransferRequest) -> Proposal:
         squad, players_out, players_in = make_optimum_double_transfer(

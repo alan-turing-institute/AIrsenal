@@ -57,7 +57,7 @@ class NoTransferOptimizer:
                     points=0.0,
                     discount_factor=1.0,
                     points_hit=0,
-                    free_transfers=request.num_free_transfers,
+                    free_transfers=request.n_free_transfers,
                 )
                 for gameweek in request.gameweeks
             ),
@@ -72,7 +72,7 @@ def _pipeline(**settings):
             player_model=build_player_model("constant"),
         ),
         squad_optimizer=GeneticSquadOptimizer(
-            GeneticAlgorithmConfig(population_size=20, generations=5, random_state=0)
+            GeneticAlgorithmConfig(population_size=20, n_generations=5, random_state=0)
         ),
         transfer_optimizer=NoTransferOptimizer(),
         settings=PipelineSettings(
@@ -278,7 +278,7 @@ class WildcardWheneverAllowed:
                     points=0.0,
                     discount_factor=1.0,
                     points_hit=0,
-                    free_transfers=request.num_free_transfers,
+                    free_transfers=request.n_free_transfers,
                 )
                 for window_gameweek in request.gameweeks
             ),

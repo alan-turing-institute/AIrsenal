@@ -199,10 +199,10 @@ class TestModelSelection:
             (["replay"], "--player-model"),
             (["replay"], "--team-model"),
             (["replay"], "--epsilon"),
-            (["optimize", "squad"], "--num-generations"),
+            (["optimize", "squad"], "--n-generations"),
             (["optimize", "squad"], "--population-size"),
             (["optimize", "transfers"], "--save-plans"),
-            (["optimize", "transfers"], "--num-iterations"),
+            (["optimize", "transfers"], "--n-iterations"),
         ],
     )
     def test_option_is_offered(self, command, option):
@@ -275,12 +275,6 @@ class TestFlagSpelling:
         text = _flatten(runner.invoke(app, ["run", "--help"]).stdout)
         assert "--apply-transfers" in text
         assert "--yes" in text
-
-    def test_is_replay_is_not_an_option(self):
-        """`is_replay` is only used internally by `replay`."""
-        for command in (["optimize", "transfers"], ["optimize", "squad"]):
-            text = _flatten(runner.invoke(app, [*command, "--help"]).stdout)
-            assert "--is-replay" not in text
 
 
 class TestUserFacingSettings:

@@ -92,10 +92,10 @@ def test_remove_player(fill_players):
         t = Squad(season=TEST_SEASON)
         t.add_player(1, dbsession=ts)
         assert len(t.players) == 1
-        assert t.num_position["GKP"] == 1
+        assert t.n_per_position["GKP"] == 1
         t.remove_player(1, dbsession=ts)
         assert len(t.players) == 0
-        assert t.num_position["GKP"] == 0
+        assert t.n_per_position["GKP"] == 0
         assert t.budget == 1000
 
 
@@ -201,7 +201,7 @@ def test_get_expected_points():
     ]
 
     t.players = players
-    t.num_position = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
+    t.n_per_position = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 
     # no chips
     assert t.get_expected_points(0, 0) == 26

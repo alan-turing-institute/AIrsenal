@@ -418,7 +418,7 @@ def optimize(monkeypatch):
             fpl_team_id=TEAM_ID,
             optimizer=build_transfer_optimizer(
                 "mcts",
-                num_thread=1,  # so it does not fork, as other tests may have used jax
+                n_threads=1,  # so it does not fork, as other tests may have used jax
                 max_expansions=200,
             ),
         )
@@ -509,7 +509,7 @@ def new_squad_suggested(start_season):
     pipeline = AIrsenalPipeline(
         squad_optimizer=GeneticSquadOptimizer(
             GeneticAlgorithmConfig(
-                population_size=20, generations=5, random_state=0, verbose=False
+                population_size=20, n_generations=5, random_state=0, verbose=False
             )
         )
     )

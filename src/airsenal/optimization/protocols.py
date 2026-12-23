@@ -27,7 +27,7 @@ from airsenal.squad.squad import Squad
 
 # Defaults for `TransferRequest` and `TransferConstraints` below, and for the tree
 # search's own signatures.
-DEFAULT_NUM_ITERATIONS = 100
+DEFAULT_N_ITERATIONS = 100
 DEFAULT_MAX_OPT_TRANSFERS = 2
 DEFAULT_MAX_TOTAL_HIT = 8
 
@@ -52,12 +52,12 @@ type ProgressResetter = Callable[[int, str, int | None], None]
 type StepCounter = Callable[[], None]
 
 
-def _num_increments(component: object, *args: object) -> int | None:
-    """What `component.num_increments(*args)` returns, if it has that method."""
-    num_increments = getattr(component, "num_increments", None)
-    if not callable(num_increments):
+def _n_increments(component: object, *args: object) -> int | None:
+    """What `component.n_increments(*args)` returns, if it has that method."""
+    n_increments = getattr(component, "n_increments", None)
+    if not callable(n_increments):
         return None
-    total = num_increments(*args)
+    total = n_increments(*args)
     return int(total) if total is not None else None
 
 
@@ -65,12 +65,12 @@ def progress_total(optimizer: object, effort: int | None = None) -> int | None:
     """
     How many steps `optimizer` will take, or None if unknown.
 
-    Uses the optional `num_increments` method a component can add to set the length of
+    Uses the optional `n_increments` method a component can add to set the length of
     its progress bar. Without it, the progress bar is indeterminate.
     """
     if effort is None:
-        return _num_increments(optimizer)
-    return _num_increments(optimizer, effort)
+        return _n_increments(optimizer)
+    return _n_increments(optimizer, effort)
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ class TransferRequest:
     # search must not use them.
     root_gameweek: int
     season: str
-    num_iterations: int = DEFAULT_NUM_ITERATIONS
+    n_iterations: int = DEFAULT_N_ITERATIONS
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)
     squad_optimizer: "SquadOptimizer | None" = None
     progress: StepCounter | None = None
@@ -141,11 +141,11 @@ def strategy_total(strategy: TransferStrategy, request: TransferRequest) -> int 
     """
     How many candidate squads `strategy` will consider, or None if unknown.
 
-    Like `progress_total`, but a strategy's `num_increments` method takes the same
+    Like `progress_total`, but a strategy's `n_increments` method takes the same
     request as `propose`, because the number of candidates depends on it. `propose`
     advances the bar once per candidate.
     """
-    return _num_increments(strategy, request)
+    return _n_increments(strategy, request)
 
 
 # Called once per step of a whole-squad search (e.g. each generation of the genetic
@@ -171,7 +171,7 @@ class SquadRequest:
     remove_zero: bool = True
     # How much to search, in units that depend on the optimizer. None means use the
     # optimizer's own configuration, as when building a new squad. Wildcards and free
-    # hits in a transfer search set this to --num-iterations.
+    # hits in a transfer search set this to --n-iterations.
     effort: int | None = None
     progress: SquadProgress | None = None
     # Only set this in the parent process. A Session can't be shared between processes,
@@ -221,7 +221,7 @@ class TransferSearchRequest:
     tag: str
     season: str
     chip_schedule: ChipSchedule
-    num_free_transfers: int
+    n_free_transfers: int
     constraints: TransferConstraints = field(default_factory=TransferConstraints)
     # How squads are scored, by every strategy used in the search.
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)

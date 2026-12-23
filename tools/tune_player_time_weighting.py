@@ -71,7 +71,7 @@ class ParameterResult:
                 "model default" if self.n_goals_prior is None else self.n_goals_prior
             ),
             "total_log_prob": self.score.total_log_probability,
-            "num_performances": self.score.n_observations,
+            "n_performances": self.score.n_observations,
             "avg_log_prob": self.score.mean_log_probability,
         }
 
@@ -129,7 +129,7 @@ def main() -> None:
     parser.add_argument("--epsilons", type=float, nargs="*", default=None)
     parser.add_argument("--epsilon-start", type=float, default=0.0)
     parser.add_argument("--epsilon-stop", type=float, default=1.0)
-    parser.add_argument("--epsilon-num", type=int, default=11)
+    parser.add_argument("--n-epsilons", type=int, default=11)
     parser.add_argument(
         "--n-goals-priors",
         type=int,
@@ -143,7 +143,7 @@ def main() -> None:
     args = parser.parse_args()
 
     epsilons = args.epsilons or list(
-        np.linspace(args.epsilon_start, args.epsilon_stop, args.epsilon_num)
+        np.linspace(args.epsilon_start, args.epsilon_stop, args.n_epsilons)
     )
     priors: list[int | None] = args.n_goals_priors or [None]
     grid = [(float(e), n) for e in epsilons for n in priors]
