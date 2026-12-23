@@ -29,7 +29,14 @@ N_AHEAD = 3
     ],
 )
 def test_get_flag(chance, return_gameweek, expected):
-    assert get_flag(chance, return_gameweek, gameweek=10) is expected
+    assert get_flag(chance, return_gameweek, "Knock", gameweek=10) is expected
+
+
+def test_players_who_have_left_have_their_own_flag():
+    news = "Has joined Lyon permanently."
+    assert get_flag(0, None, news, gameweek=10) is Flag.LEFT
+    assert get_flag(None, None, news, gameweek=10) is Flag.FIT
+    assert get_flag(0, None, None, gameweek=10) is Flag.OUT
 
 
 def _examples(flag, share, ahead=1, n_missed=0, news=None, n=50):
@@ -60,8 +67,9 @@ def _fit(*examples, word_prior_matches=0.01):
         ("Knee injury - Unknown return date", ("injury", "knee")),
         ("Knee injury - Expected back 01 Jun", ("injury", "knee")),
         ("Knock - 75% chance of playing", ("knock",)),
-        ("Suspended until 05 Dec", ("dec", "suspended", "until")),
-        ("Has joined Atlético on loan", ("atlético", "has", "joined", "loan", "on")),
+        ("Back injury - Expected back 14 Dec", ("back", "injury")),
+        ("Suspended until 05 Dec", ("suspended",)),
+        ("Has joined Atlético on loan", ("atlético", "joined", "loan")),
         ("", ()),
         (None, ()),
     ],

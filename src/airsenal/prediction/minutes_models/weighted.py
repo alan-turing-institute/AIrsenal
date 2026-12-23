@@ -56,7 +56,12 @@ class WeightedMinutesModel:
         player = self.history.before(player_id, request.root_gameweek, season)
         ahead = request.fixture_gameweek - request.root_gameweek
 
-        flag = get_flag(player.chance, player.return_gameweek, request.fixture_gameweek)
+        flag = get_flag(
+            player.chance,
+            player.return_gameweek,
+            player.news,
+            request.fixture_gameweek,
+        )
         if flag is None:
             return MinutesDistribution.uniform([0.0])
         available = self.fitted.availability.predict(

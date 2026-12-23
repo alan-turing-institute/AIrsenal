@@ -67,8 +67,9 @@ multiplier for each FPL flag and number of gameweeks ahead. Fitted before gamewe
 | 75% | 0.57 | 0.72 | 0.79 | 0.79 |
 | 50% | 0.32 | 0.53 | 0.67 | 0.69 |
 | 25% | 0.08 | 0.26 | 0.40 | 0.50 |
-| 0%, no return date | 0.01 | 0.10 | 0.23 | 0.35 |
-| 0%, due back by then | 0.12 | 0.73 | 0.75 | 0.79 |
+| 0%, no return date | 0.01 | 0.12 | 0.25 | 0.37 |
+| 0%, due back by then | 0.11 | 0.75 | 0.77 | 0.81 |
+| 0%, left the club | 0.00 | 0.00 | 0.00 | 0.00 |
 
 These are for players who have not missed any matches yet, and before using the news.
 
@@ -96,25 +97,29 @@ four matches.
 
 **Injury news.** For players at 0%, each word in the news changes the odds of the
 availability, whether or not there is a return date. The effects are shrunk towards none,
-so words that are rare don't matter much. The availability from the same fit:
+so words that are rare don't matter much. Return dates and stop words are ignored. The
+availability from the same fit:
 
 | news | this gameweek | next | 2 ahead | 3 ahead |
 |---|---|---|---|---|
-| Suspended, due back next gameweek | - | 0.93 | 0.93 | 0.94 |
-| Concussion, due back next gameweek | - | 0.81 | 0.82 | 0.85 |
+| Suspended, due back next gameweek | - | 0.89 | 0.90 | 0.92 |
+| Concussion, due back next gameweek | - | 0.82 | 0.83 | 0.86 |
 | Knee injury, due back next gameweek | - | 0.48 | 0.50 | 0.56 |
-| Hamstring injury, no return date | 0.00 | 0.06 | 0.14 | 0.23 |
+| Hamstring injury, no return date | 0.01 | 0.06 | 0.14 | 0.23 |
 | Knee injury, no return date | 0.00 | 0.04 | 0.09 | 0.15 |
-| Joined another club | 0.00 | 0.02 | 0.04 | 0.07 |
 
 FPL's return dates are reliable for suspensions, but optimistic for injuries: those
 players got 39% of their usual minutes in the gameweek they were due back. In 2526 and
 2627, using the news reduced the RMSE for players due back from 30.5 to 29.2, and for those
-with no return date from 5.8 to 5.6. It made no real difference in 2425, where the news and
+with no return date from 5.8 to 5.5. It made no real difference in 2425, where the news and
 return dates are not FPL's but were worked out afterwards from Transfermarkt.
 
-Words are not used for players with a 25-75% chance of playing, as that made the
-predictions worse.
+Players whose news says they have left the club, including on loan, have a flag of their
+own instead. "Transferred to" doesn't count: it is Transfermarkt's wording, for time at
+another club before joining this one.
+
+Words are not used for players with a 25-75% chance of playing. They made the predictions
+slightly worse, even with effects fitted only to those players.
 
 **Yellow cards.** The rate per minute played, over all players.
 

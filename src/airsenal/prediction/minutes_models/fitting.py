@@ -165,7 +165,9 @@ def _past_predictions(
             features = new_player_features(player, int(root))
             for i in np.flatnonzero(np.isin(gameweeks - root, aheads)):
                 gameweek = int(gameweeks[i])
-                flag = get_flag(player.chance, player.return_gameweek, gameweek)
+                flag = get_flag(
+                    player.chance, player.return_gameweek, player.news, gameweek
+                )
                 if (
                     flag is None
                     or (player_id, season, gameweek) in history.known_absences

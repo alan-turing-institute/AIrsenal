@@ -5,7 +5,6 @@ from datetime import datetime
 from typing import Any
 
 import dateparser
-import regex as re
 from sqlalchemy import select
 from sqlalchemy.orm.session import Session
 
@@ -31,6 +30,7 @@ from airsenal.db.queries.teams import get_team_name
 from airsenal.db.session import get_session
 from airsenal.game.enums import Position
 from airsenal.game.mappings import positions
+from airsenal.game.player_news import find_return_date
 from airsenal.game.season import CURRENT_SEASON, default_seasons, sort_seasons
 from airsenal.ingest.absences import get_availability_from_absences
 from airsenal.ingest.attributes_history import (
@@ -50,14 +50,9 @@ def parse_return_date(news: str) -> datetime | None:
     Raises:
         ValueError: The news gives a date that cannot be parsed.
     """
-    search_results = re.search(
-        "(Expected back|Suspended until)[\\s]+([\\d]+[\\s][\\w]{3})", news
-    )
-    if not search_results:
+    return_str = find_return_date(news)
+    if return_str is None:
         return None
-
-    return_str = search_results.groups()[1]
-    # return_str should be a day and month string (without year)
 
     # create a date in the future from the day and month string
     return_date = dateparser.parse(return_str, settings={"PREFER_DATES_FROM": "future"})

@@ -30,6 +30,7 @@ FITTED = FittedMinutes(
             Flag.CHANCE_25: (0.1, 0.2, 0.3),
             Flag.OUT: (0.0, 0.05, 0.1),
             Flag.RETURNED: (0.2, 0.6, 0.7),
+            Flag.LEFT: (0.0, 0.0, 0.0),
         },
         missed_exponents=dict.fromkeys(Flag, (0.3, 0.2, 0.1)),
         word_effects={"suspended": 1.0, "knee": -1.0},

@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
+from airsenal.game.player_news import get_reason, has_left_club
+
 FULL_MATCH = 90.0
 # A longer absence can't matter more than this. It is far above any fitted value.
 _MAX_MISSED_EXPONENT = 2.0
@@ -24,14 +26,22 @@ class Flag(StrEnum):
     OUT = "0%"
     # 0%, but due back by the gameweek being predicted
     RETURNED = "0%, due back"
+    # 0%, as they are now at another club
+    LEFT = "left club"
 
 
 # The news isn't used for the others, as FPL's chance of playing already allows for it.
 _FLAGS_USING_NEWS = (Flag.OUT, Flag.RETURNED)
+# Words that don't say anything about the reason for an absence.
+_STOP_WORDS = re.compile(
+    r"\b(a|an|and|any|are|as|at|be|been|by|for|from|had|has|have|he|her|his|if|in|into|"
+    r"is|it|its|no|not|of|off|on|onwards|or|out|she|that|the|their|them|they|this|to|"
+    r"until|was|were|who|will|with)\b"
+)
 
 
 def get_flag(
-    chance: float | None, return_gameweek: float | None, gameweek: int
+    chance: float | None, return_gameweek: float | None, news: str | None, gameweek: int
 ) -> Flag | None:
     """
     The flag that applies when predicting `gameweek`.
@@ -48,7 +58,9 @@ def get_flag(
         return Flag.CHANCE_50
     if chance > 0:
         return Flag.CHANCE_25
-    return Flag.OUT if return_gameweek is None else Flag.RETURNED
+    if return_gameweek is not None:
+        return Flag.RETURNED
+    return Flag.LEFT if has_left_club(news or "") else Flag.OUT
 
 
 def _stated_chance(flag: Flag, ahead: int) -> float:
@@ -67,23 +79,20 @@ def _stated_chance(flag: Flag, ahead: int) -> float:
         Flag.CHANCE_50: 0.5,
         Flag.CHANCE_25: 0.25,
         Flag.OUT: 0.0,
+        Flag.LEFT: 0.0,
     }[flag]
 
 
 def news_words(flag: Flag, news: str | None) -> tuple[str, ...]:
     """
-    The different words in a player's news, if it is used for this flag.
+    The different words for why a player is out, if they are used for this flag.
 
     Without the return date or chance of playing, as those are in the flag.
     """
     if not news or flag not in _FLAGS_USING_NEWS:
         return ()
-    reason = re.sub(
-        r"(unknown return date|expected back.*|\d+% chance of playing)\s*$",
-        "",
-        news.lower(),
-    )
-    return tuple(sorted(set(re.findall(r"[^\W\d_]+", reason))))
+    reason = _STOP_WORDS.sub("", get_reason(news).lower())
+    return tuple(sorted(set(re.findall(r"[^\W\d_]{2,}", reason))))
 
 
 @dataclass(frozen=True)
