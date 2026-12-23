@@ -130,7 +130,7 @@ a row names a module that doesn't exist.
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
 | `squad/lineup.py` | choosing the starting eleven, bench order and captain |
-| `squad/pricing.py` | players' selling prices, from the database |
+| `squad/pricing.py` | how players' selling prices are calculated |
 | `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, players and chips by gameweek |
 | `entry/history.py` | the user's transaction history, rebuilt from the FPL API, and the squad it gives |
 | `entry/pricing.py` | the selling prices of the user's players, from the FPL API |

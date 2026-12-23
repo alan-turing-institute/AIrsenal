@@ -92,6 +92,19 @@ def player_with_api_id(session, api_id):
     return session.scalars(select(Player).where(Player.fpl_api_id == api_id)).one()
 
 
+def api_ids(squad):
+    with session_scope() as session:
+        return {session.get(Player, p.player_id).fpl_api_id for p in squad.players}
+
+
+def starting_bank(gameweek):
+    """The money in the bank going into a gameweek, from the database."""
+    with session_scope() as session:
+        return get_squad_from_transactions(
+            gameweek, fpl_team_id=TEAM_ID, dbsession=session
+        ).budget
+
+
 def squad_api_ids(gameweek):
     """The squad going into a gameweek, from the transactions in the database."""
     with session_scope() as session:
@@ -475,6 +488,88 @@ def test_update_optimize_apply(start_season, optimize, dry_run, logged_in):
             }
         ],
     }
+
+
+def test_transfers_when_prices_differ(start_season, optimize, dry_run):
+    """
+    Purchase, selling and current prices are not mixed up.
+
+    The player sold was bought for 50 and now costs 57, so sells for 53. With 3 in the
+    bank, the best replacement is only affordable if they are sold for 57.
+    """
+    season = start_season(next_gameweek=3)
+    sold = season.fpl.squad[3]
+    affordable = season.fpl.substitute_for(sold)
+    too_expensive = affordable + 1
+    season.fpl.bank = 3
+    season.fpl.change_price(sold, 7)
+    season.fpl.change_price(affordable, 6)
+    season.fpl.change_price(too_expensive, 7)
+    season.update()
+
+    points = {**dict.fromkeys(season.fpl.squad, 3.0), sold: 0.0}
+    squad, _ = optimize(season, {**points, affordable: 9.0, too_expensive: 14.0})
+    payload, _ = dry_run(season)
+
+    assert squad.budget == 0
+    assert payload["transfers"] == [
+        {
+            "element_out": sold,
+            "selling_price": 53,
+            "element_in": affordable,
+            "purchase_price": 56,
+        }
+    ]
+
+
+@pytest.mark.parametrize("logged_in", [True, False])
+def test_price_drop_after_update(start_season, optimize, dry_run, logged_in):
+    """
+    The search uses selling prices from the API, not older ones in the database.
+
+    The replacement is only affordable at the squad's old prices, unless another
+    transfer pays for them. Without a login, the selling prices are calculated from the
+    current prices in the API.
+    """
+    season = start_season(next_gameweek=3)
+    season.fpl.bank = 0
+    sold = season.fpl.squad[3]
+    replacement = season.fpl.substitute_for(sold)
+    points = {**dict.fromkeys(season.fpl.squad, 3.0), replacement: 12.0, sold: 0.0}
+    # without a login the money in the bank is from the database
+    in_bank = 0 if logged_in else starting_bank(3)
+    season.fpl.change_price(replacement, in_bank)
+    season.fpl.change_price(replacement + 1, -5)  # so that a transfer is possible
+    season.update()
+    for api_id in season.fpl.squad:
+        season.fpl.change_price(api_id, -1)
+
+    optimize(season, points, logged_in)
+    payload, _ = dry_run(season, logged_in)
+
+    spent = sum(t["purchase_price"] - t["selling_price"] for t in payload["transfers"])
+    assert spent <= in_bank
+
+
+@pytest.mark.parametrize(
+    "failure", [503, ConnectionError("no network")], ids=["error", "no network"]
+)
+def test_optimize_without_api(start_season, optimize, failure):
+    """If every API request fails, the squad and prices come from the database."""
+    season = start_season(next_gameweek=3)
+    sold = season.fpl.squad[3]
+    season.fpl.change_price(sold, 7)
+    season.update()
+    in_bank = starting_bank(3)
+    replacement = season.fpl.substitute_for(sold)
+    season.fpl.failures = {"/api/": failure}
+
+    points = {**dict.fromkeys(season.fpl.squad, 3.0), replacement: 12.0, sold: 0.0}
+    squad, plan = optimize(season, points)
+
+    assert len(plan.outcomes[0].players_in) == 1
+    assert replacement in api_ids(squad)
+    assert squad.budget == in_bank + 53 - 50
 
 
 def test_rerun_without_transfers_replaces_suggestions(start_season, optimize, dry_run):

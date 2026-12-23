@@ -63,9 +63,7 @@ def test_transfer_rows_after_free_hit(fill_players):
                 _outcome(2, GameweekMove(1), (0,), (30,)),
             ),
         )
-        rows = transfer_rows(
-            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
-        )
+        rows = transfer_rows(plan, _squad(ts), season=CURRENT_SEASON, dbsession=ts)
 
     # 15 for the free hit, then one transfer from the original squad
     assert len(rows) == 16
@@ -88,9 +86,7 @@ def test_transfer_rows_after_wildcard(fill_players):
                 _outcome(2, GameweekMove(1), (15,), (30,)),
             ),
         )
-        rows = transfer_rows(
-            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
-        )
+        rows = transfer_rows(plan, _squad(ts), season=CURRENT_SEASON, dbsession=ts)
 
     assert len(rows) == 16
     assert rows[-1].gameweek == 2
@@ -107,9 +103,7 @@ def test_transfer_rows_with_partial_wildcard(fill_players):
                 _outcome(2, GameweekMove(1), (22,), (37,)),
             ),
         )
-        rows = transfer_rows(
-            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
-        )
+        rows = transfer_rows(plan, _squad(ts), season=CURRENT_SEASON, dbsession=ts)
 
     assert len(rows) == 4
     assert rows[-1].gameweek == 2
@@ -228,34 +222,13 @@ def test_new_squad_uses_prices_from_transfer_gameweek(monkeypatch):
     replay of a past season, this would give prices and clubs from the wrong gameweek.
     """
     recorder = _RecordingSquad()
-    monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: recorder)
+    monkeypatch.setattr(rt, "fastcopy", lambda squad: squad)
     plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
 
-    rt.squad_for_next_gameweek(plan, season="2223")
+    rt.squad_for_next_gameweek(plan, recorder)
 
     assert recorder.removed_in == [7]
     assert recorder.added_in == [7]
-
-
-def test_new_squad_uses_selling_prices_from_api(monkeypatch):
-    """Selling prices for the current squad are from the API, as in the search."""
-    sold_for = []
-
-    class _Squad(_RecordingSquad):
-        def get_player_from_id(self, player_id):
-            return player_id
-
-        def remove_player(self, player_id, price=None, gameweek=None, **kwargs):
-            sold_for.append(price)
-            return super().remove_player(player_id, price, gameweek)
-
-    monkeypatch.setattr(rt, "entry_sell_price", lambda _player, **kwargs: 62)
-    monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: _Squad())
-    plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
-
-    rt.squad_for_next_gameweek(plan, use_api=True)
-
-    assert sold_for == [62]
 
 
 def test_player_who_cannot_be_added_raises(monkeypatch):
@@ -272,11 +245,11 @@ def test_player_who_cannot_be_added_raises(monkeypatch):
         def add_player(self, player, price=None, gameweek=None, **kwargs):  # noqa: ARG002
             return False
 
-    monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: _FullSquad())
+    monkeypatch.setattr(rt, "fastcopy", lambda squad: squad)
     plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
 
     with pytest.raises(RuntimeError, match="Could not add player 30"):
-        rt.squad_for_next_gameweek(plan, season="2223")
+        rt.squad_for_next_gameweek(plan, _FullSquad())
 
 
 def _optimize_without_squad(monkeypatch, error, gameweek, is_replay=False):

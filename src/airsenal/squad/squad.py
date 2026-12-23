@@ -148,8 +148,7 @@ class Squad:
         """
         Remove a player, and add their selling price to the budget.
 
-        If `price` is not given, it is calculated from the purchase price and the
-        current price in the database.
+        If `price` is not given, it comes from `get_sell_price_for_player`.
         """
         gameweek = next_gameweek() if gameweek is None else gameweek
         dbsession = get_session(dbsession)
@@ -182,9 +181,16 @@ class Squad:
         gameweek: int | None = None,
         dbsession: Session | None = None,
     ) -> int:
-        """The selling price of one of this squad's players in a gameweek."""
+        """
+        The selling price of one of this squad's players in a gameweek.
+
+        This is the player's `selling_price` if they have one. Otherwise, it is
+        calculated from their purchase price and current price in the database.
+        """
         if isinstance(player, int):
             player = self.get_player_from_id(player)
+        if player.selling_price is not None:
+            return player.selling_price
         return sell_price(
             player,
             gameweek=gameweek,
