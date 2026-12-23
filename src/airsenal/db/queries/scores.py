@@ -204,6 +204,26 @@ def get_recent_playerscore_rows(
     )
 
 
+def count_yellow_cards(
+    player: Player,
+    season: str,
+    last_gameweek: int,
+    dbsession: Session | None = None,
+) -> int:
+    """This player's yellow cards in a season, up to and including `last_gameweek`."""
+    dbsession = get_session(dbsession)
+    total = dbsession.scalar(
+        select(func.sum(PlayerScore.yellow_cards))
+        .join(Fixture, PlayerScore.fixture_id == Fixture.fixture_id)
+        .where(
+            Fixture.season == season,
+            Fixture.gameweek <= last_gameweek,
+            PlayerScore.player_id == player.player_id,
+        )
+    )
+    return int(total or 0)
+
+
 def get_playerscores_for_player_gameweek(
     player_id: int | str,
     gameweek: int,

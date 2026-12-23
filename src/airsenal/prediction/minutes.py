@@ -4,17 +4,39 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from airsenal.db.models import Fixture, Player, PlayerScore
+from airsenal.db.queries.risks import known_absence_probability
 from airsenal.db.queries.scores import get_recent_playerscore_rows, was_available
 from airsenal.db.session import get_session
 from airsenal.game.season import CURRENT_SEASON, get_previous_season
 
 
-def calc_average_minutes(player_scores: list[PlayerScore]) -> float:
-    """Mean minutes played across a list of PlayerScore rows."""
-    total = 0.0
-    for ps in player_scores:
-        total += ps.minutes
-    return total / len(player_scores)
+def get_previous_season_minutes(
+    player: Player,
+    gameweek: int,
+    season: str = CURRENT_SEASON,
+    n_matches_to_use: int = 10,
+    dbsession: Session | None = None,
+) -> list[float]:
+    """
+    Minutes in each of the player's last matches of the previous season.
+
+    Only includes matches the player was available for, at the team they are at in
+    `gameweek` of `season`. Empty if there are none.
+    """
+    dbsession = get_session(dbsession)
+    query = (
+        select(PlayerScore.minutes)
+        .join(Fixture, PlayerScore.fixture)
+        .where(
+            PlayerScore.player_id == player.player_id,
+            Fixture.season == get_previous_season(season),
+            PlayerScore.player_team == player.team(gameweek, season),
+            was_available(),
+        )
+        .order_by(Fixture.gameweek.desc())
+        .limit(n_matches_to_use)
+    )
+    return [float(minutes) for minutes in dbsession.scalars(query)]
 
 
 def estimate_minutes_from_prev_season(
@@ -29,30 +51,42 @@ def estimate_minutes_from_prev_season(
 
     Only includes matches the player was available for, at their current team.
     """
-    dbsession = get_session(dbsession)
-    query = (
-        select(PlayerScore)
-        .join(Fixture, PlayerScore.fixture)
-        .where(
-            PlayerScore.player_id == player.player_id,
-            Fixture.season == get_previous_season(season),
-            PlayerScore.player_team == player.team(gameweek, season),
-            was_available(),
-        )
+    minutes = get_previous_season_minutes(
+        player, gameweek, season, n_matches_to_use, dbsession=dbsession
     )
-    player_scores = list(
-        dbsession.scalars(
-            query.order_by(Fixture.gameweek.desc()).limit(n_matches_to_use)
-        ).all()
-    )
-
-    if len(player_scores) == 0:
+    if not minutes:
         # no FPL history / didn't play for current team last season
         return [0]
 
     # This average can be skewed by increased rotation at the end of the season, when
     # teams don't have anything to play for.
-    return [calc_average_minutes(player_scores)]
+    return [sum(minutes) / len(minutes)]
+
+
+def get_recent_season_minutes(
+    player: Player,
+    n_matches_to_use: int,
+    season: str = CURRENT_SEASON,
+    *,
+    last_gameweek: int,
+    dbsession: Session | None = None,
+) -> list[float]:
+    """
+    Minutes in each of the last `n_matches_to_use` matches this season, latest first.
+
+    Only includes matches the player was available for, at their current team.
+    `last_gameweek` is inclusive.
+    """
+    rows = get_recent_playerscore_rows(
+        player,
+        n_matches_to_use,
+        season,
+        last_gameweek,
+        exclude_unavailable=True,
+        current_team_only=True,
+        dbsession=dbsession,
+    )
+    return [float(row.minutes) for row in rows]
 
 
 def get_recent_minutes_for_player(
@@ -63,23 +97,15 @@ def get_recent_minutes_for_player(
     last_gameweek: int,
     dbsession: Session | None = None,
 ) -> list[float]:
-    """
-    Minutes played in each of the last `n_matches_to_use` matches.
-
-    Only includes matches the player was available for, at their current team.
-    `last_gameweek` is inclusive.
-    """
+    """As `get_recent_season_minutes`, adding last season's average if too few."""
     dbsession = get_session(dbsession)
-    playerscores = get_recent_playerscore_rows(
+    minutes = get_recent_season_minutes(
         player,
         n_matches_to_use,
         season,
-        last_gameweek,
-        exclude_unavailable=True,
-        current_team_only=True,
+        last_gameweek=last_gameweek,
         dbsession=dbsession,
     )
-    minutes = [float(r.minutes) for r in playerscores]
 
     if len(minutes) < n_matches_to_use:
         minutes += estimate_minutes_from_prev_season(
@@ -89,16 +115,27 @@ def get_recent_minutes_for_player(
 
 
 def is_absent(
-    player: Player, root_gameweek: int, fixture_gameweek: int, season: str
+    player: Player,
+    root_gameweek: int,
+    fixture_gameweek: int,
+    season: str,
+    dbsession: Session | None = None,
 ) -> bool:
     """
     Whether this player is known to be unavailable for a gameweek.
 
     That is, injured or suspended at `root_gameweek` and not expected back by
-    `fixture_gameweek`. The attributes table has these flags for every season: from
-    the FPL API for the current season, and from the daily attributes history and
+    `fixture_gameweek`, or missing all of `fixture_gameweek` for a reason known in
+    advance (see `known_absence_probability`). The database has these for every season:
+    from the FPL API for the current season, and from the daily attributes history and
     scraped absences for past ones.
 
     A minutes model that ignores this will predict minutes for unavailable players.
     """
-    return player.is_injured_or_suspended(season, root_gameweek, fixture_gameweek)
+    return (
+        player.is_injured_or_suspended(season, root_gameweek, fixture_gameweek)
+        or known_absence_probability(
+            player, fixture_gameweek, season, dbsession=dbsession
+        )
+        == 1
+    )

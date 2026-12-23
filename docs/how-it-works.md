@@ -42,8 +42,10 @@ The schema is defined with `sqlalchemy` in `airsenal.db.models`.
   Managers are included too, with position `MNG`, but AIrsenal doesn't model them.
   Code that reads a position checks `Position.is_modelled`, so managers are left out of
   the data the models are fitted to and are not given predictions.
-- **PlayerRisk** — gameweeks the FPL API says in advance that a player will miss (its
-  `scout_risks`), such as a loanee who can't face their parent club. Current season only.
+- **PlayerRisk** — things known in advance that will, or might, make a player miss a
+  gameweek. For the current season these are the FPL API's `scout_risks`, such as a loanee
+  who can't face their parent club. For past seasons they are loan restrictions and
+  international tournaments from the packaged absences.
 - **PlayerScore** — per-match stats: points, goals, goals conceded, assists, bonus,
   minutes and others, including the expected goals and assists the FPL API has recorded
   since 2223, and whether the player started (`starts`) since 2526. Both xG models get a team's expected goals by summing its players' values.
@@ -125,8 +127,8 @@ Each model is its own module, and implements one of the protocols in
 
 ### How predicted points are calculated
 
-First, the team model, player model and any point components that need fitting are
-fitted using the data available at the first gameweek being predicted. The team model
+First, the team model, player model, minutes model and any point components that need
+fitting are fitted using the data available at the first gameweek being predicted. The team model
 then predicts goal probabilities for every fixture in the gameweeks being predicted.
 
 **Minutes and availability**
@@ -142,8 +144,8 @@ the player is assumed to play.
 
 A player with a 50% or lower chance of playing (`Player.is_injured_or_suspended()` in
 `airsenal.db.models`, used by `is_absent` in `airsenal.prediction.minutes`) is
-predicted to play zero minutes, and so to score 0 points. This is the only availability
-check, and it works the same way for every season because `PlayerAttributes` always has
+predicted to play zero minutes, and so to score 0 points. So is one with an absence known
+in advance, from the `PlayerRisk` table. These are the only availability checks. The first works the same way for every season because `PlayerAttributes` always has
 the availability columns:
 
 - For the gameweek being predicted, availability comes from the FPL API.
@@ -159,6 +161,9 @@ later hadn't happened yet when the prediction was made, so a replay of a past se
 must not use it. Storing availability against the gameweek it was reported in is what
 makes this possible. A low chance of playing with no return gameweek means the player
 is out indefinitely, which is how the FPL API uses it.
+
+`--minutes-model weighted` uses more matches and the chance that a player is available. See
+[minutes-models.md](minutes-models.md).
 
 **Appearance points** follow FPL's rule: 0 for not playing, 1 for under 60 minutes, 2
 for 60 or more (`get_appearance_points` in `airsenal.game.scoring`).

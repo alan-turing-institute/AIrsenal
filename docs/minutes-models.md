@@ -1,0 +1,106 @@
+# The weighted minutes model
+
+How the `weighted` model (`--minutes-model weighted`) works, and how it compares to the
+default `recent` model. Anything that can be measured from past matches is fitted each
+time it is used. Only the settings in `WeightedMinutesConfig` are chosen by hand, using
+`tools/tune_minutes_model.py`.
+
+## Results
+
+Predictions for 21 three-gameweek windows in 2425, 2526 and 2627 (to gameweek 15), each
+fitted only to earlier matches. Lower is better, except for accuracy.
+
+| season | RMSE (minutes), recent | weighted | Brier score, recent | weighted | accuracy, recent | weighted |
+|---|---|---|---|---|---|---|
+| 2425 | 26.1 | 24.9 | 0.449 | 0.360 | 72.2% | 74.1% |
+| 2526 | 26.3 | 24.1 | 0.420 | 0.325 | 74.0% | 75.7% |
+| 2627 | 28.6 | 25.9 | 0.548 | 0.401 | 67.0% | 70.4% |
+
+The Brier score and accuracy are for whether a player gets 0, 1-59, 60-79 or 80+ minutes.
+Accuracy is how often the most likely group was right. For players that either model gives
+at least 30 minutes, by what actually happened:
+
+| minutes | performances | right, recent | right, weighted |
+|---|---|---|---|
+| 0 | 3198 | 30% | 31% |
+| 1-59 | 3554 | 40% | 38% |
+| 60-79 | 2338 | 20% | 16% |
+| 80+ | 9323 | 72% | 79% |
+
+Neither model is good at predicting who will be substituted. The weighted model's
+probabilities are right on average: it gives 60-79 minutes a 6.1% chance, and it happened
+6.2% of the time.
+
+## Settings
+
+The pooled scores with one setting changed. All of them make little difference near the
+defaults, compared to a difference of 2.0 minutes between the two models.
+
+| setting | RMSE | Brier score |
+|---|---|---|
+| defaults | 24.774 | 0.3544 |
+| `n_matches` 10 / 15 / 30 (default 20) | 24.913 / 24.808 / 24.756 | 0.3589 / 0.3555 / 0.3539 |
+| `recency` 0.8 / 0.9 / 0.95 (0.85) | 24.756 / 24.864 / 25.053 | 0.3567 / 0.3535 / 0.3545 |
+| `last_season_weight` 0.1 / 0.5 / 1 (0.3) | 24.799 / 24.789 / 24.870 | 0.3562 / 0.3539 / 0.3541 |
+| `availability_prior_matches` 1 / 3 / 30 (10) | 24.775 / 24.774 / 24.776 | 0.3545 / 0.3544 / 0.3544 |
+| `new_player_penalty` 0.0005 / 0.01 (0.002) | 24.774 / 24.802 | 0.3544 / 0.3550 |
+
+Last season's matches are used individually. Their average is worse, as it is often an
+amount of minutes the player never gets, e.g. 45 for one who plays half the matches.
+
+## What is fitted
+
+`fit` uses every match in the database from before the gameweek being predicted, so a
+replay or backtest never uses the future. See `prediction/minutes_models/fitting.py`.
+
+**Availability.** The model works out what it would have predicted for every past
+performance if the player was fit, and compares it to the minutes they got. This gives a
+multiplier for each FPL flag and number of gameweeks ahead. Fitted before gameweek 17 of
+2627:
+
+| flag | this gameweek | next | 2 ahead | 3 ahead |
+|---|---|---|---|---|
+| none | 0.98 | 0.94 | 0.91 | 0.89 |
+| 75% | 0.53 | 0.71 | 0.78 | 0.79 |
+| 50% | 0.28 | 0.50 | 0.64 | 0.69 |
+| 25% | 0.08 | 0.26 | 0.40 | 0.50 |
+| 0%, no return date | 0.00 | 0.05 | 0.12 | 0.19 |
+| 0%, due back by then | 0.10 | 0.62 | 0.66 | 0.71 |
+
+`recent` treats 75% as fit, and 50% or less as out until any return date, then fit.
+
+The FPL API's flags between 0% and 100% are only in the database from 2526. Before there
+is data, each flag is assumed to mean what it says, e.g. 75% of the minutes of a player
+with no flag. `availability_prior_matches` sets how quickly the data takes over.
+
+**Yellow cards.** The rate per minute played, over all players.
+
+**Players with no matches to go on.** About 160-200 players a season have no Premier League
+matches for their team before gameweek 1, and `recent` predicts them zero minutes. They
+play about 27-33 minutes on average. A multinomial logistic regression predicts whether
+they will play 0, 1-59, 60-79 or 80+ minutes, from their price, whether they are a
+goalkeeper, and whether they joined after gameweek 1. How many managers own them predicts
+it a bit better, but it isn't used, as it changes up to the deadline.
+
+This needs a full season in the database before the ones it is fitted to, as otherwise we
+don't know who is new. If there isn't one, new players are predicted zero minutes.
+
+## Absences known in advance
+
+`PlayerRisk` has two kinds, which are treated differently:
+
+- **Certain absences**: players on loan facing their parent club, and international
+  tournaments. Both minutes models use these. FPL only flagged players going to the
+  Africa Cup of Nations in gameweek 17 of 2526, so in gameweek 16 they were predicted
+  about 50 minutes in each of the next two gameweeks. They played about one and none.
+  The FPL API gives loan restrictions for the current season. We don't know if it will
+  give tournaments. Past seasons use the packaged absences.
+- **Suspension risks**: players one yellow card from a suspension. This is worked out from
+  their yellow cards rather than `PlayerRisk`, so it also works in past seasons. In
+  gameweek 17 of 2627 the two agreed for all but one player.
+
+A player who gets that yellow card misses the next match entirely (102 of 104 regular
+starters did), so the weighted model gives it a chance of zero minutes, and doesn't change
+the minutes they get otherwise. The chance is that of being booked in the gameweek before:
+the fitted yellow card rate, times the minutes they are expected to play. Using each
+player's own rate was worse, even when shrunk towards the average.

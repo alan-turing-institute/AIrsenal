@@ -122,8 +122,9 @@ many promoted-team players, because it can't pick any of them; Sunderland's stro
 start to 25/26 was invisible to it. Fixing this means deciding how many minutes to
 assume for a player with no history (for example, typical minutes for their position
 at their team, the FPL API's `chance_of_playing`, or using their price as a sign of
-whether they were signed to start), and that belongs in the minutes model. Until that's
-done, `promoted_like_bottom` makes no difference at gameweek 1 either way.
+whether they were signed to start), and that belongs in the minutes model. The `weighted`
+minutes model does this using price ([minutes-models.md](minutes-models.md)). With the default
+one, `promoted_like_bottom` makes no difference at gameweek 1 either way.
 
 `tools/team_ratings.py` prints the fitted ratings. That's how the two promoted teams
 were found to have net ratings of 0.96 and 0.89, almost exactly average, as feared.

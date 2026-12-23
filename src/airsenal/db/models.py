@@ -169,6 +169,18 @@ class Player(Base):
         logger.warning("No position found for %s in %s season.", self, season)
         return None
 
+    def availability(self, gameweek: int, season: str) -> tuple[int | None, int | None]:
+        """
+        The chance of playing and return gameweek FPL gave this player in a gameweek.
+
+        Either is None if it wasn't given, which for the chance of playing means there
+        was no reason to expect the player to be unavailable.
+        """
+        attr = self._nearest_attributes(gameweek, season)
+        if attr is None:
+            return None, None
+        return attr.chance_of_playing_next_round, attr.return_gameweek
+
     def is_injured_or_suspended(
         self, season: str, current_gameweek: int, fixture_gameweek: int
     ) -> bool:
@@ -344,7 +356,13 @@ class PlayerAttributes(Base):
 
 
 class PlayerRisk(Base):
-    """A gameweek the FPL API says in advance a player will miss (its `scout_risks`)."""
+    """
+    Something known in advance that will, or might, make a player miss a gameweek.
+
+    For the current season these are the FPL API's `scout_risks`, and for past seasons
+    they are from the packaged absences. Most suspension risks have no gameweek, as
+    they only mean the player is one yellow card from a suspension.
+    """
 
     __tablename__ = "player_risk"
     __table_args__ = (

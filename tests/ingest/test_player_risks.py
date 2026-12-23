@@ -11,7 +11,10 @@ from sqlalchemy.orm import sessionmaker
 
 from airsenal.db.models import Base, Player, PlayerRisk
 from airsenal.ingest import player_risks as risks_module
-from airsenal.ingest.player_risks import fill_player_risks_from_api
+from airsenal.ingest.player_risks import (
+    fill_player_risks_from_absences,
+    fill_player_risks_from_api,
+)
 
 SEASON = "2627"
 NEXT_GAMEWEEK = 10
@@ -90,4 +93,31 @@ def test_removed_risks_are_only_deleted_for_future_gameweeks(dbsession, monkeypa
     assert _recorded(dbsession) == [
         (1, 4, "loan_ineligible"),
         (2, NEXT_GAMEWEEK, "loan_ineligible"),
+    ]
+
+
+def test_past_absences_known_in_advance(dbsession, monkeypatch, tmp_path):
+    """Injuries, and players who weren't registered, are not included."""
+    path = tmp_path / "absences.csv"
+    path.write_text(
+        "details,from,until,days,reason,player\n"
+        "Called up to national team,2025-12-15,2026-01-19,36,absence,101\n"
+        "No eligibility,2025-10-17,2025-10-19,3,absence,102\n"
+        "No eligibility,2025-09-11,2025-12-31,112,absence,101\n"
+        "Knee injury,2025-08-23,2025-09-13,22,injury,102\n"
+    )
+
+    def resolve(row, season, session):
+        return session.get(Player, int(row["player"]) - 100), 17, 19
+
+    monkeypatch.setattr(risks_module, "resolve_absence_gameweeks", resolve)
+
+    for _ in range(2):  # filling it again doesn't duplicate them
+        fill_player_risks_from_absences("2526", dbsession=dbsession, path=path)
+
+    assert _recorded(dbsession) == [
+        (1, 17, "international_duty"),
+        (1, 18, "international_duty"),
+        (2, 17, "loan_ineligible"),
+        (2, 18, "loan_ineligible"),
     ]

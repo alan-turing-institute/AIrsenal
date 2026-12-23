@@ -36,12 +36,16 @@ MIN_PROBABILITY = 1e-12
 # two, the ranking is either completely right or completely wrong.
 MIN_RANKED = 3
 
-# The ranges of minutes that matter for FPL points: zero for not playing, one point for
-# playing, and two (plus any clean sheet points) from `MIN_MINUTES_FULL`.
+# The groups of minutes a minutes model is scored on. FPL gives no points for not
+# playing, one for playing, and two (plus any clean sheet points) from
+# `MIN_MINUTES_FULL`. Playing at least `KEY_PLAYER_MINUTES` doesn't give any more, but
+# suggests a player is important to their team.
+KEY_PLAYER_MINUTES = 80
 MINUTES_BANDS = (
     (0.0, 1.0),
     (1.0, float(MIN_MINUTES_FULL)),
-    (float(MIN_MINUTES_FULL), float("inf")),
+    (float(MIN_MINUTES_FULL), float(KEY_PLAYER_MINUTES)),
+    (float(KEY_PLAYER_MINUTES), float("inf")),
 )
 
 
@@ -335,18 +339,18 @@ def score_minutes_model(
     player_scores: Iterable[PlayerScore],
     n_gameweeks: int = 1,
     *,
+    root_gameweek: int | None = None,
     season: str,
     dbsession: Session,
 ) -> MinutesScore:
     """
-    How well `model` predicted the minutes in `player_scores`.
-
-    Each performance is predicted from its own gameweek, so the model never
-    sees the match it is being scored on.
+    How well a fitted `model` predicted the minutes in `player_scores`.
 
     Args:
         n_gameweeks: How many gameweeks to say are being predicted, which models may
             use to decide how many recent appearances to look at.
+        root_gameweek: The gameweek to predict from. If None, each performance is
+            predicted from its own gameweek.
     """
     total = MinutesScore()
     for score in player_scores:
@@ -357,7 +361,7 @@ def score_minutes_model(
         distribution = model.predict(
             MinutesRequest(
                 player=score.player,
-                root_gameweek=gameweek,
+                root_gameweek=gameweek if root_gameweek is None else root_gameweek,
                 fixture_gameweek=gameweek,
                 season=season,
                 n_gameweeks=n_gameweeks,
@@ -366,12 +370,18 @@ def score_minutes_model(
         )
         actual = float(score.minutes)
         band = minutes_band(actual)
-        low, high = MINUTES_BANDS[band]
-        probability = distribution.probability_between(low, high)
+        probabilities = [
+            distribution.probability_between(low, high) for low, high in MINUTES_BANDS
+        ]
+        probability = probabilities[band]
         total += MinutesScore(
             total_absolute_error=abs(distribution.expected_minutes - actual),
+            total_squared_error=(distribution.expected_minutes - actual) ** 2,
+            total_brier_score=sum(
+                (value - (i == band)) ** 2 for i, value in enumerate(probabilities)
+            ),
             n_observations=1,
-            n_correct_band=int(minutes_band(distribution.expected_minutes) == band),
+            n_correct_band=int(np.argmax(probabilities) == band),
             total_log_probability=_log(probability),
             n_impossible=int(probability == 0.0),
         )

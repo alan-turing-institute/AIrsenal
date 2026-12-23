@@ -27,6 +27,7 @@ from airsenal.db.models import Fixture
 from airsenal.db.queries.fixtures import get_fixtures_for_gameweeks
 from airsenal.db.queries.gameweeks import get_max_gameweek
 from airsenal.db.queries.players import get_player
+from airsenal.db.queries.risks import known_absence_probability
 from airsenal.db.session import get_session
 from airsenal.game.chips import (
     FIRST_HALF_LAST_GAMEWEEK,
@@ -123,8 +124,11 @@ def _available_players(
         if not playing[candidate.team]:
             continue
         player = get_player(candidate.player_id, dbsession=dbsession)
-        if player is None or player.is_injured_or_suspended(
-            season, root_gameweek, gameweek
+        if (
+            player is None
+            or player.is_injured_or_suspended(season, root_gameweek, gameweek)
+            or known_absence_probability(player, gameweek, season, dbsession=dbsession)
+            == 1
         ):
             continue
         available.append(candidate)

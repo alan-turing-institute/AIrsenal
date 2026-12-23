@@ -93,6 +93,7 @@ def fixtures(monkeypatch):
     )
     monkeypatch.setattr(chip_timing, "get_max_gameweek", lambda *a, **k: 38)
     monkeypatch.setattr(chip_timing, "get_player", lambda *a, **k: _Fit())
+    monkeypatch.setattr(chip_timing, "known_absence_probability", lambda *a, **k: 0.0)
     monkeypatch.setattr(chip_timing, "get_session", lambda *a, **k: None)
     return by_gameweek
 
@@ -116,6 +117,21 @@ def test_free_hit_if_blank_leaves_fewer_than_eleven(fixtures):
     decisions = decide_chips(_squad(), ALL_CHIPS, [3, 4, 5], "tag", season="2526")
 
     assert _chips(decisions) == [None, Chip.FREE_HIT, None]
+
+
+@pytest.mark.parametrize(
+    ("probability", "chip"), [(1.0, Chip.FREE_HIT), (0.5, None), (0.0, None)]
+)
+def test_known_absences_do_not_count_towards_eleven(
+    fixtures, monkeypatch, probability, chip
+):
+    """Unless they only miss one of two fixtures in the gameweek."""
+    fixtures[4] = _blank({CLUBS[2]})
+    monkeypatch.setattr(
+        chip_timing, "known_absence_probability", lambda *a, **k: probability
+    )
+    decisions = decide_chips(_squad(), ALL_CHIPS, [4], "tag", season="2526")
+    assert _chips(decisions) == [chip]
 
 
 def test_no_chip_if_blank_leaves_full_eleven(fixtures):

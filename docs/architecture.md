@@ -94,6 +94,7 @@ a row names a module that doesn't exist.
 | `game/scoring.py` | FPL's own rules: points per event, `SQUAD_SIZE`, `POINTS_HIT_COST`, free transfer accrual |
 | `game/season.py` | which season it is, and how a season is written |
 | `game/chips.py` | how many of each chip a season gives, and which are used up by a gameweek |
+| `game/suspensions.py` | how many yellow cards lead to a suspension |
 | `game/mappings.py` | what other data sources call clubs, positions and chips |
 | `core/caching.py` | the query caches, and `clear_query_caches()` |
 | `core/concurrency.py` | starting the transfer search's worker processes (by fork), and the watchdog that reports a stalled worker |
@@ -146,7 +147,7 @@ a row names a module that doesn't exist.
 | `ingest/players.py` | filling `player` |
 | `ingest/player_mappings.py` | filling `player_mapping`: alternative names for players |
 | `ingest/player_attributes.py` | filling `player_attributes`: price, team, position and availability per gameweek |
-| `ingest/player_risks.py` | filling `player_risk`: the gameweeks the FPL API says a player will miss |
+| `ingest/player_risks.py` | filling `player_risk`: absences known in advance, from the FPL API or past seasons' absences |
 | `ingest/attributes_history.py` | reading the daily player attributes snapshots |
 | `ingest/absences.py` | reading the packaged absences CSVs |
 | `ingest/fixtures.py` | filling `fixture` |

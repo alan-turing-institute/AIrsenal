@@ -199,17 +199,17 @@ def backtest_minutes_model(
     """
     Score a minutes model over `gameweeks`, one gameweek at a time.
 
-    The equivalent of `backtest_team_model` for minutes models. They are not fitted,
-    so `build` is only called once per gameweek for consistency.
+    The equivalent of `backtest_team_model` for minutes models.
     """
     score = MinutesScore()
     for gameweek, _, player_scores in _windows_with_performances(
         horizon, gameweeks, season, dbsession
     ):
         score += score_minutes_model(
-            build(),
+            build().fit(gameweek, season, dbsession),
             player_scores,
             horizon,
+            root_gameweek=gameweek,
             season=season,
             dbsession=dbsession,
         )

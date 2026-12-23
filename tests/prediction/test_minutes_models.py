@@ -78,10 +78,11 @@ def test_probability_between():
 
 
 @pytest.mark.parametrize(
-    ("minutes", "band"), [(0.0, 0), (1.0, 1), (59.0, 1), (60.0, 2), (90.0, 2)]
+    ("minutes", "band"),
+    [(0.0, 0), (1.0, 1), (59.0, 1), (60.0, 2), (79.0, 2), (80.0, 3), (90.0, 3)],
 )
-def test_minutes_bands_match_scoring_rules(minutes, band):
-    """No points for not playing, one for playing, and two for 60 minutes or more."""
+def test_minutes_bands(minutes, band):
+    """Zero, one and two appearance points, then those who play nearly all of it."""
     assert minutes_band(minutes) == band
 
 
@@ -94,7 +95,7 @@ def test_minutes_bands_have_no_gaps():
 
 def test_default_minutes_model():
     assert isinstance(build_minutes_model(), RecentMinutesModel)
-    assert set(MINUTES_MODELS) == {"recent"}
+    assert set(MINUTES_MODELS) == {"recent", "weighted"}
 
 
 def test_number_of_recent_matches_is_set_in_config():

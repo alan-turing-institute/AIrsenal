@@ -42,6 +42,11 @@ def filled(monkeypatch, empty_db):
     )
     monkeypatch.setattr(
         init_db,
+        "fill_player_risks_from_absences",
+        fake("fill_player_risks_from_absences", None),
+    )
+    monkeypatch.setattr(
+        init_db,
         "record_initial_squad_transactions",
         fake("record_initial_squad_transactions", "fpl_team_id"),
     )
@@ -56,17 +61,21 @@ def test_every_table_is_filled(filled):
     seasons = [CURRENT_SEASON, *get_past_seasons(2)]
     assert filled == [
         *[(name, seasons) for name in TABLES],
+        *[("fill_player_risks_from_absences", s) for s in get_past_seasons(2)],
         ("fill_player_risks_from_api", CURRENT_SEASON),
         ("record_initial_squad_transactions", 42),
     ]
 
 
 def test_past_seasons_do_not_use_the_api(filled):
-    """The player risks and your squad are only available for the current season."""
+    """The API only has your squad and player risks for the current season."""
     init_db.create_database(
         None, clean=False, n_previous_seasons=2, include_current_season=False
     )
-    assert filled == [(name, get_past_seasons(2)) for name in TABLES]
+    assert filled == [
+        *[(name, get_past_seasons(2)) for name in TABLES],
+        *[("fill_player_risks_from_absences", s) for s in get_past_seasons(2)],
+    ]
 
 
 def test_database_with_data_is_not_changed(filled, empty_db, caplog):
