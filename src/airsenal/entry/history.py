@@ -110,6 +110,7 @@ def record_initial_squad_transactions(
             time=time,
             dbsession=dbsession,
         )
+    dbsession.commit()
 
 
 def update_squad(
@@ -150,45 +151,54 @@ def update_squad(
         price_in = transfer["element_in_cost"]
         time = transfer["time"]
 
-        if not transaction_exists(
-            gameweek,
-            season,
-            fpl_team_id,
-            time,
-            pid_out,
-            price_out,
-            pid_in,
-            price_in,
-            dbsession=dbsession,
-        ):
-            chip = chip_used_in_gameweek(gameweek, fpl_team_id)
-            free_hit = int(chip is Chip.FREE_HIT)
-            # Transfers are unlimited with a wildcard or free hit.
-            counts_as_transfer = int(chip is None or not chip.rebuilds_squad)
-            for player_id, in_or_out, price, verb in (
-                (pid_out, -1, price_out, "removing"),
-                (pid_in, 1, price_in, "adding"),
-            ):
-                logger.debug(
-                    "Adding transaction: gameweek: %s %s player %s for %s",
-                    gameweek,
-                    verb,
-                    player_id,
-                    price,
-                )
-                add_transaction(
-                    player_id,
-                    tag,
-                    gameweek,
-                    in_or_out=in_or_out,
-                    price=price,
-                    season=season,
-                    free_hit=free_hit,
-                    counts_as_transfer=counts_as_transfer,
-                    fpl_team_id=fpl_team_id,
-                    time=time,
-                    dbsession=dbsession,
-                )
+        # Check each half separately, so that a transfer is completed if only the player
+        # sold was recorded.
+        missing = [
+            (player_id, in_or_out, price)
+            for player_id, in_or_out, price in (
+                (pid_out, -1, price_out),
+                (pid_in, 1, price_in),
+            )
+            if not transaction_exists(
+                player_id,
+                gameweek,
+                in_or_out,
+                price,
+                season,
+                fpl_team_id,
+                time,
+                dbsession=dbsession,
+            )
+        ]
+        if not missing:
+            continue
+
+        chip = chip_used_in_gameweek(gameweek, fpl_team_id)
+        free_hit = int(chip is Chip.FREE_HIT)
+        # Transfers are unlimited with a wildcard or free hit.
+        counts_as_transfer = int(chip is None or not chip.rebuilds_squad)
+        for player_id, in_or_out, price in missing:
+            logger.debug(
+                "Adding transaction: gameweek: %s %s player %s for %s",
+                gameweek,
+                "adding" if in_or_out == 1 else "removing",
+                player_id,
+                price,
+            )
+            add_transaction(
+                player_id,
+                tag,
+                gameweek,
+                in_or_out=in_or_out,
+                price=price,
+                season=season,
+                free_hit=free_hit,
+                counts_as_transfer=counts_as_transfer,
+                fpl_team_id=fpl_team_id,
+                time=time,
+                dbsession=dbsession,
+            )
+        dbsession.commit()
 
 
 def get_starting_squad(

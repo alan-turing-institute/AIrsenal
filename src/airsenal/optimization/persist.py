@@ -201,6 +201,7 @@ def fill_transaction_table(
             time=time,
             dbsession=dbsession,
         )
+    dbsession.commit()
 
 
 def fill_initial_suggestion_table(
@@ -274,3 +275,4 @@ def fill_initial_transaction_table(
         time=datetime.now().isoformat(),
         dbsession=dbsession,
     )
+    dbsession.commit()

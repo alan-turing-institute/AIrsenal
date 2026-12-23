@@ -26,7 +26,7 @@ from airsenal.core.env import (
 )
 from airsenal.core.logging import get_logger
 from airsenal.remote.errors import RemoteConnectionError
-from airsenal.remote.fpl_http import API_HOME, Session, get_json
+from airsenal.remote.fpl_http import API_HOME, TIMEOUT_SECONDS, Session, get_json
 
 logger = get_logger(__name__)
 
@@ -93,7 +93,9 @@ class FPLAuth:
     """The session used for FPL API requests, and logging in to it."""
 
     def __init__(self, session: Session | None = None) -> None:
-        self.session: Session = session or requests.Session(impersonate="chrome")
+        self.session: Session = session or requests.Session(
+            impersonate="chrome", timeout=TIMEOUT_SECONDS
+        )
         self.headers: dict[str, str] = {}
         self.logged_in = False
         self.login_failed = False

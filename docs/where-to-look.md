@@ -95,6 +95,7 @@ module and line number that wrote it, e.g. `airsenal.prediction.predict:112`.
 | change the limit on total hits, or other transfer constraints | `optimization/protocols.py`, and `transfer_constraints` in `cli/_components.py` |
 | change how a squad is built from scratch | `optimization/squad_optimizers/` |
 | change how the starting eleven or captain is picked | `squad/lineup.py` |
+| test what happens during a season, or when the FPL API fails | `FakeFPL` in `tests/e2e/fake_fpl.py`, used in `tests/e2e/test_live_season.py` |
 | change selling prices | `squad/pricing.py` for how they are calculated, `entry/pricing.py` for getting them from the FPL API |
 | change how the user's bank, chips, free transfers or current squad are found | `entry/state.py`, and `entry/history.py` for past transfers |
 | change what a search saves to the database | `optimization/persist.py` |

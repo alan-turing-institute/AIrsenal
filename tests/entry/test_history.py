@@ -70,6 +70,9 @@ class _Session:
     def first(self):
         return "an existing transaction"
 
+    def commit(self):
+        pass
+
 
 @pytest.fixture
 def recorded(monkeypatch):
