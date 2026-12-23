@@ -21,10 +21,8 @@ from airsenal.game.scoring import MAX_PLAYERS_PER_CLUB, SQUAD_SIZE
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.squad.lineup import (
     choose_starting_eleven,
-    formation_after,
-    formation_of,
-    is_formation_legal,
     pick_captains,
+    substitutes_used,
 )
 from airsenal.squad.player import (
     CandidatePlayer,
@@ -52,11 +50,13 @@ class SubWeights:
     """
     How much a substitute's predicted points count towards a squad's score.
 
-    Outfield weights are in bench order: first, second and third substitute.
+    Outfield weights are in bench order: first, second and third substitute. The
+    defaults are roughly how often each comes on when they are available, measured
+    over the next three gameweeks with `tools/sub_probability.py`.
     """
 
     GKP: float = 0.03
-    outfield: tuple[float, float, float] = (0.65, 0.3, 0.1)
+    outfield: tuple[float, float, float] = (0.4, 0.2, 0.1)
 
     @classmethod
     def none(cls) -> "SubWeights":
@@ -331,65 +331,30 @@ class Squad:
         bench_boost: bool = False,
     ) -> int:
         """The points this squad actually scored in a past gameweek."""
-        total_points = 0
-        # First pass: identify sub / captain / vice-captain changes and total the
-        # starting eleven. Subs and the vice-captain are dealt with after that.
-
-        need_vice_captain = False
-        vice_captain_points = 0
-
-        subs: list[SquadPlayer] = []
-        need_sub = []
+        points: dict[int, int] = {}
+        minutes: dict[int, int] = {}
         for p in self.players:
-            if p.is_starting or bench_boost:
-                scores = get_playerscores_for_player_gameweek(
-                    p.player_id, gameweek, season
-                )
-                minutes = sum(s.minutes for s in scores)
-                if minutes > 0:
-                    for score in scores:
-                        total_points += score.points
-                        if p.is_captain:
-                            total_points += score.points
-                            if triple_captain:
-                                total_points += score.points
-                        elif p.is_vice_captain:
-                            vice_captain_points += score.points
-                else:  # starting player didn't get any minutes
-                    need_sub.append(p)
-                    if p.is_captain:
-                        need_vice_captain = True
+            scores = get_playerscores_for_player_gameweek(p.player_id, gameweek, season)
+            points[p.player_id] = sum(score.points for score in scores)
+            minutes[p.player_id] = sum(score.minutes for score in scores)
 
-            else:  # player not in our initial starting 11
-                subs.append(p)
+        def has_played(player: SquadPlayer) -> bool:
+            return minutes[player.player_id] > 0
 
-        ordered_subs = sorted(subs, key=bench_position)
+        # Everyone counts with a bench boost, so there are no substitutions.
+        counted = [
+            p for p in self.players if (p.is_starting or bench_boost) and has_played(p)
+        ]
+        if not bench_boost:
+            counted += substitutes_used(self.players, has_played)
+        total_points = sum(points[p.player_id] for p in counted)
 
-        # now take account of possibility that captain didn't play
-        if need_vice_captain:
-            total_points += vice_captain_points
-            if triple_captain:
-                total_points += vice_captain_points
-        # now take account of subs.
-        # UNLESS bench_boost (in which case we've already counted subs points)
-        if need_sub and not bench_boost:
-            formation = formation_of(self.players)
-            for p_out in need_sub:
-                for p_in in ordered_subs:
-                    after = formation_after(formation, p_out, p_in)
-                    if not is_formation_legal(after):
-                        continue
-                    scores = get_playerscores_for_player_gameweek(
-                        p_in.player_id, gameweek, season
-                    )
-                    minutes = sum(s.minutes for s in scores)
-                    if minutes > 0:
-                        for score in scores:
-                            total_points += score.points
-                        # the formation only changes if the substitute played
-                        formation = after
-                        ordered_subs.remove(p_in)
-                        break
+        # The vice-captain gets the extra points if the captain didn't play.
+        captain = next((p for p in self.players if p.is_captain), None)
+        if captain is not None and not has_played(captain):
+            captain = next((p for p in self.players if p.is_vice_captain), None)
+        if captain is not None and has_played(captain):
+            total_points += points[captain.player_id] * (2 if triple_captain else 1)
         return total_points
 
     def sale_value(self, gameweek: int) -> int:

@@ -31,7 +31,7 @@ from airsenal.entry.history import get_squad_from_transactions
 from airsenal.entry.state import get_bank, get_free_transfers
 from airsenal.game.enums import Position
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.ingest import player_attributes, player_scores
+from airsenal.ingest import player_attributes, player_risks, player_scores
 from airsenal.ingest.init_db import fill_database
 from airsenal.ingest.update import update_database
 from airsenal.optimization import run_transfers
@@ -74,9 +74,10 @@ def start_season(monkeypatch, tmp_path):
     """A function that creates a `Season`, with its own database."""
     # not `time.sleep` itself, as threads left by other tests would never pause
     monkeypatch.setattr(fpl_http, "time", SimpleNamespace(sleep=lambda _seconds: None))
-    # this is downloaded from GitHub, and has none of the fake players
+    # these are downloaded from GitHub, and have none of the fake players
     for module in (player_attributes, player_scores):
         monkeypatch.setattr(module, "load_attributes_history", lambda _season: None)
+    monkeypatch.setattr(player_risks, "load_risks_history", lambda _season: None)
     previous = db_session._db.connection_string
     configure_database(f"sqlite:///{tmp_path / 'season.db'}")
     yield lambda **kwargs: Season(monkeypatch, **kwargs)

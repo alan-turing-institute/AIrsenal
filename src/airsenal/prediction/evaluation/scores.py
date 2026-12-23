@@ -1,5 +1,6 @@
 """The scores a model can be given, each of which can be added over many datasets."""
 
+import math
 from dataclasses import dataclass, field, fields, replace
 from typing import Self
 
@@ -124,9 +125,14 @@ class MinutesScore(_Summable):
     `mean_absolute_error` is the error in minutes. `band_accuracy` and
     `mean_log_probability` are for predicting which of `MINUTES_BANDS` a player will
     be in, as that is what matters for FPL points.
+
+    `brier_score` is for the bands too, and is the best one for comparing models, as it
+    uses the predicted probabilities but isn't dominated by `n_impossible`.
     """
 
     total_absolute_error: float = 0.0
+    total_squared_error: float = 0.0
+    total_brier_score: float = 0.0
     n_observations: int = 0
     n_correct_band: int = 0
     total_log_probability: float = 0.0
@@ -147,6 +153,20 @@ class MinutesScore(_Summable):
         return self.total_absolute_error / self.n_observations
 
     @property
+    def root_mean_squared_error(self) -> float:
+        """The typical error, in minutes, with more weight on large ones."""
+        if not self.n_observations:
+            return 0.0
+        return math.sqrt(self.total_squared_error / self.n_observations)
+
+    @property
+    def brier_score(self) -> float:
+        """The squared error of the band probabilities. Lower is better."""
+        if not self.n_observations:
+            return 0.0
+        return self.total_brier_score / self.n_observations
+
+    @property
     def impossible_fraction(self) -> float:
         """The fraction of performances the model gave zero probability."""
         if not self.n_observations:
@@ -155,7 +175,7 @@ class MinutesScore(_Summable):
 
     @property
     def band_accuracy(self) -> float:
-        """The fraction of performances where the predicted band was correct."""
+        """The fraction of performances where the most likely band was correct."""
         if not self.n_observations:
             return 0.0
         return self.n_correct_band / self.n_observations

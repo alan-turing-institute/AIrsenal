@@ -6,7 +6,7 @@ already played. These are added in the same loop, so these tests check that they
 get mixed up.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import pytest
@@ -18,9 +18,11 @@ from airsenal.db.models import Base, Fixture, Player, PlayerAttributes, PlayerMa
 from airsenal.ingest import player_attributes as attributes_module
 from airsenal.ingest.attributes_history import Availability
 from airsenal.ingest.player_attributes import (
+    MAX_DAYS_OVERDUE,
     fill_attributes_table_from_api,
     fill_attributes_table_from_file,
     fill_availability_for_season,
+    parse_return_date,
 )
 
 SEASON = "2425"
@@ -379,3 +381,24 @@ def test_current_gameweek_uses_summary_data(dbsession, api_mid_deadline):
     rows = current_rows(dbsession)
     assert rows[1].price == 151
     assert rows[2].price == 152
+
+
+@pytest.mark.parametrize("days", [-MAX_DAYS_OVERDUE, -5, -1, 0, 1, 100, 300])
+@pytest.mark.parametrize("news", ["Knee injury - Expected back", "Suspended until"])
+def test_return_date_can_be_recently_passed(news, days):
+    expected = date.today() + timedelta(days=days)
+    return_date = parse_return_date(f"{news} {expected:%d %b}")
+    assert return_date is not None
+    assert return_date.date() == expected
+
+
+@pytest.mark.parametrize("days", [MAX_DAYS_OVERDUE + 1, 30, 60])
+def test_return_date_that_passed_long_ago_is_next_year(days):
+    passed = date.today() - timedelta(days=days)
+    return_date = parse_return_date(f"Knee injury - Expected back {passed:%d %b}")
+    assert return_date is not None
+    assert (return_date.year, return_date.month, return_date.day) == (
+        passed.year + 1,
+        passed.month,
+        passed.day,
+    )

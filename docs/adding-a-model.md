@@ -7,7 +7,7 @@ AIrsenalPipeline(
     points_model=ComponentPointsModel(
         team_model=build_team_model("xg"),
         player_model=build_player_model("xg"),
-        minutes_model=build_minutes_model("recent"),
+        minutes_model=build_minutes_model("weighted"),
     ),
     transfer_optimizer=TreeSearchOptimizer(),
     squad_optimizer=MILPSquadOptimizer(),
@@ -339,7 +339,8 @@ The other functions:
   model that doesn't give probabilities. Unlike the others it writes to the database,
   with tags starting `Backtest_<season>_GW<gameweek>_`, so run it on a copy.
 - **`backtest_minutes_model`** scores a minutes model, both in minutes and in the
-  minutes bands the scoring rules use (0, 1-59, 60+).
+  probability of playing 0, 1-59, 60-79 or 80+ minutes. `tools/tune_minutes_model.py`
+  uses it to compare settings.
 
 What each score can and can't tell you:
 

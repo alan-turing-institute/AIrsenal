@@ -72,8 +72,13 @@ def configure_logging(level: int | str = logging.INFO) -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Get an AIrsenal logger for the given module, e.g. ``__name__``."""
-    return logging.getLogger(name)
+    """
+    Get an AIrsenal logger for the given module, e.g. ``__name__``.
+
+    Files run as scripts are called ``__main__``, so are put under the AIrsenal logger.
+    Otherwise their messages wouldn't be shown.
+    """
+    return logging.getLogger(f"{_LOGGER_NAME}.{name}" if name == "__main__" else name)
 
 
 def _send_records_to_parent() -> None:

@@ -35,3 +35,9 @@ def test_other_levels_only_log_message():
     output = _emit(logging.INFO)
     assert "fitting" in output
     assert "airsenal.prediction.predict" not in output
+
+
+def test_logs_from_scripts_are_shown():
+    """The scripts in `tools` are called `__main__` when they are run."""
+    assert get_logger("__main__").parent is logging.getLogger("airsenal")
+    assert get_logger("airsenal.db").name == "airsenal.db"

@@ -27,7 +27,7 @@ from airsenal.prediction.team_models import TEAM_MODELS
 TABLES = {
     "points model": (POINTS_MODELS, ("fit", "predict")),
     "player model": (PLAYER_MODELS, ("fit", "predict_involvement")),
-    "minutes model": (MINUTES_MODELS, ("predict",)),
+    "minutes model": (MINUTES_MODELS, ("fit", "predict")),
     "point component": (POINT_COMPONENTS, ("fit", "expected_points")),
     "team model": (
         TEAM_MODELS,

@@ -94,6 +94,8 @@ a row names a module that doesn't exist.
 | `game/scoring.py` | FPL's own rules: points per event, `SQUAD_SIZE`, `POINTS_HIT_COST`, free transfer accrual |
 | `game/season.py` | which season it is, and how a season is written |
 | `game/chips.py` | how many of each chip a season gives, and which are used up by a gameweek |
+| `game/suspensions.py` | how many yellow cards lead to a suspension |
+| `game/player_news.py` | how the FPL API words news of injuries, suspensions and transfers |
 | `game/mappings.py` | what other data sources call clubs, positions and chips |
 | `core/caching.py` | the query caches, and `clear_query_caches()` |
 | `core/concurrency.py` | starting the transfer search's worker processes (by fork), and the watchdog that reports a stalled worker |
@@ -129,7 +131,7 @@ a row names a module that doesn't exist.
 | `prediction/predict.py` | filling the prediction table, and the tag that groups a run's rows |
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
-| `squad/lineup.py` | choosing the starting eleven, bench order and captain |
+| `squad/lineup.py` | choosing the starting eleven, bench order and captain, and which substitutes are used |
 | `squad/pricing.py` | how players' selling prices are calculated |
 | `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, and players by gameweek |
 | `entry/chips.py` | the chips the user's entry has played, has left, or has activated |
@@ -146,8 +148,10 @@ a row names a module that doesn't exist.
 | `ingest/players.py` | filling `player` |
 | `ingest/player_mappings.py` | filling `player_mapping`: alternative names for players |
 | `ingest/player_attributes.py` | filling `player_attributes`: price, team, position and availability per gameweek |
-| `ingest/player_risks.py` | filling `player_risk`: the gameweeks the FPL API says a player will miss |
+| `ingest/player_risks.py` | filling `player_risk`: absences known in advance, from the FPL API, its daily history or past seasons' absences |
+| `ingest/daily_history.py` | finding the daily snapshot files, packaged or downloaded |
 | `ingest/attributes_history.py` | reading the daily player attributes snapshots |
+| `ingest/risks_history.py` | reading the daily player risks snapshots |
 | `ingest/absences.py` | reading the packaged absences CSVs |
 | `ingest/fixtures.py` | filling `fixture` |
 | `ingest/results.py` | filling `result` |

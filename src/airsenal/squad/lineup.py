@@ -6,7 +6,7 @@ from operator import itemgetter
 import numpy as np
 
 from airsenal.game.enums import Position
-from airsenal.squad.player import SquadPlayer
+from airsenal.squad.player import SquadPlayer, bench_position
 
 FORMATION_POSITIONS = (Position.DEF, Position.MID, Position.FWD)
 
@@ -119,6 +119,32 @@ def formation_after(
     after[player_out.position] -= 1
     after[player_in.position] += 1
     return after
+
+
+def substitutes_used(
+    players: list[SquadPlayer], has_played: Callable[[SquadPlayer], bool]
+) -> list[SquadPlayer]:
+    """
+    The substitutes who replace starters that didn't play.
+
+    Each is replaced by the first substitute on the bench who played and leaves a legal
+    formation.
+    """
+    bench = sorted((p for p in players if not p.is_starting), key=bench_position)
+    available = [p for p in bench if has_played(p)]
+    formation = formation_of(players)
+    used = []
+    for player_out in players:
+        if not player_out.is_starting or has_played(player_out):
+            continue
+        for player_in in available:
+            after = formation_after(formation, player_out, player_in)
+            if is_formation_legal(after):
+                formation = after
+                available.remove(player_in)
+                used.append(player_in)
+                break
+    return used
 
 
 def pick_captains(players: list[SquadPlayer], tag: str, gameweek: int) -> None:

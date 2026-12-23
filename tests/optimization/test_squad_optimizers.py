@@ -104,9 +104,7 @@ def test_request_default_scoring():
 
     assert request.scoring.budget == 1000
     assert request.scoring.dummy_sub_cost == 45
-    assert request.scoring.sub_weights == SubWeights(
-        GKP=0.03, outfield=(0.65, 0.3, 0.1)
-    )
+    assert request.scoring.sub_weights == SubWeights(GKP=0.03, outfield=(0.4, 0.2, 0.1))
 
 
 def test_progress_callback_is_optional():
