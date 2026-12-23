@@ -12,10 +12,9 @@ from airsenal.prediction.minutes_models import (
     WeightedMinutesModel,
     weighted,
 )
+from airsenal.prediction.minutes_models.availability import AvailabilityModel, Flag
 from airsenal.prediction.minutes_models.fitting import (
-    Availability,
     FittedMinutes,
-    Flag,
     NewPlayerModel,
     weight_matches,
 )
@@ -23,17 +22,18 @@ from airsenal.prediction.minutes_models.history import PlayerHistory
 from airsenal.prediction.protocols import MinutesRequest
 
 FITTED = FittedMinutes(
-    availability={
-        flag: tuple(Availability(share, missed_exponent=0.3) for share in shares)
-        for flag, shares in {
+    availability=AvailabilityModel(
+        shares={
             Flag.FIT: (0.98, 0.95, 0.9),
             Flag.CHANCE_75: (0.6, 0.7, 0.8),
             Flag.CHANCE_50: (0.3, 0.5, 0.6),
             Flag.CHANCE_25: (0.1, 0.2, 0.3),
             Flag.OUT: (0.0, 0.05, 0.1),
             Flag.RETURNED: (0.2, 0.6, 0.7),
-        }.items()
-    },
+        },
+        missed_exponents=dict.fromkeys(Flag, (0.3, 0.2, 0.1)),
+        word_effects={"suspended": 1.0, "knee": -1.0},
+    ),
     yellow_cards_per_minute=0.1 / 90,
     new_players=NewPlayerModel(
         minutes=np.array([0.0, 20.0, 80.0]),
@@ -55,6 +55,7 @@ class _History:
             highest_team_price=70,
             chance=None,
             return_gameweek=None,
+            news=None,
             this_season=np.full(10, 90.0),
             last_season=np.array([90.0]),
             n_missed=0,
@@ -173,6 +174,16 @@ def test_fewer_minutes_after_a_longer_absence(history, chance):
         minutes.append(_expected_minutes(history))
     assert minutes == sorted(minutes, reverse=True)
     assert minutes[-1] > 0
+
+
+def test_news_changes_the_chance_of_returning_when_due(history):
+    history.change(chance=0, return_gameweek=11)
+    minutes = []
+    for reason in ("Knee injury", "Something new", "Suspended"):
+        history.change(news=f"{reason} - Expected back 01 Jan")
+        minutes.append(_expected_minutes(history, ahead=1))
+    assert minutes == sorted(minutes)
+    assert len(set(minutes)) == 3
 
 
 def test_near_suspension(history):

@@ -6,11 +6,11 @@ from sqlalchemy.orm import Session
 from airsenal.core.logging import get_logger
 from airsenal.db.queries.risks import known_absence_probability
 from airsenal.game.suspensions import one_yellow_from_suspension
+from airsenal.prediction.minutes_models.availability import get_flag
 from airsenal.prediction.minutes_models.fitting import (
     FittedMinutes,
     WeightedMinutesConfig,
     fit_minutes,
-    get_flag,
     new_player_features,
     weight_matches,
 )
@@ -59,9 +59,8 @@ class WeightedMinutesModel:
         flag = get_flag(player.chance, player.return_gameweek, request.fixture_gameweek)
         if flag is None:
             return MinutesDistribution.uniform([0.0])
-        by_gameweek = self.fitted.availability[flag]
-        available = by_gameweek[min(ahead, len(by_gameweek) - 1)].after_missing(
-            player.n_missed
+        available = self.fitted.availability.predict(
+            flag, ahead, player.n_missed, player.news
         )
         available *= 1 - known_absence_probability(
             request.player,

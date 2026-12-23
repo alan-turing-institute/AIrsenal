@@ -1,25 +1,28 @@
 """
-The parts of the weighted minutes model that are fitted to past matches.
+Fits the weighted minutes model to past matches.
 
-These are what each FPL flag means for a player's minutes, and the minutes of players
-with few matches to go on.
+This works out what could have been predicted for each of them, and from that fits the
+availability of flagged players, and the minutes of those with few matches to go on.
 """
 
 import math
 from dataclasses import dataclass
-from enum import StrEnum
-from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize, minimize_scalar
+from scipy.optimize import minimize
 from scipy.special import log_softmax, softmax
 
 from airsenal.game.enums import Position
 from airsenal.game.suspensions import one_yellow_from_suspension
+from airsenal.prediction.minutes_models.availability import (
+    AvailabilityModel,
+    Flag,
+    fit_availability,
+    get_flag,
+)
 from airsenal.prediction.minutes_models.history import MinutesHistory, PlayerHistory
 
-FULL_MATCH = 90.0
 # The lowest minutes for each outcome of `NewPlayerModel`, after not playing.
 _OUTCOME_LIMITS = (1.0, 60.0, 80.0)
 
@@ -42,6 +45,8 @@ class WeightedMinutesConfig:
     n_gameweeks_ahead: int = 4
     # How many matches it takes to trust the data on a flag as much as FPL's own chance.
     availability_prior_matches: float = 10.0
+    # The same for each word in the news, compared with it making no difference.
+    word_prior_matches: float = 1.0
     # shrinks the coefficients that predict a new player's minutes from their price
     new_player_penalty: float = 0.002
 
@@ -63,59 +68,6 @@ def weight_matches(
     if len(minutes) == config.n_matches:
         weights[-1] = 0.0
     return minutes, weights[:-1] / weights.sum()
-
-
-class Flag(StrEnum):
-    """What the FPL API says about whether a player will be available."""
-
-    FIT = "fit"
-    CHANCE_75 = "75%"
-    CHANCE_50 = "50%"
-    CHANCE_25 = "25%"
-    # with no date given for their return
-    OUT = "0%"
-    # 0%, but due back by the gameweek being predicted
-    RETURNED = "0%, due back"
-
-
-def _stated_chance(flag: Flag, ahead: int) -> float:
-    """
-    What to assume about a flag without any data: that the FPL API is right.
-
-    This is relative to a player with no flag. The percentage is for the gameweek being
-    predicted from, so a player at 0% has no chance of playing in it, even if they are
-    due back.
-    """
-    if flag == Flag.RETURNED:
-        return 0.0 if ahead == 0 else 1.0
-    return {
-        Flag.FIT: 1.0,
-        Flag.CHANCE_75: 0.75,
-        Flag.CHANCE_50: 0.5,
-        Flag.CHANCE_25: 0.25,
-        Flag.OUT: 0.0,
-    }[flag]
-
-
-def get_flag(
-    chance: float | None, return_gameweek: float | None, gameweek: int
-) -> Flag | None:
-    """
-    The flag that applies when predicting `gameweek`.
-
-    None if the player is not due back by then, so is certain to miss it.
-    """
-    if chance is None or chance == 100:
-        return Flag.FIT
-    if chance > 50:
-        return Flag.CHANCE_75
-    if return_gameweek is not None and return_gameweek > gameweek:
-        return None
-    if chance > 25:
-        return Flag.CHANCE_50
-    if chance > 0:
-        return Flag.CHANCE_25
-    return Flag.OUT if return_gameweek is None else Flag.RETURNED
 
 
 @dataclass(frozen=True)
@@ -160,28 +112,10 @@ def new_player_features(player: PlayerHistory, gameweek: int) -> tuple[float, ..
 
 
 @dataclass(frozen=True)
-class Availability:
-    """The minutes a player gets, relative to what they'd get if fit."""
-
-    share: float
-    # How much less they get after a longer absence. Zero is no difference.
-    missed_exponent: float
-
-    def after_missing(self, n_missed: int) -> float:
-        """The share for a player who has just missed this many matches in a row."""
-        return self.share * (1 + n_missed) ** -self.missed_exponent
-
-
-@dataclass(frozen=True)
 class FittedMinutes:
-    """
-    What the weighted minutes model learns from past matches.
+    """What the weighted minutes model learns from past matches."""
 
-    `availability` has one value for each gameweek ahead of the one being predicted
-    from, starting with that gameweek, and the last value is used for any later ones.
-    """
-
-    availability: dict[Flag, tuple[Availability, ...]]
+    availability: AvailabilityModel
     yellow_cards_per_minute: float
     new_players: NewPlayerModel
 
@@ -191,8 +125,20 @@ def fit_minutes(
 ) -> FittedMinutes:
     examples = _past_predictions(history, config)
     new_players = _fit_new_players(examples, config.new_player_penalty)
+    if not examples.empty:
+        features = np.array(examples["features"].tolist())
+        from_price = new_players.probabilities(features) @ new_players.minutes
+        examples["expected"] = (
+            examples["minutes_from_matches"]
+            + examples["price_probability"] * from_price
+        )
     return FittedMinutes(
-        availability=_fit_availability(examples, new_players, config),
+        availability=fit_availability(
+            examples,
+            n_gameweeks_ahead=config.n_gameweeks_ahead,
+            prior_matches=config.availability_prior_matches,
+            word_prior_matches=config.word_prior_matches,
+        ),
         yellow_cards_per_minute=history.yellow_cards_per_minute(),
         new_players=new_players,
     )
@@ -236,6 +182,7 @@ def _past_predictions(
                         "ahead": gameweek - int(root),
                         "flag": flag,
                         "n_missed": player.n_missed,
+                        "news": player.news,
                         "features": features,
                         "no_matches": len(past_minutes) == 0,
                         # we don't know who played in the season before
@@ -296,78 +243,3 @@ def _fit_new_players(examples: pd.DataFrame, penalty: float) -> NewPlayerModel:
         for i, lowest in enumerate((0.0, *_OUTCOME_LIMITS))
     ]
     return NewPlayerModel(np.array(minutes), with_reference(fitted.x))
-
-
-def _fit_availability(
-    examples: pd.DataFrame, new_players: NewPlayerModel, config: WeightedMinutesConfig
-) -> dict[Flag, tuple[Availability, ...]]:
-    """The minutes players got, relative to what they'd be predicted to get if fit."""
-    # The sums needed to fit each flag and number of gameweeks ahead, by `n_missed`.
-    sums: dict[Any, pd.DataFrame] = {}
-    if not examples.empty:
-        features = np.array(examples["features"].tolist())
-        from_price = new_players.probabilities(features) @ new_players.minutes
-        expected = (
-            examples["minutes_from_matches"]
-            + examples["price_probability"] * from_price
-        )
-        products = examples.assign(
-            product=expected * examples["actual"], square=expected**2
-        )
-        sums = {
-            (flag, ahead): group.groupby("n_missed")[["product", "square"]].sum()
-            for (flag, ahead), group in products.groupby(["flag", "ahead"])
-        }
-    no_examples = pd.DataFrame({"product": [], "square": []})
-    prior_weight = config.availability_prior_matches * FULL_MATCH**2
-
-    def fit(flag: Flag, prior: list[float]) -> tuple[Availability, ...]:
-        return tuple(
-            _fit_share(sums.get((flag, ahead), no_examples), share, prior_weight)
-            for ahead, share in enumerate(prior)
-        )
-
-    no_flag = fit(Flag.FIT, [1.0] * config.n_gameweeks_ahead)
-    return {
-        flag: no_flag
-        if flag == Flag.FIT
-        else fit(
-            flag,
-            [_stated_chance(flag, ahead) * x.share for ahead, x in enumerate(no_flag)],
-        )
-        for flag in Flag
-    }
-
-
-def _fit_share(sums: pd.DataFrame, prior: float, prior_weight: float) -> Availability:
-    """
-    Fit the availability with the lowest squared error in minutes.
-
-    The priors are a share of `prior`, and that the length of an absence makes no
-    difference.
-
-    Args:
-        sums: By number of matches missed, the sum of the expected minutes times the
-            actual minutes, and of the expected minutes squared.
-    """
-    n_played = 1 + sums.index.to_numpy(dtype=float)
-    product, square = sums["product"].to_numpy(), sums["square"].to_numpy()
-
-    def best_share(exponent: float) -> float:
-        decay = n_played**-exponent
-        share = (product @ decay + prior_weight * prior) / (
-            square @ decay**2 + prior_weight
-        )
-        return min(1.0, float(share))
-
-    def loss(exponent: float) -> float:
-        """The squared error, without the part that is the same for every fit."""
-        decay, share = n_played**-exponent, best_share(exponent)
-        return float(
-            share**2 * (square @ decay**2)
-            - 2 * share * (product @ decay)
-            + prior_weight * ((share - prior) ** 2 + exponent**2)
-        )
-
-    exponent = float(minimize_scalar(loss, bounds=(0, 2), method="bounded").x)
-    return Availability(best_share(exponent), exponent)

@@ -27,6 +27,7 @@ class PlayerHistory:
     # The FPL API's chance of playing and return gameweek, None if not given.
     chance: int | None
     return_gameweek: int | None
+    news: str | None
     # Minutes in each match they were available for, at their current team, latest
     # first. `last_season` is the season before.
     this_season: np.ndarray
@@ -107,6 +108,7 @@ class MinutesHistory:
             ],
             chance=now.chance_of_playing_next_round,
             return_gameweek=now.return_gameweek,
+            news=now.news,
             this_season=matches.minutes_at_team(team, before_gameweek=gameweek),
             last_season=previous.minutes_at_team(team, before_gameweek=None),
             n_missed=matches.n_missed(before_gameweek=gameweek),

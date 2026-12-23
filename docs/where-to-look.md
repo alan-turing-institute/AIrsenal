@@ -81,7 +81,7 @@ module and line number that wrote it, e.g. `airsenal.prediction.predict:112`.
 | add a model or a point component | [adding-a-model.md](adding-a-model.md). It needs one class and one line in a table |
 | change the xG team or player model | [xg-models.md](xg-models.md) first: most of the obvious improvements have already been tried and rejected |
 | work out why one player's prediction looks wrong | `score_prediction_breakdown` in `prediction/evaluation/scoring.py` splits a prediction into its components (defined in `prediction/point_components/`). `get_player_history_df` in `prediction/features.py` returns the data the models were fitted to |
-| change how minutes are predicted | `prediction/minutes_models/`, and the helpers in `prediction/minutes.py` |
+| change how minutes are predicted | `prediction/minutes_models/` ([docs](minutes-models.md)), and the helpers in `prediction/minutes.py` |
 | find out whether a change made predictions better | the `score_*` and `backtest_*` functions in `prediction/evaluation/`, or `airsenal replay` for a whole season |
 | change what is written to the prediction table, or how runs are tagged | `prediction/predict.py`, and `db/queries/tags.py` |
 
