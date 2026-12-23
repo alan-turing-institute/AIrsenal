@@ -14,6 +14,7 @@ from airsenal.prediction.minutes_models import (
     MINUTES_MODELS,
     RecentMinutesConfig,
     RecentMinutesModel,
+    WeightedMinutesModel,
     build_minutes_model,
 )
 from airsenal.prediction.protocols import MinutesDistribution, MinutesRequest
@@ -94,7 +95,7 @@ def test_minutes_bands_have_no_gaps():
 
 
 def test_default_minutes_model():
-    assert isinstance(build_minutes_model(), RecentMinutesModel)
+    assert isinstance(build_minutes_model(), WeightedMinutesModel)
     assert set(MINUTES_MODELS) == {"recent", "weighted"}
 
 

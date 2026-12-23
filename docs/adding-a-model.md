@@ -7,7 +7,7 @@ AIrsenalPipeline(
     points_model=ComponentPointsModel(
         team_model=build_team_model("xg"),
         player_model=build_player_model("xg"),
-        minutes_model=build_minutes_model("recent"),
+        minutes_model=build_minutes_model("weighted"),
     ),
     transfer_optimizer=TreeSearchOptimizer(),
     squad_optimizer=MILPSquadOptimizer(),

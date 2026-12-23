@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from airsenal.db.models import PlayerPrediction
 from airsenal.game.enums import Position
+from airsenal.prediction.minutes_models import build_minutes_model
 from airsenal.prediction.player_models import build_player_model
 from airsenal.prediction.point_components import (
     POINT_COMPONENTS,
@@ -96,6 +97,7 @@ def test_custom_component_can_be_used(pipeline_db):
         points_model=ComponentPointsModel(
             team_model=build_team_model("constant"),
             player_model=build_player_model("constant"),
+            minutes_model=build_minutes_model("recent"),
             components=[component],
         ),
         dbsession=pipeline_db,
@@ -105,7 +107,8 @@ def test_custom_component_can_be_used(pipeline_db):
         select(PlayerPrediction.predicted_points).where(PlayerPrediction.tag == tag)
     ).all()
     assert points
-    # there are no other components, so everyone who plays gets two points
+    # There are no other components, so everyone who plays gets two points. The
+    # `weighted` minutes model would give a chance of playing in between 0 and 1.
     assert set(points) <= {0.0, 2.0}
     assert 2.0 in set(points)
 

@@ -1,7 +1,7 @@
 # The weighted minutes model
 
-How the `weighted` model (`--minutes-model weighted`) works, and how it compares to the
-default `recent` model. Anything that can be measured from past matches is fitted each
+How the default minutes model, `weighted`, works, and how it compares to the simpler
+`recent` model (`--minutes-model recent`). Anything that can be measured from past matches is fitted each
 time it is used. Only the settings in `WeightedMinutesConfig` are chosen by hand, using
 `tools/tune_minutes_model.py`.
 

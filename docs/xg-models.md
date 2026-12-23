@@ -95,36 +95,25 @@ with few matches towards the league average, so once a promoted team has played 
 matches this setting makes little difference. It only matters in the first few
 gameweeks, which is also where there is least data to measure it with.
 
-**The real problem with promoted teams is somewhere else.** The worry behind
+**Promoted teams don't fill up the squad.** The worry behind
 `promoted_like_bottom` isn't really the log probability of the scorelines. It's that
 promoted teams' players are cheap, so if their team is rated as average, the initial
 squad selection might fill up on them. That's a question about squads, so it should be
 measured on squads.
 
-It turns out this doesn't happen, for an unexpected reason. Picking a gameweek 1
-squad for 2526 under either setting selects **no promoted-team players at all**,
-because every one of them is predicted zero points:
+This doesn't happen. Picking a squad for gameweeks 1 to 3 of 2526 selects
+**no promoted-team players at all**, under either setting. The predicted points for
+gameweek 1:
 
-| group | players | predicted above zero | best |
-|---|---|---|---|
-| promoted (LEE, SUN) | 72 | 0 (0.0%) | 0.00 pts |
-| everyone else | 618 | 274 (44.3%) | 7.68 pts |
+| group | setting | players | predicted above 1 point | best |
+|---|---|---|---|---|
+| promoted (LEE, SUN) | off | 82 | 35 | 2.86 pts |
+| promoted (LEE, SUN) | `promoted_like_bottom=3` | 82 | 35 | 2.35 pts |
+| everyone else | off | 687 | 319 | 7.74 pts |
 
-At gameweek 1 there are no current-season matches, so `get_recent_minutes_for_player`
-falls back to `estimate_minutes_from_prev_season`. That looks up the player's minutes
-in the previous *Premier League* season for their current team. Promoted players have
-no such history, so it returns `[0]`: they are predicted zero minutes, and so zero
-points. The same happens to every summer signing, which is part of why only 44% of the
-other players are predicted above zero.
-
-So the actual bias is the opposite of the worry. At gameweek 1 AIrsenal can't pick too
-many promoted-team players, because it can't pick any of them; Sunderland's strong
-start to 25/26 was invisible to it. Fixing this means deciding how many minutes to
-assume for a player with no history (for example, typical minutes for their position
-at their team, the FPL API's `chance_of_playing`, or using their price as a sign of
-whether they were signed to start), and that belongs in the minutes model. The `weighted`
-minutes model does this using price ([minutes-models.md](minutes-models.md)). With the default
-one, `promoted_like_bottom` makes no difference at gameweek 1 either way.
+Promoted teams' players have no Premier League matches to go on, so the `weighted`
+minutes model estimates their minutes from their price. With the `recent` minutes model
+all of them are predicted zero minutes, so the setting makes no difference to them.
 
 `tools/team_ratings.py` prints the fitted ratings. That's how the two promoted teams
 were found to have net ratings of 0.96 and 0.89, almost exactly average, as feared.

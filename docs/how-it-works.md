@@ -136,19 +136,25 @@ then predicts goal probabilities for every fixture in the gameweeks being predic
 
 **Minutes and availability**
 
-The default minutes model is `RecentMinutesModel` in
-`airsenal.prediction.minutes_models`. It takes the minutes a player played in their
-last few matches (one per gameweek being predicted, and at least three) and treats
-each as equally likely. If a player hasn't played that many matches this season, the
-gap is filled with their average minutes last season for the team they're at now. Points are predicted for each of those minutes values and averaged, so a
-player who played 0, 70 and 90 minutes gets three predictions. In each one, the
-probability of scoring, assisting or conceding is scaled by the fraction of the match
-the player is assumed to play.
+The minutes models are in `airsenal.prediction.minutes_models`. Each gives some possible
+numbers of minutes for a player, and the probability of each. Points are predicted for
+each of them and averaged. In each one, the probability of scoring, assisting or
+conceding is scaled by the fraction of the match the player is assumed to play.
 
-A player with a 50% or lower chance of playing (`Player.is_injured_or_suspended()` in
-`airsenal.db.models`, used by `is_absent` in `airsenal.prediction.minutes`) is
-predicted to play zero minutes, and so to score 0 points. So is one with an absence known
-in advance, from the `PlayerRisk` table. These are the only availability checks. The first works the same way for every season because `PlayerAttributes` always has
+- The default, `weighted`, uses a player's last 20 matches, with more weight on recent
+  ones, and their price if they have few matches. It also predicts the chance that a
+  player with an injury or suspension will be available, from what happened to players
+  with similar news in the past. See [minutes-models.md](minutes-models.md).
+- `recent` treats a player's last few matches (one per gameweek being predicted, and at
+  least three) as equally likely. If they haven't played that many this season, the gap
+  is filled with their average minutes last season for the team they're at now. A player
+  with a 50% or lower chance of playing (`Player.is_injured_or_suspended()` in
+  `airsenal.db.models`, used by `is_absent` in `airsenal.prediction.minutes`) gets zero
+  minutes until they are expected back.
+
+Both also use the absences known in advance in the `PlayerRisk` table.
+
+Availability works the same way for every season, because `PlayerAttributes` always has
 the availability columns:
 
 - For the gameweek being predicted, availability comes from the FPL API.
@@ -157,16 +163,12 @@ the availability columns:
   match. Where the history doesn't cover a season or gameweek, it falls back to the
   absences scraped from Transfermarkt (`absences_yyyy.csv`).
 
-Two gameweeks are involved in the check: the gameweek the prediction is made in, and
-the gameweek of the fixture. A player is only predicted 0 points if they were already
-unavailable at the first and not expected back by the second. An injury that happened
-later hadn't happened yet when the prediction was made, so a replay of a past season
-must not use it. Storing availability against the gameweek it was reported in is what
+Two gameweeks are involved: the gameweek the prediction is made in, and the gameweek of
+the fixture. Only what was known at the first is used. An injury that happened later
+hadn't happened yet when the prediction was made, so a replay of a past season must not
+use it. Storing availability against the gameweek it was reported in is what
 makes this possible. A low chance of playing with no return gameweek means the player
 is out indefinitely, which is how the FPL API uses it.
-
-`--minutes-model weighted` uses more matches and the chance that a player is available. See
-[minutes-models.md](minutes-models.md).
 
 **Appearance points** follow FPL's rule: 0 for not playing, 1 for under 60 minutes, 2
 for 60 or more (`get_appearance_points` in `airsenal.game.scoring`).
