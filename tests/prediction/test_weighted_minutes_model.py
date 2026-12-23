@@ -13,6 +13,7 @@ from airsenal.prediction.minutes_models import (
     weighted,
 )
 from airsenal.prediction.minutes_models.fitting import (
+    Availability,
     FittedMinutes,
     Flag,
     NewPlayerModel,
@@ -23,12 +24,15 @@ from airsenal.prediction.protocols import MinutesRequest
 
 FITTED = FittedMinutes(
     availability={
-        Flag.FIT: (0.98, 0.95, 0.9),
-        Flag.CHANCE_75: (0.6, 0.7, 0.8),
-        Flag.CHANCE_50: (0.3, 0.5, 0.6),
-        Flag.CHANCE_25: (0.1, 0.2, 0.3),
-        Flag.OUT: (0.0, 0.05, 0.1),
-        Flag.RETURNED: (0.2, 0.6, 0.7),
+        flag: tuple(Availability(share, missed_exponent=0.3) for share in shares)
+        for flag, shares in {
+            Flag.FIT: (0.98, 0.95, 0.9),
+            Flag.CHANCE_75: (0.6, 0.7, 0.8),
+            Flag.CHANCE_50: (0.3, 0.5, 0.6),
+            Flag.CHANCE_25: (0.1, 0.2, 0.3),
+            Flag.OUT: (0.0, 0.05, 0.1),
+            Flag.RETURNED: (0.2, 0.6, 0.7),
+        }.items()
     },
     yellow_cards_per_minute=0.1 / 90,
     new_players=NewPlayerModel(
@@ -53,6 +57,7 @@ class _History:
             return_gameweek=None,
             this_season=np.full(10, 90.0),
             last_season=np.array([90.0]),
+            n_missed=0,
             n_yellow_cards=0,
         )
 
@@ -158,6 +163,16 @@ def test_no_minutes_before_return_date(history, chance):
     history.change(chance=chance, return_gameweek=12)
     assert _expected_minutes(history, ahead=1) == 0
     assert _expected_minutes(history, ahead=2) > 0
+
+
+@pytest.mark.parametrize("chance", [75, None])
+def test_fewer_minutes_after_a_longer_absence(history, chance):
+    minutes = []
+    for n_missed in (0, 1, 5, 20):
+        history.change(chance=chance, n_missed=n_missed)
+        minutes.append(_expected_minutes(history))
+    assert minutes == sorted(minutes, reverse=True)
+    assert minutes[-1] > 0
 
 
 def test_near_suspension(history):

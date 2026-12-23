@@ -31,6 +31,9 @@ class PlayerHistory:
     # first. `last_season` is the season before.
     this_season: np.ndarray
     last_season: np.ndarray
+    # How many matches they have missed in a row this season while unavailable, without
+    # playing since. Zero for a player who was available for their last match.
+    n_missed: int
     n_yellow_cards: int
 
 
@@ -50,6 +53,13 @@ class _Matches:
         if before_gameweek is not None:
             used &= self.gameweek < before_gameweek
         return self.minutes[used][::-1]
+
+    def n_missed(self, before_gameweek: int) -> int:
+        """How many matches in a row they have just missed while unavailable."""
+        missed = (~self.available & (self.minutes == 0))[
+            self.gameweek < before_gameweek
+        ][::-1]
+        return len(missed) if missed.all() else int(missed.argmin())
 
 
 @dataclass(frozen=True)
@@ -99,6 +109,7 @@ class MinutesHistory:
             return_gameweek=now.return_gameweek,
             this_season=matches.minutes_at_team(team, before_gameweek=gameweek),
             last_season=previous.minutes_at_team(team, before_gameweek=None),
+            n_missed=matches.n_missed(before_gameweek=gameweek),
             n_yellow_cards=int(matches.yellow_cards[matches.gameweek < gameweek].sum()),
         )
 

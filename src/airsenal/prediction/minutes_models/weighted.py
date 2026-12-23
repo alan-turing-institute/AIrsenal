@@ -60,7 +60,9 @@ class WeightedMinutesModel:
         if flag is None:
             return MinutesDistribution.uniform([0.0])
         by_gameweek = self.fitted.availability[flag]
-        available = by_gameweek[min(ahead, len(by_gameweek) - 1)]
+        available = by_gameweek[min(ahead, len(by_gameweek) - 1)].after_missing(
+            player.n_missed
+        )
         available *= 1 - known_absence_probability(
             request.player,
             request.fixture_gameweek,

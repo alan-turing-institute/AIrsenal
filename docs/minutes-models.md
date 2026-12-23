@@ -61,18 +61,36 @@ multiplier for each FPL flag and number of gameweeks ahead. Fitted before gamewe
 
 | flag | this gameweek | next | 2 ahead | 3 ahead |
 |---|---|---|---|---|
-| none | 0.98 | 0.94 | 0.91 | 0.89 |
-| 75% | 0.53 | 0.71 | 0.78 | 0.79 |
-| 50% | 0.28 | 0.50 | 0.64 | 0.69 |
+| none | 0.99 | 0.95 | 0.91 | 0.89 |
+| 75% | 0.57 | 0.72 | 0.79 | 0.79 |
+| 50% | 0.32 | 0.53 | 0.67 | 0.69 |
 | 25% | 0.08 | 0.26 | 0.40 | 0.50 |
-| 0%, no return date | 0.00 | 0.05 | 0.12 | 0.19 |
-| 0%, due back by then | 0.10 | 0.62 | 0.66 | 0.71 |
+| 0%, no return date | 0.00 | 0.06 | 0.17 | 0.31 |
+| 0%, due back by then | 0.11 | 0.80 | 0.79 | 0.82 |
+
+These are for players who have not missed any matches yet.
 
 `recent` treats 75% as fit, and 50% or less as out until any return date, then fit.
 
 The FPL API's flags between 0% and 100% are only in the database from 2526. Before there
 is data, each flag is assumed to mean what it says, e.g. 75% of the minutes of a player
 with no flag. `availability_prior_matches` sets how quickly the data takes over.
+
+**After an absence.** Players just back from injury play less in their first match, and less
+again if they were out for longer. The availability is multiplied by
+`(1 + matches missed) ** -exponent`, with an exponent fitted for each flag and number of
+gameweeks ahead. For players with no flag now, or who were due back by then:
+
+| matches missed in a row | 0 | 1 | 4 | 10 |
+|---|---|---|---|---|
+| no flag, this gameweek | 1.00 | 0.79 | 0.57 | 0.43 |
+| no flag, next gameweek | 1.00 | 0.91 | 0.80 | 0.71 |
+| 0%, due back by the next gameweek | 1.00 | 0.77 | 0.54 | 0.40 |
+
+It only applies until their first match back. In the second they got 94% of their usual
+minutes, and from the third there was no difference. The RMSE for players still out or not
+yet back fell from 19.0 to 17.9, and from 14.3 to 12.4 for those who had missed at least
+four matches.
 
 **Yellow cards.** The rate per minute played, over all players.
 
@@ -104,7 +122,10 @@ These were tried too, and not used:
 - Price rank in the position at their team was as good as the price difference, but needs
   an assumption about how many of each position play.
 - Minutes last season for another Premier League team made little difference.
-- How many managers own them predicts it a bit better, but changes up to the deadline.
+- How many managers own them. This is worth another look: it reduced the RMSE for new
+  players in gameweek 1 by 1-5 minutes, depending on the season. But the database has
+  ownership at the deadline for past gameweeks, so we don't know how much it would help
+  when predicting days earlier.
 
 In the first season in the database we don't know who is new, so it is only used if there
 isn't a later one. In that case the model is fitted to everyone in gameweek 1.

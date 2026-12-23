@@ -8,10 +8,11 @@ with few matches to go on.
 import math
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 from scipy.special import log_softmax, softmax
 
 from airsenal.game.enums import Position
@@ -159,16 +160,28 @@ def new_player_features(player: PlayerHistory, gameweek: int) -> tuple[float, ..
 
 
 @dataclass(frozen=True)
+class Availability:
+    """The minutes a player gets, relative to what they'd get if fit."""
+
+    share: float
+    # How much less they get after a longer absence. Zero is no difference.
+    missed_exponent: float
+
+    def after_missing(self, n_missed: int) -> float:
+        """The share for a player who has just missed this many matches in a row."""
+        return self.share * (1 + n_missed) ** -self.missed_exponent
+
+
+@dataclass(frozen=True)
 class FittedMinutes:
     """
     What the weighted minutes model learns from past matches.
 
-    `availability` is relative to the minutes a player gets when fit. It has one value
-    for each gameweek ahead of the one being predicted from, starting with that
-    gameweek, and the last value is used for any later ones.
+    `availability` has one value for each gameweek ahead of the one being predicted
+    from, starting with that gameweek, and the last value is used for any later ones.
     """
 
-    availability: dict[Flag, tuple[float, ...]]
+    availability: dict[Flag, tuple[Availability, ...]]
     yellow_cards_per_minute: float
     new_players: NewPlayerModel
 
@@ -222,6 +235,7 @@ def _past_predictions(
                     {
                         "ahead": gameweek - int(root),
                         "flag": flag,
+                        "n_missed": player.n_missed,
                         "features": features,
                         "no_matches": len(past_minutes) == 0,
                         # we don't know who played in the season before
@@ -286,16 +300,10 @@ def _fit_new_players(examples: pd.DataFrame, penalty: float) -> NewPlayerModel:
 
 def _fit_availability(
     examples: pd.DataFrame, new_players: NewPlayerModel, config: WeightedMinutesConfig
-) -> dict[Flag, tuple[float, ...]]:
-    """
-    The minutes players got, relative to what they'd be predicted to get if fit.
-
-    This is the multiplier with the lowest squared error for each flag and number of
-    gameweeks ahead, with a prior from `_stated_chance`.
-    """
-    # The sums needed for each multiplier, which are zero for flags without examples.
-    products: dict[tuple[Flag, int], float] = {}
-    squares: dict[tuple[Flag, int], float] = {}
+) -> dict[Flag, tuple[Availability, ...]]:
+    """The minutes players got, relative to what they'd be predicted to get if fit."""
+    # The sums needed to fit each flag and number of gameweeks ahead, by `n_missed`.
+    sums: dict[Any, pd.DataFrame] = {}
     if not examples.empty:
         features = np.array(examples["features"].tolist())
         from_price = new_players.probabilities(features) @ new_players.minutes
@@ -303,27 +311,63 @@ def _fit_availability(
             examples["minutes_from_matches"]
             + examples["price_probability"] * from_price
         )
-        groups = [examples["flag"], examples["ahead"]]
-        products = (expected * examples["actual"]).groupby(groups).sum().to_dict()
-        squares = (expected**2).groupby(groups).sum().to_dict()
+        products = examples.assign(
+            product=expected * examples["actual"], square=expected**2
+        )
+        sums = {
+            (flag, ahead): group.groupby("n_missed")[["product", "square"]].sum()
+            for (flag, ahead), group in products.groupby(["flag", "ahead"])
+        }
+    no_examples = pd.DataFrame({"product": [], "square": []})
     prior_weight = config.availability_prior_matches * FULL_MATCH**2
 
-    def multipliers(flag: Flag, prior: list[float]) -> tuple[float, ...]:
+    def fit(flag: Flag, prior: list[float]) -> tuple[Availability, ...]:
         return tuple(
-            min(
-                1.0,
-                (products.get((flag, ahead), 0.0) + prior_weight * value)
-                / (squares.get((flag, ahead), 0.0) + prior_weight),
-            )
-            for ahead, value in enumerate(prior)
+            _fit_share(sums.get((flag, ahead), no_examples), share, prior_weight)
+            for ahead, share in enumerate(prior)
         )
 
-    fit = multipliers(Flag.FIT, [1.0] * config.n_gameweeks_ahead)
+    no_flag = fit(Flag.FIT, [1.0] * config.n_gameweeks_ahead)
     return {
-        flag: fit
+        flag: no_flag
         if flag == Flag.FIT
-        else multipliers(
-            flag, [_stated_chance(flag, ahead) * x for ahead, x in enumerate(fit)]
+        else fit(
+            flag,
+            [_stated_chance(flag, ahead) * x.share for ahead, x in enumerate(no_flag)],
         )
         for flag in Flag
     }
+
+
+def _fit_share(sums: pd.DataFrame, prior: float, prior_weight: float) -> Availability:
+    """
+    Fit the availability with the lowest squared error in minutes.
+
+    The priors are a share of `prior`, and that the length of an absence makes no
+    difference.
+
+    Args:
+        sums: By number of matches missed, the sum of the expected minutes times the
+            actual minutes, and of the expected minutes squared.
+    """
+    n_played = 1 + sums.index.to_numpy(dtype=float)
+    product, square = sums["product"].to_numpy(), sums["square"].to_numpy()
+
+    def best_share(exponent: float) -> float:
+        decay = n_played**-exponent
+        share = (product @ decay + prior_weight * prior) / (
+            square @ decay**2 + prior_weight
+        )
+        return min(1.0, float(share))
+
+    def loss(exponent: float) -> float:
+        """The squared error, without the part that is the same for every fit."""
+        decay, share = n_played**-exponent, best_share(exponent)
+        return float(
+            share**2 * (square @ decay**2)
+            - 2 * share * (product @ decay)
+            + prior_weight * ((share - prior) ** 2 + exponent**2)
+        )
+
+    exponent = float(minimize_scalar(loss, bounds=(0, 2), method="bounded").x)
+    return Availability(best_share(exponent), exponent)
