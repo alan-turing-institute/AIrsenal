@@ -3,8 +3,10 @@
 import pytest
 from sqlalchemy import select
 
+from airsenal.apply.chips import suggested_chip
 from airsenal.db.models import OptimizationRun
 from airsenal.game.enums import Chip
+from airsenal.optimization import new_squad_plan
 from airsenal.optimization.moves import ChipGameweeks
 from airsenal.optimization.new_squad_plan import best_new_squad
 from airsenal.optimization.protocols import SquadRequest
@@ -91,3 +93,30 @@ def test_chip_is_saved_with_suggestion(random_predictions):
         )
     ).one()
     assert chip == "bench_boost"
+    # so it is played when the lineup is set
+    assert suggested_chip(FUTURE_GAMEWEEKS[0], TEAM_ID) is Chip.BENCH_BOOST
+
+
+@pytest.mark.parametrize("chip", ["bench_boost", "triple_captain"])
+def test_new_squad_suits_heuristic(plan_for, monkeypatch, chip):
+    """A chip the heuristic plays is treated like one with a set gameweek."""
+    without_chips, _ = plan_for()
+    calls = []
+
+    def play_first(squad, available, gameweeks, *_args, **kwargs):
+        calls.append((squad, available, kwargs))
+        return ChipGameweeks(**{chip: gameweeks[0]})
+
+    monkeypatch.setattr(new_squad_plan, "heuristic_chip_gameweeks", play_first)
+
+    _, plan = plan_for(heuristic=True, played=((1, Chip.WILDCARD),))
+
+    ((squad, available, kwargs),) = calls
+    assert {p.player_id for p in squad.players} == {
+        p.player_id for p in without_chips.players
+    }
+    assert available == set(Chip) - {Chip.WILDCARD}
+    assert kwargs["is_new_squad"]
+    assert plan.outcomes[0].chip == chip
+    expected = plan_for(**{chip: FUTURE_GAMEWEEKS[0]})[1].total_score
+    assert plan.total_score == pytest.approx(expected)

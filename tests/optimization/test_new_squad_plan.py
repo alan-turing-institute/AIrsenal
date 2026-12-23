@@ -82,11 +82,6 @@ def test_each_chip_is_played_once():
         assert plan.count(B) == 1
 
 
-def test_heuristic_plays_no_chips():
-    """The heuristic needs a squad, and the other settings are ignored if it is on."""
-    assert plans(bench_boost=1, heuristic=True) == [(None, None, None)]
-
-
 @pytest.mark.parametrize(
     ("plan", "expected"),
     [

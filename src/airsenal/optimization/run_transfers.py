@@ -14,16 +14,14 @@ from airsenal.core.console import console
 from airsenal.core.copy import fastcopy
 from airsenal.core.logging import get_logger
 from airsenal.core.lookup import ConfigError
-from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player, get_player_name
 from airsenal.db.session import get_session
+from airsenal.entry.chips import active_chip_in_gameweek, available_chips
 from airsenal.entry.history import NoSquadError, get_starting_squad
-from airsenal.entry.state import active_chip, get_free_transfers
-from airsenal.game.chips import chips_used_up
+from airsenal.entry.state import get_free_transfers
 from airsenal.game.enums import Chip
-from airsenal.game.mappings import chips_by_api_name
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.optimization.chip_timing import chip_gameweeks, decide_chips
+from airsenal.optimization.chip_timing import heuristic_chip_gameweeks
 from airsenal.optimization.moves import ChipGameweeks, ChipSchedule
 from airsenal.optimization.persist import fill_suggestion_table, fill_transaction_table
 from airsenal.optimization.plan import Plan
@@ -40,7 +38,6 @@ from airsenal.optimization.transfer_optimizers import (
     AutoOptimizer,
 )
 from airsenal.remote.discord import post_webhook
-from airsenal.remote.errors import RemoteError
 from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher, require_fpl_team_id
 from airsenal.reporting.optimization import (
     GameweekRow,
@@ -174,66 +171,6 @@ def squad_for_next_gameweek(plan: Plan, starting_squad: Squad) -> Squad:
     return squad
 
 
-def available_chips(
-    chips: ChipGameweeks,
-    gameweek: int,
-    season: str = CURRENT_SEASON,
-    fpl_team_id: int | None = None,
-    fetcher: FPLDataFetcher | None = None,
-) -> frozenset[Chip]:
-    """
-    The chips the entry has left to play in `gameweek`.
-
-    If given a fetcher this comes from the API. Without a login it is worked out from
-    the chips in the entry's public history, or if that fails too then no chips are
-    available. Without a fetcher (e.g. in a replay) `chips.played` is used instead.
-    """
-    if fetcher is None:
-        return frozenset(Chip) - set(chips_used_up(chips.played, gameweek, season))
-    try:
-        names = fetcher.get_available_chips(fpl_team_id)
-    except RemoteError:
-        logger.warning(
-            "Failed to get available chips from a logged in API. Will work them out "
-            "from the chips played in past gameweeks."
-        )
-        return _chips_left_from_history(gameweek, season, fpl_team_id, fetcher)
-    unknown = sorted(set(names) - set(chips_by_api_name))
-    if unknown:
-        logger.warning("Ignoring chips AIrsenal does not know: %s", unknown)
-    return frozenset(
-        chips_by_api_name[name] for name in names if name in chips_by_api_name
-    )
-
-
-def _chips_left_from_history(
-    gameweek: int, season: str, fpl_team_id: int | None, fetcher: FPLDataFetcher
-) -> frozenset[Chip]:
-    """The chips not yet played in the entry's history, which doesn't need a login."""
-    try:
-        history = fetcher.get_fpl_team_history_data(fpl_team_id)
-    except RemoteError:
-        logger.warning("Failed to get the chips already played, so won't play any.")
-        return frozenset()
-    played = [
-        (chip["event"], chips_by_api_name.get(chip["name"]))
-        for chip in history.get("chips", [])
-    ]
-    return frozenset(Chip) - set(chips_used_up(played, gameweek, season))
-
-
-def _already_active_chip(
-    gameweek: int, fpl_team_id: int | None, fetcher: FPLDataFetcher | None
-) -> Chip | None:
-    """The chip the entry has activated for `gameweek`, if that is the next one."""
-    if fetcher is None or gameweek != next_gameweek():
-        return None
-    try:
-        return active_chip(fetcher.get_chips(fpl_team_id))
-    except RemoteError:
-        return None
-
-
 def _chips_by_heuristic(
     chips: ChipGameweeks,
     squad: Squad,
@@ -243,18 +180,19 @@ def _chips_by_heuristic(
     fpl_team_id: int | None = None,
     fetcher: FPLDataFetcher | None = None,
 ) -> ChipGameweeks:
-    """Choose chip gameweeks with `chip_timing`, keeping the record of chips played."""
+    """Choose chip gameweeks with `chip_timing`, using the chips the entry has left."""
     available = available_chips(
-        chips, gameweeks[0], season=season, fpl_team_id=fpl_team_id, fetcher=fetcher
+        gameweeks[0],
+        season=season,
+        fpl_team_id=fpl_team_id,
+        fetcher=fetcher,
+        chips_played=chips.played,
     )
-    active = _already_active_chip(gameweeks[0], fpl_team_id, fetcher)
-    decisions = decide_chips(
+    active = active_chip_in_gameweek(gameweeks[0], fpl_team_id, fetcher)
+    decided = heuristic_chip_gameweeks(
         squad, available, gameweeks, tag, season=season, active=active
     )
-    for gameweek, chip, why in decisions:
-        if chip is not None:
-            logger.info("Chip heuristic: %s in gameweek %s - %s", chip, gameweek, why)
-    return replace(chip_gameweeks(decisions), played=chips.played, heuristic=True)
+    return replace(decided, played=chips.played, heuristic=True)
 
 
 def _load_starting_squad(

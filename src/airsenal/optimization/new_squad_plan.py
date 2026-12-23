@@ -15,8 +15,9 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 
 from airsenal.core.logging import get_logger
-from airsenal.game.chips import chips_used_up
+from airsenal.game.chips import allowed_in_first_gameweek, chips_used_up
 from airsenal.game.enums import Chip
+from airsenal.optimization.chip_timing import heuristic_chip_gameweeks
 from airsenal.optimization.moves import ChipGameweeks, ChipSchedule, GameweekMove
 from airsenal.optimization.plan import GameweekOutcome, Plan
 from airsenal.optimization.protocols import SquadOptimizer, SquadRequest
@@ -56,9 +57,6 @@ def chip_plans(
     not played then.
     """
     first = gameweeks[0]
-    if chips.heuristic:
-        # the heuristic needs a squad to choose chips for
-        return [dict.fromkeys(gameweeks)]
     if first in (chips.wildcard, chips.free_hit):
         logger.warning(
             "Not playing a wildcard or free hit in gameweek %s, as the whole squad is "
@@ -81,7 +79,7 @@ def chip_plans(
             chip
             for chip in Chip
             if schedule.for_gameweek(gameweek).allows(chip, used)
-            and not (gameweek == first and chip.rebuilds_squad)
+            and (gameweek != first or allowed_in_first_gameweek(chip))
         ]
 
     def extend(plan: ChipPlan, remaining: list[int]) -> Iterator[ChipPlan]:
@@ -136,39 +134,65 @@ def best_new_squad(
     """
     Pick a new squad, and the gameweek to play each chip in.
 
+    The chip heuristic needs a squad to choose gameweeks for, so it is given the best
+    one without any chips. The squad is then picked again to suit its choices.
+
     Args:
         request: For the whole range of gameweeks. Its chip gameweeks are not used.
-        on_start: Called with the number of squads that will be optimized.
+        on_start: Called with the total number of squads to optimize, whenever it
+            changes.
 
     Returns:
         The squad for the first gameweek, and the plan for every gameweek.
     """
-    root_gameweek = request.gameweeks[0]
+    gameweeks = request.gameweeks
+    root_gameweek = gameweeks[0]
+    squads: dict[SquadPeriod, Squad] = {}
+
+    def pick_squads(periods: list[SquadPeriod]) -> None:
+        """Pick the squads that haven't been already."""
+        to_pick = [period for period in periods if period not in squads]
+        if on_start is not None and to_pick:
+            on_start(len(squads) + len(to_pick))
+        for period in to_pick:
+            squads[period] = optimizer.optimize(
+                replace(
+                    request,
+                    gameweeks=list(period.gameweeks),
+                    root_gameweek=root_gameweek,
+                    bench_boost_gameweek=period.bench_boost_gameweek,
+                    triple_captain_gameweek=period.triple_captain_gameweek,
+                )
+            )
+
+    if chips.heuristic:
+        without_chips = SquadPeriod(tuple(gameweeks))
+        pick_squads([without_chips])
+        used = chips_used_up(chips.played, root_gameweek, request.season)
+        chips = replace(
+            heuristic_chip_gameweeks(
+                squads[without_chips],
+                set(Chip) - set(used),
+                gameweeks,
+                request.tag,
+                request.season,
+                request.dbsession,
+                is_new_squad=True,
+            ),
+            played=chips.played,
+        )
+
     plans = [
         (plan, squad_periods(plan))
-        for plan in chip_plans(request.gameweeks, chips, request.season)
+        for plan in chip_plans(gameweeks, chips, request.season)
     ]
     # different plans often need some of the same squads
     periods = list(dict.fromkeys(period for _, needed in plans for period in needed))
-    if on_start is not None:
-        on_start(len(periods))
-
-    squads: dict[SquadPeriod, Squad] = {}
-    scores: dict[SquadPeriod, dict[int, float]] = {}
-    for period in periods:
-        squad = optimizer.optimize(
-            replace(
-                request,
-                gameweeks=list(period.gameweeks),
-                root_gameweek=root_gameweek,
-                bench_boost_gameweek=period.bench_boost_gameweek,
-                triple_captain_gameweek=period.triple_captain_gameweek,
-            )
-        )
-        squads[period] = squad
-        scores[period] = {
+    pick_squads(periods)
+    scores = {
+        period: {
             gameweek: get_discounted_squad_score(
-                squad,
+                squads[period],
                 [gameweek],
                 request.tag,
                 root_gameweek,
@@ -178,6 +202,8 @@ def best_new_squad(
             )
             for gameweek in period.gameweeks
         }
+        for period in periods
+    }
 
     best, needed = max(
         plans,

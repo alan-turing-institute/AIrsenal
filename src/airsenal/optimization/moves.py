@@ -207,10 +207,3 @@ class ChipGameweeks:
             (Chip.TRIPLE_CAPTAIN, self.triple_captain),
             (Chip.BENCH_BOOST, self.bench_boost),
         ]
-
-    def chip_in(self, gameweek: int) -> Chip | None:
-        """The chip pinned to this gameweek, if any."""
-        return next(
-            (chip for chip, chip_gameweek in self.items() if chip_gameweek == gameweek),
-            None,
-        )

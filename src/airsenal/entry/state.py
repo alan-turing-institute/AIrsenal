@@ -1,7 +1,6 @@
 """The state of the user's own entry, combining the database and the FPL API."""
 
 from collections import Counter
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,8 +10,7 @@ from airsenal.db.models import Player, Transaction
 from airsenal.db.queries.gameweeks import next_gameweek
 from airsenal.db.queries.players import get_player_from_api_id
 from airsenal.db.session import get_session
-from airsenal.game.enums import Chip
-from airsenal.game.mappings import chips_by_api_name
+from airsenal.entry.chips import rebuilt_gameweeks_from_history
 from airsenal.game.scoring import free_transfers_after
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.remote.errors import (
@@ -103,22 +101,6 @@ def get_entry_start_gameweek(
     # No picks in any gameweek, or the season has not started, so assume the entry
     # starts in the next gameweek.
     return next_gameweek()
-
-
-def rebuilt_gameweeks_from_history(data: dict[str, Any]) -> set[int]:
-    """
-    The gameweeks an entry played a wildcard or free hit in, from its history.
-
-    Args:
-        data: From `get_fpl_team_history_data`. Its "chips" list has the API's name for
-            each chip and the gameweek it was played in.
-    """
-    return {
-        chip["event"]
-        for chip in data.get("chips", [])
-        if (played := chips_by_api_name.get(chip["name"])) is not None
-        and played.rebuilds_squad
-    }
 
 
 def get_free_transfers(
@@ -278,36 +260,3 @@ def get_current_squad_from_api(
     )
 
     return squad
-
-
-def active_chip(entry_chips: list[dict[str, Any]]) -> Chip | None:
-    """
-    The chip already activated for the next gameweek, if any.
-
-    Args:
-        entry_chips: From `FPLDataFetcher.get_chips`.
-    """
-    return next(
-        (
-            chips_by_api_name[chip["name"]]
-            for chip in entry_chips
-            if chip["status_for_entry"] == "active"
-            and chip["name"] in chips_by_api_name
-        ),
-        None,
-    )
-
-
-def chip_used_in_gameweek(
-    gameweek: int, fpl_team_id: int | None = None, fetcher: FPLDataFetcher | None = None
-) -> Chip | None:
-    """The chip the entry played in a gameweek, or None if it played none."""
-    fetcher = fetcher if fetcher is not None else get_fetcher(fpl_team_id)
-    if fpl_team_id is None:
-        fpl_team_id = fetcher.FPL_TEAM_ID
-    fpl_team_data = fetcher.get_fpl_team_data(gameweek, fpl_team_id)
-    if not fpl_team_data:
-        return None
-    # This may be missing or null if no chip was played.
-    active_chip = fpl_team_data.get("active_chip")
-    return chips_by_api_name.get(active_chip) if active_chip else None

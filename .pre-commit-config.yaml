@@ -17,7 +17,7 @@ repos:
       - id: name-tests-test
         args: ["--pytest-test-first"]
         # exclude test data and fakes from test naming conventions
-        exclude: ^tests/(dummy_data|e2e/fake_fpl)\.py$
+        exclude: ^tests/(dummy_data|fake_chips|e2e/fake_fpl)\.py$
       - id: trailing-whitespace
 
   - repo: https://github.com/astral-sh/ruff-pre-commit

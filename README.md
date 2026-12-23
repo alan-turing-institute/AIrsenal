@@ -222,7 +222,7 @@ You can instead choose when to play chips yourself with `--wildcard-gameweek <GA
 
 If the gameweeks are in both halves of the season, a chip set to `0` can be played once in each half. Add `--each-chip-once` to play it at most once.
 
-If you don't have a squad yet, AIrsenal picks a new one that suits the chip gameweeks you chose. Each chip is played at most once, and a wildcard or free hit is never played in the first gameweek. The rules about fixtures aren't used for a new squad, so no chips are played by default.
+If you don't have a squad yet, AIrsenal picks a new one that suits the chips it plays, which are chosen in the same way. Each chip is played at most once, and a wildcard or free hit is never played in the first gameweek.
 
 Note that `airsenal optimize transfers` should only be used for transfer suggestions after the season has started. If it's before the season has started and you want to generate a full squad for gameweek one you should instead use:
 

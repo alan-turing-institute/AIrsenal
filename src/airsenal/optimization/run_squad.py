@@ -65,7 +65,7 @@ def build_new_squad(
             nonlocal n_to_compare
             n_to_compare = n_squads
             if n_squads > 1:
-                logger.info("Comparing %s squads to choose chip gameweeks", n_squads)
+                logger.info("Picking %s squads to allow for chips", n_squads)
             if n_steps is not None:
                 progress.update(task, total=n_squads * n_steps)
 
@@ -95,6 +95,7 @@ def build_new_squad(
         gameweeks=gameweeks,
         fpl_team_id=fpl_team_id,
         optimised_score=plan.total_score,
+        chips=tuple(str(chip) for chip in plan.chips_played if chip),
     )
     print_plan_table(
         [
