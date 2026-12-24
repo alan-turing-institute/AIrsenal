@@ -4,6 +4,7 @@ Tests for fitting the weighted minutes model, using made-up seasons.
 Every player starts every match, unless they are given a flag or have just joined.
 """
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
@@ -23,7 +24,6 @@ from airsenal.prediction.minutes_models import (
     WeightedMinutesConfig,
     WeightedMinutesModel,
 )
-from airsenal.prediction.minutes_models.availability import AvailabilityStatus
 from airsenal.prediction.minutes_models.history import MinutesHistory
 from airsenal.prediction.protocols import MinutesRequest
 
@@ -33,7 +33,7 @@ N_PLAYERS = 60
 # players from this one on are new in the second season
 FIRST_NEW_PLAYER = 40
 FLAGGED_GAMEWEEK = 6
-NO_PRIOR = WeightedMinutesConfig(availability_prior_matches=0.001)
+NO_PRIOR = WeightedMinutesConfig(availability_penalty=0.001)
 
 
 def _is_flagged(player_id, season, gameweek):
@@ -104,47 +104,44 @@ def session():
 
 
 def _fit(session, gameweek, config=NO_PRIOR):
-    return WeightedMinutesModel(config).fit(gameweek, "2425", session).fitted
+    return WeightedMinutesModel(config).fit(gameweek, "2425", session)
+
+
+def _available(model, ahead=0, **changes):
+    """The predicted availability of a player who is fit, apart from `changes`."""
+    features = replace(model.history.features(0, 1, "2425"), **changes)
+    return model.availability.predict(features, 1 + ahead)
 
 
 def test_availability_is_fitted_to_what_flagged_players_did(session):
-    fitted = _fit(session, N_GAMEWEEKS + 1)
-    assert fitted.availability.shares[AvailabilityStatus.CHANCE_75][0] == pytest.approx(
-        0.6, abs=0.01
-    )
+    model = _fit(session, N_GAMEWEEKS + 1)
+    assert _available(model, chance=75) == pytest.approx(0.6, abs=0.01)
     # all of them played after that
-    assert fitted.availability.shares[AvailabilityStatus.CHANCE_75][1] == pytest.approx(
-        1.0, abs=0.01
-    )
-    assert fitted.availability.shares[AvailabilityStatus.FIT][0] == pytest.approx(
-        1.0, abs=0.01
-    )
+    assert _available(model, chance=75, ahead=1) == pytest.approx(1.0, abs=0.01)
+    assert _available(model) == pytest.approx(1.0, abs=0.01)
 
 
 def test_flags_without_data_use_stated_chance(session):
-    fitted = _fit(session, FLAGGED_GAMEWEEK)
-    for status, chance in (
-        (AvailabilityStatus.CHANCE_75, 0.75),
-        (AvailabilityStatus.CHANCE_50, 0.5),
-        (AvailabilityStatus.CHANCE_25, 0.25),
-        (AvailabilityStatus.NO_RETURN_DATE, 0.0),
-        # the 0% is for this gameweek, and they are due back by the next one
-        (AvailabilityStatus.DUE_BACK_NOW, 0.0),
-    ):
-        assert fitted.availability.shares[status][0] == pytest.approx(chance, abs=0.01)
-    assert fitted.availability.shares[AvailabilityStatus.DUE_BACK_NOW][
-        1
-    ] == pytest.approx(1.0, abs=0.01)
+    model = _fit(session, FLAGGED_GAMEWEEK)
+    for chance in (75, 50, 25, 0):
+        assert _available(model, chance=chance) == pytest.approx(chance / 100, abs=0.02)
+    # The 0% is for this gameweek, and they are due back by the next one.
+    due_back = {"chance": 0, "return_gameweek": 1}
+    assert _available(model, **due_back) == pytest.approx(0.0, abs=0.02)
+    assert _available(model, **due_back, ahead=1) == pytest.approx(1.0, abs=0.02)
 
 
-def test_prior_matters_less_with_more_data(session):
+def test_penalty_keeps_availability_near_the_stated_chance(session):
     weak, strong = (
-        _fit(
-            session,
-            N_GAMEWEEKS + 1,
-            WeightedMinutesConfig(availability_prior_matches=n),
-        ).availability.shares[AvailabilityStatus.CHANCE_75][0]
-        for n in (1, 1000)
+        _available(
+            _fit(
+                session,
+                N_GAMEWEEKS + 1,
+                WeightedMinutesConfig(availability_penalty=penalty),
+            ),
+            chance=75,
+        )
+        for penalty in (0.1, 100)
     )
     assert 0.6 < weak < 0.65
     assert 0.7 < strong < 0.75
@@ -163,14 +160,14 @@ def test_only_uses_matches_before_the_gameweek(session):
     after = _fit(session, FLAGGED_GAMEWEEK)
     assert after.availability == before.availability
     assert after.yellow_cards_per_minute == before.yellow_cards_per_minute
-    assert (after.new_players.minutes == before.new_players.minutes).all()
+    assert (after.new_players.band_minutes == before.new_players.band_minutes).all()
     assert (after.new_players.coefficients == before.new_players.coefficients).all()
 
 
 def test_yellow_card_rate(session):
-    fitted = _fit(session, 1)
+    model = _fit(session, 1)
     minutes = 90 * FIRST_NEW_PLAYER * N_GAMEWEEKS
-    assert fitted.yellow_cards_per_minute == pytest.approx(4 / minutes)
+    assert model.yellow_cards_per_minute == pytest.approx(4 / minutes)
 
 
 def _expected_minutes(model, session, player_id, gameweek):
@@ -209,9 +206,9 @@ def test_new_player_is_compared_with_others_at_their_team(session):
         .values(price=130)
     )
     history = MinutesHistory(5, "2425", session)
-    assert history.before(3, 2, "2425").highest_team_price == 70
-    assert history.before(3, 3, "2425").highest_team_price == 130
-    assert history.before(3, 3, "2425").lowest_price == 40
+    assert history.features(3, 2, "2425").highest_team_price == 70
+    assert history.features(3, 3, "2425").highest_team_price == 130
+    assert history.features(3, 3, "2425").lowest_price == 40
 
 
 def test_absences_known_in_advance_are_not_used(session):
@@ -225,9 +222,7 @@ def test_absences_known_in_advance_are_not_used(session):
         ):
             score.minutes = 0
     session.commit()
-    unexplained = _fit(session, gameweek + 1).availability.shares[
-        AvailabilityStatus.FIT
-    ][0]
+    unexplained = _available(_fit(session, gameweek + 1))
     session.add_all(
         PlayerRisk(
             player_id=i,
@@ -238,7 +233,7 @@ def test_absences_known_in_advance_are_not_used(session):
         for i in range(FIRST_NEW_PLAYER)
     )
     session.commit()
-    known = _fit(session, gameweek + 1).availability.shares[AvailabilityStatus.FIT][0]
+    known = _available(_fit(session, gameweek + 1))
     assert known > unexplained + 0.02
 
 
@@ -246,25 +241,20 @@ def test_empty_database():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with Session(engine) as empty:
-        fitted = _fit(empty, 1, WeightedMinutesConfig())
-    for status, chance in (
-        (AvailabilityStatus.FIT, 1.0),
-        (AvailabilityStatus.CHANCE_75, 0.75),
-    ):
-        assert fitted.availability.shares[status] == (chance,) * 4
-        assert fitted.availability.missed_exponents[status] == (0,) * 4
-    assert fitted.availability.word_effects == {}
-    assert fitted.yellow_cards_per_minute == 0
+        model = _fit(empty, 1, WeightedMinutesConfig())
+    assert model.yellow_cards_per_minute == 0
+    assert model.new_players.band_minutes.tolist() == [0]
+    assert not any(name.startswith("news") for name in model.availability.coefficients)
 
 
 def test_history_only_has_what_was_known(session):
     """Attributes for the gameweek are known before it starts, but not matches."""
     history = MinutesHistory(FLAGGED_GAMEWEEK, "2425", session)
-    player = history.before(0, FLAGGED_GAMEWEEK, "2425")
-    assert player.chance == 75
-    assert len(player.this_season) == FLAGGED_GAMEWEEK - 1
-    assert len(player.last_season) == N_GAMEWEEKS
-    assert history.before(0, FLAGGED_GAMEWEEK - 1, "2425").chance is None
+    features = history.features(0, FLAGGED_GAMEWEEK, "2425")
+    assert features.chance == 75
+    assert len(features.this_season) == FLAGGED_GAMEWEEK - 1
+    assert len(features.last_season) == N_GAMEWEEKS
+    assert history.features(0, FLAGGED_GAMEWEEK - 1, "2425").chance is None
 
 
 def test_players_who_have_not_joined_are_not_in_the_history(session):
@@ -276,8 +266,8 @@ def test_players_who_have_not_joined_are_not_in_the_history(session):
             PlayerAttributes.gameweek < joined,
         )
     )
-    assert (0, "2425") not in MinutesHistory(joined - 1, "2425", session)
-    assert (0, "2425") in MinutesHistory(joined, "2425", session)
+    assert not MinutesHistory(joined - 1, "2425", session).is_in_fpl(0, "2425")
+    assert MinutesHistory(joined, "2425", session).is_in_fpl(0, "2425")
 
 
 def test_matches_in_a_double_gameweek_are_ordered_by_date(session):
@@ -292,8 +282,8 @@ def test_matches_in_a_double_gameweek_are_ordered_by_date(session):
         if score.fixture_id == second.fixture_id:
             score.minutes = 2
     session.commit()
-    player = MinutesHistory(3, "2425", session).before(0, 3, "2425")
-    assert player.this_season.tolist() == [1, 2]
+    features = MinutesHistory(3, "2425", session).features(0, 3, "2425")
+    assert features.this_season.tolist() == [1, 2]
 
 
 def _absent(session, player_ids, gameweeks, minutes_on_return):
@@ -322,7 +312,7 @@ def _absent(session, player_ids, gameweeks, minutes_on_return):
 def test_matches_missed_are_counted_until_the_player_returns(session):
     _absent(session, [30], [3, 4], minutes_on_return=10)
     history = MinutesHistory(N_GAMEWEEKS, "2425", session)
-    n_missed = [history.before(30, g, "2425").n_missed for g in range(1, 8)]
+    n_missed = [history.features(30, g, "2425").n_missed for g in range(1, 8)]
     assert n_missed == [0, 0, 0, 1, 2, 0, 0]
 
 
@@ -331,20 +321,14 @@ def test_matches_missed_are_not_when_the_player_was_available(session):
         score.minutes = 0
     session.commit()
     history = MinutesHistory(N_GAMEWEEKS, "2425", session)
-    assert history.before(30, 5, "2425").n_missed == 0
+    assert history.features(30, 5, "2425").n_missed == 0
 
 
 def test_fit_learns_that_minutes_are_lower_after_an_absence(session):
-    before = _fit(session, FLAGGED_GAMEWEEK).availability
-    assert before.missed_exponents[AvailabilityStatus.FIT][0] == pytest.approx(
-        0, abs=0.01
-    )
+    before = _fit(session, FLAGGED_GAMEWEEK)
+    assert _available(before, n_missed=3) == _available(before)
 
     _absent(session, range(20, 30), [2, 3, 4], minutes_on_return=45)
-    after = _fit(session, FLAGGED_GAMEWEEK).availability
-    assert after.predict(AvailabilityStatus.FIT, 0, 0, None) == pytest.approx(
-        1.0, abs=0.02
-    )
-    assert after.predict(AvailabilityStatus.FIT, 0, 3, None) == pytest.approx(
-        0.5, abs=0.02
-    )
+    after = _fit(session, FLAGGED_GAMEWEEK)
+    assert _available(after) == pytest.approx(1.0, abs=0.02)
+    assert _available(after, n_missed=3) == pytest.approx(0.5, abs=0.02)

@@ -15,13 +15,14 @@ from airsenal.game.season import get_previous_season
 
 
 @dataclass(frozen=True)
-class PlayerHistory:
-    """What was known about a player before a gameweek."""
+class MinutesFeatures:
+    """Everything the model uses about a player, as it was known before `gameweek`."""
 
+    gameweek: int
+    season: str
     position: str
     price: int
-    # in the player's position: the cheapest in FPL when the season started, and the
-    # most expensive at their team now
+    # of the cheapest player in their position, and the most expensive one at their team
     lowest_price: int
     highest_team_price: int
     # The FPL API's chance of playing and return gameweek, None if not given.
@@ -36,6 +37,11 @@ class PlayerHistory:
     # playing since. Zero for a player who was available for their last match.
     n_missed: int
     n_yellow_cards: int
+
+    @property
+    def is_new(self) -> bool:
+        """Whether they have no matches to go on."""
+        return len(self.this_season) + len(self.last_season) == 0
 
 
 @dataclass(frozen=True)
@@ -86,65 +92,72 @@ class MinutesHistory:
         # (player_id, season, gameweek) of absences that were known in advance
         self.known_absences = _load_known_absences(dbsession)
         self.first_season = min((s for _, s in self._matches), default=season)
-        self._lowest_prices = self._get_lowest_prices()
-        self._highest_team_prices = self._get_highest_team_prices()
+        self._lowest_prices: dict[tuple[str, int, str], int] = {}
+        self._highest_team_prices: dict[tuple[str, int, str, str], int] = {}
+        for attributes in self._attributes.values():
+            for row in attributes.rows:
+                key = row.season, row.gameweek, row.position
+                lowest = self._lowest_prices.get(key, row.price)
+                self._lowest_prices[key] = min(row.price, lowest)
+                highest = self._highest_team_prices.get((*key, row.team), row.price)
+                self._highest_team_prices[*key, row.team] = max(row.price, highest)
 
-    def before(self, player_id: int, gameweek: int, season: str) -> PlayerHistory:
+    def features(self, player_id: int, gameweek: int, season: str) -> MinutesFeatures:
         """What was known when predicting from `gameweek`."""
         attributes = self._attributes[player_id, season]
         now = attributes.nearest(gameweek)
-        # In the gameweek of a transfer, they have no matches for the new team.
-        team = attributes.nearest(gameweek - 1).team
+        prices_key = season, now.gameweek, now.position
         matches = self._matches.get((player_id, season), _NO_MATCHES)
         previous = self._matches.get(
             (player_id, get_previous_season(season)), _NO_MATCHES
         )
-        return PlayerHistory(
+        return MinutesFeatures(
+            gameweek=gameweek,
+            season=season,
             position=str(now.position),
             price=now.price,
-            lowest_price=self._lowest_prices.get((season, now.position), now.price),
-            highest_team_price=self._highest_team_prices[
-                season, now.gameweek, now.team, now.position
-            ],
+            lowest_price=self._lowest_prices[prices_key],
+            highest_team_price=self._highest_team_prices[*prices_key, now.team],
             chance=now.chance_of_playing_next_round,
             return_gameweek=now.return_gameweek,
             news=now.news,
-            this_season=matches.minutes_at_team(team, before_gameweek=gameweek),
-            last_season=previous.minutes_at_team(team, before_gameweek=None),
+            this_season=matches.minutes_at_team(now.team, before_gameweek=gameweek),
+            last_season=previous.minutes_at_team(now.team, before_gameweek=None),
             n_missed=matches.n_missed(before_gameweek=gameweek),
             n_yellow_cards=int(matches.yellow_cards[matches.gameweek < gameweek].sum()),
         )
 
-    def __contains__(self, player_and_season: tuple[int, str]) -> bool:
-        return player_and_season in self._attributes
+    def is_in_fpl(self, player_id: int, season: str) -> bool:
+        """Whether the player is in the FPL game, even if they have never played."""
+        return (player_id, season) in self._attributes
 
-    def matches(self) -> Iterator[tuple[int, str, np.ndarray, np.ndarray]]:
-        """(player_id, season, gameweeks, minutes) of the matches in each season."""
+    def past_predictions(
+        self, n_gameweeks_ahead: int
+    ) -> Iterator[tuple[MinutesFeatures, list[tuple[int, float]]]]:
+        """
+        What was known about each player before each gameweek, and what happened next.
+
+        That is the (gameweek, minutes) of their matches in the `n_gameweeks_ahead` from
+        then, without any absences that were known in advance.
+        """
         for (player_id, season), matches in self._matches.items():
-            if (player_id, season) in self:
-                yield player_id, season, matches.gameweek, matches.minutes
-
-    def _get_lowest_prices(self) -> dict[tuple[str, str], int]:
-        """By season and position, in the first gameweek."""
-        first_rows = [attributes.rows[0] for attributes in self._attributes.values()]
-        start: dict[str, int] = {}
-        for row in first_rows:
-            start[row.season] = min(row.gameweek, start.get(row.season, row.gameweek))
-        prices: dict[tuple[str, str], int] = {}
-        for row in first_rows:
-            if row.gameweek == start[row.season]:
-                key = row.season, row.position
-                prices[key] = min(row.price, prices.get(key, row.price))
-        return prices
-
-    def _get_highest_team_prices(self) -> dict[tuple[str, int, str, str], int]:
-        """By season, gameweek, team and position."""
-        prices: dict[tuple[str, int, str, str], int] = {}
-        for attributes in self._attributes.values():
-            for row in attributes.rows:
-                key = row.season, row.gameweek, row.team, row.position
-                prices[key] = max(row.price, prices.get(key, row.price))
-        return prices
+            if not self.is_in_fpl(player_id, season):
+                continue
+            played = [
+                (int(gameweek), float(minutes))
+                for gameweek, minutes in zip(
+                    matches.gameweek, matches.minutes, strict=True
+                )
+                if (player_id, season, gameweek) not in self.known_absences
+            ]
+            for root_gameweek in range(1, int(matches.gameweek[-1]) + 1):
+                later = [
+                    (gameweek, minutes)
+                    for gameweek, minutes in played
+                    if 0 <= gameweek - root_gameweek < n_gameweeks_ahead
+                ]
+                if later:
+                    yield self.features(player_id, root_gameweek, season), later
 
     def yellow_cards_per_minute(self) -> float:
         """Over every player and season."""

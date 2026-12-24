@@ -1,18 +1,30 @@
-"""What injury flags and news mean for a player's minutes, fitted to past matches."""
+"""
+The share of their usual minutes a player will get, given their injuries and the news.
 
+This is a logistic regression. Everything that matters about a player is a "term" with a
+value, e.g. 1 if "knee" is in the news. Each term has a coefficient, fitted to past
+matches, and the share is:
+
+    log odds = the sum of value x coefficient
+    share = 1 / (1 + exp(-log odds))
+
+There is a worked example and more on the maths in docs/minutes-models.md.
+"""
+
+import math
 import re
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import NamedTuple
 
 import numpy as np
-import pandas as pd
 from scipy.optimize import minimize
+from scipy.special import expit
 
 from airsenal.game.player_news import get_reason, has_left_club
-
-FULL_MATCH = 90.0
-# A longer absence can't matter more than this. It is far above any fitted value.
-_MAX_MISSED_EXPONENT = 2.0
+from airsenal.prediction.minutes_models.history import MinutesFeatures
 
 
 class AvailabilityStatus(StrEnum):
@@ -50,10 +62,9 @@ _STOP_WORDS = re.compile(
 )
 
 
-def get_status(
-    chance: float | None, return_gameweek: float | None, news: str | None, gameweek: int
-) -> AvailabilityStatus:
+def get_status(features: MinutesFeatures, gameweek: int) -> AvailabilityStatus:
     """The status that applies when predicting `gameweek`."""
+    chance, return_gameweek = features.chance, features.return_gameweek
     if chance is None or chance == 100:
         return AvailabilityStatus.FIT
     if chance > 50:
@@ -64,226 +75,214 @@ def get_status(
         return AvailabilityStatus.CHANCE_50
     if chance > 0:
         return AvailabilityStatus.CHANCE_25
-    if return_gameweek is not None and return_gameweek <= gameweek:
+    if return_gameweek is not None:
         return AvailabilityStatus.DUE_BACK_NOW
-    if has_left_club(news or ""):
+    if has_left_club(features.news or ""):
         return AvailabilityStatus.LEFT_CLUB
     return AvailabilityStatus.NO_RETURN_DATE
 
 
 def _stated_chance(status: AvailabilityStatus, ahead: int) -> float:
     """
-    What to assume about a status without any data: that the FPL API is right.
+    The FPL API's chance of playing, which is what we assume without any data.
 
-    This is relative to a player who is fit. The percentage is for the gameweek being
-    predicted from, so a player at 0% has no chance of playing in it, even if they are
-    due back.
+    It is for the next gameweek, so players who are due back are only assumed to be fit
+    after that. 0% and 100% are never quite certain.
     """
-    if status == AvailabilityStatus.DUE_BACK_NOW:
-        return 0.0 if ahead == 0 else 1.0
+    if status == AvailabilityStatus.DUE_BACK_NOW and ahead > 0:
+        return 0.99
     return {
-        AvailabilityStatus.FIT: 1.0,
+        AvailabilityStatus.FIT: 0.99,
         AvailabilityStatus.CHANCE_75: 0.75,
         AvailabilityStatus.CHANCE_50: 0.5,
         AvailabilityStatus.CHANCE_25: 0.25,
-        AvailabilityStatus.NO_RETURN_DATE: 0.0,
-        AvailabilityStatus.DUE_BACK_LATER: 0.0,
-        AvailabilityStatus.LEFT_CLUB: 0.0,
-    }[status]
+    }.get(status, 0.01)
 
 
-def news_words(status: AvailabilityStatus, news: str | None) -> tuple[str, ...]:
+def news_words(news: str | None) -> list[str]:
     """
-    The different words for why a player is out, if they are used for this status.
+    The different words in the news that say why a player is out.
 
-    Without the return date or chance of playing, as those are in the status.
+    This leaves out the return date and chance of playing, as the status has those.
     """
-    if not news or status not in _STATUSES_USING_NEWS:
-        return ()
-    reason = _STOP_WORDS.sub("", get_reason(news).lower())
-    return tuple(sorted(set(re.findall(r"[^\W\d_]{2,}", reason))))
+    reason = _STOP_WORDS.sub("", get_reason(news or "").lower())
+    return sorted(set(re.findall(r"[^\W\d_]{2,}", reason)))
+
+
+def _status_term(status: AvailabilityStatus, ahead: int) -> str:
+    """The name of the term for a status, a number of gameweeks ahead."""
+    return f"{status}, {ahead} ahead"
+
+
+def _get_terms(
+    features: MinutesFeatures, status: AvailabilityStatus, ahead: int
+) -> dict[str, float]:
+    """The name and value of each term for a player. Any others are zero."""
+    status_term = _status_term(status, ahead)
+    terms = {status_term: 1.0}
+    if features.n_missed > 0:
+        # the effect of missing one match, then the extra effect of missing more
+        terms[f"{status_term}, missed a match"] = 1.0
+        terms[f"{status_term}, log matches missed"] = math.log(features.n_missed)
+    if status in _STATUSES_USING_NEWS:
+        terms |= {f"news: {word}": 1.0 for word in news_words(features.news)}
+    return terms
 
 
 @dataclass(frozen=True)
 class AvailabilityModel:
     """
-    Predicts a player's minutes, as a share of what they would get if fit.
+    Predicts a player's minutes, as a share of what they usually play.
 
-    `shares` and `missed_exponents` have a value for each gameweek ahead of the one
-    being predicted from, starting with that gameweek. The last is used for later ones.
+    `coefficients` are by the name of the term.
     """
 
-    # for a player who has not missed a match yet, before allowing for the news
-    shares: dict[AvailabilityStatus, tuple[float, ...]]
-    # How much less players get after a longer absence. Zero is no difference.
-    missed_exponents: dict[AvailabilityStatus, tuple[float, ...]]
-    # what each word in the news adds to the log odds of the share
-    word_effects: dict[str, float]
+    coefficients: dict[str, float]
+    # Any gameweeks further ahead are treated like the last of these.
+    n_gameweeks_ahead: int
 
-    def predict(
-        self, status: AvailabilityStatus, ahead: int, n_missed: int, news: str | None
-    ) -> float:
-        """
-        The share of their usual minutes.
-
-        Args:
-            n_missed: How many matches in a row they have just missed.
-        """
-        ahead = min(ahead, len(self.shares[status]) - 1)
-        effect = sum(
-            self.word_effects.get(word, 0.0) for word in news_words(status, news)
+    def predict(self, features: MinutesFeatures, gameweek: int) -> float:
+        """The share of their usual minutes in a match in `gameweek`."""
+        status = get_status(features, gameweek)
+        if status == AvailabilityStatus.DUE_BACK_LATER:
+            return 0.0
+        ahead = min(gameweek - features.gameweek, self.n_gameweeks_ahead - 1)
+        # Words that were never in past news have no coefficient, so have no effect.
+        log_odds = sum(
+            value * self.coefficients.get(name, 0.0)
+            for name, value in _get_terms(features, status, ahead).items()
         )
-        share = _change_odds(
-            np.array(self.shares[status][ahead]), np.exp(np.array(effect))
-        )
-        return float(share * (1 + n_missed) ** -self.missed_exponents[status][ahead])
+        return 1 / (1 + math.exp(-log_odds))
 
 
-def _change_odds(share: np.ndarray, ratio: np.ndarray) -> np.ndarray:
-    """Multiply the odds of a share. This leaves 0 and 1 as they are."""
-    return share * ratio / (1 - share + share * ratio)
+class PastMatch(NamedTuple):
+    """A match to fit to, and what was known about the player beforehand."""
+
+    features: MinutesFeatures
+    gameweek: int
+    usual_minutes: float
+    minutes: float
 
 
 def fit_availability(
-    examples: pd.DataFrame,
-    n_gameweeks_ahead: int,
-    prior_matches: float,
-    word_prior_matches: float,
+    matches: Iterable[PastMatch], n_gameweeks_ahead: int, penalty: float
 ) -> AvailabilityModel:
     """
-    Fit the availability with the lowest squared error in minutes.
-
-    The priors are FPL's stated chance of playing, and that neither the length of an
-    absence nor the news make a difference.
+    Find the coefficients that best explain the minutes players got in past matches.
 
     Args:
-        examples: Past performances, with the "status", gameweeks "ahead", "n_missed",
-            "news", "expected" minutes if fit, and "actual" minutes.
-        prior_matches: The weight of the priors, in matches.
-        word_prior_matches: The same for the effect of each word in the news.
+        matches: Up to `n_gameweeks_ahead` after what is known about the player.
+        penalty: How strongly to keep the coefficients near their starting values.
     """
-    aheads = range(n_gameweeks_ahead)
-    weights = prior_matches, word_prior_matches
-    fit = _fit(
-        examples, {(AvailabilityStatus.FIT, ahead): 1.0 for ahead in aheads}, *weights
-    )
-    others = _fit(
-        examples,
-        {
-            (status, ahead): _stated_chance(status, ahead)
-            * fit.shares[AvailabilityStatus.FIT][ahead]
-            for status in AvailabilityStatus
-            if status != AvailabilityStatus.FIT
-            for ahead in aheads
-        },
-        *weights,
-    )
-    return AvailabilityModel(
-        shares=fit.shares | others.shares,
-        missed_exponents=fit.missed_exponents | others.missed_exponents,
-        word_effects=others.word_effects,
-    )
+    groups = _group_matches(matches)
 
+    # What we assume without any data: that FPL's chance of playing is right (as log
+    # odds), and that nothing else makes a difference.
+    start = {}
+    for status in AvailabilityStatus:
+        for ahead in range(n_gameweeks_ahead):
+            chance = _stated_chance(status, ahead)
+            start[_status_term(status, ahead)] = math.log(chance / (1 - chance))
+    for group in groups:
+        for name in group.terms:
+            start.setdefault(name, 0.0)
 
-def _fit(
-    examples: pd.DataFrame,
-    priors: dict[tuple[AvailabilityStatus, int], float],
-    prior_matches: float,
-    word_prior_matches: float,
-) -> AvailabilityModel:
-    """Fit the statuses and gameweeks ahead in `priors`, which has their shares."""
-    prior = np.array(list(priors.values()))
-    n_shares = len(prior)
-    groups = _group_examples(examples, priors)
-    index = groups["index"].to_numpy(dtype=int)
-    log_missed = np.log1p(groups["n_missed"].to_numpy(dtype=float))
-    product, square = groups["product"].to_numpy(), groups["square"].to_numpy()
-    vocabulary = sorted({word for words in groups["words"] for word in words})
-    has_word = np.array(
-        [[word in words for word in vocabulary] for words in groups["words"]],
-        dtype=float,
-    ).reshape(len(groups), len(vocabulary))
+    # The value of each term (columns) for each group of matches (rows).
+    values = np.zeros((len(groups), len(start)))
+    for row, group in enumerate(groups):
+        values[row] = [group.terms.get(name, 0.0) for name in start]
 
-    def loss(values: np.ndarray) -> tuple[float, np.ndarray]:
-        """The squared error, without the part that is the same for every fit."""
-        share, exponent, effect = np.split(values, [n_shares, 2 * n_shares])
-        ratio = np.exp(has_word @ effect)
-        scale = 1 - share[index] + share[index] * ratio
-        decay = np.exp(-exponent[index] * log_missed)
-        predicted = _change_odds(share[index], ratio) * decay
-        error = 2 * (square * predicted - product)
-        by_share = error * decay * ratio / scale**2
-        by_exponent = -error * predicted * log_missed
-        by_effect = error * predicted * (1 - share[index]) / scale
-        gradient = [
-            np.bincount(index, by_share, n_shares)
-            + 2 * prior_matches * (share - prior),
-            np.bincount(index, by_exponent, n_shares) + 2 * prior_matches * exponent,
-            has_word.T @ by_effect + 2 * word_prior_matches * effect,
-        ]
-        return (
-            float(
-                (square * predicted**2 - 2 * product * predicted).sum()
-                + prior_matches * (((share - prior) ** 2).sum() + (exponent**2).sum())
-                + word_prior_matches * (effect**2).sum()
-            ),
-            np.concatenate(gradient),
-        )
-
-    n_words = len(vocabulary)
+    start_coefficients = np.array(list(start.values()))
     fitted = minimize(
-        loss,
-        np.concatenate([prior, np.zeros(n_shares + n_words)]),
-        jac=True,
+        availability_loss,
+        x0=start_coefficients,
+        args=(
+            values,
+            np.array([group.share for group in groups]),
+            np.array([group.weight for group in groups]),
+            start_coefficients,
+            penalty,
+        ),
+        jac=True,  # `availability_loss` returns the gradient too
         method="L-BFGS-B",
-        bounds=[(0, 1)] * n_shares
-        + [(0, _MAX_MISSED_EXPONENT)] * n_shares
-        + [(None, None)] * n_words,
     )
-    share, exponent, effect = np.split(fitted.x, [n_shares, 2 * n_shares])
-
-    def by_status(values: np.ndarray) -> dict[AvailabilityStatus, tuple[float, ...]]:
-        return {
-            status: tuple(
-                float(value)
-                for (other, _), value in zip(priors, values, strict=True)
-                if other == status
-            )
-            for status, _ in priors
-        }
-
     return AvailabilityModel(
-        shares=by_status(share),
-        missed_exponents=by_status(exponent),
-        word_effects=dict(zip(vocabulary, effect.tolist(), strict=True)),
+        coefficients=dict(zip(start, fitted.x.tolist(), strict=True)),
+        n_gameweeks_ahead=n_gameweeks_ahead,
     )
 
 
-def _group_examples(
-    examples: pd.DataFrame, priors: dict[tuple[AvailabilityStatus, int], float]
-) -> pd.DataFrame:
+def availability_loss(
+    coefficients: np.ndarray,
+    values: np.ndarray,
+    shares: np.ndarray,
+    weights: np.ndarray,
+    start_coefficients: np.ndarray,
+    penalty: float,
+) -> tuple[float, np.ndarray]:
     """
-    The sums needed for the squared error of examples with the same prediction.
+    How badly the coefficients explain past matches, and the gradient of that.
 
-    These are of the expected minutes times the actual minutes, and of the expected
-    minutes squared, in full matches.
+    This is the log loss, plus a penalty for moving away from the starting values.
+
+    Args:
+        values: The value of each term (columns) for each group of matches (rows).
+        shares: The share of their usual minutes that players got, for each group.
+        weights: How much each group matters.
     """
-    columns = ["index", "n_missed", "words"]
-    if examples.empty:
-        return pd.DataFrame(columns=[*columns, "product", "square"], dtype=float)
-    positions = {key: i for i, key in enumerate(priors)}
-    used = examples.assign(
-        index=[
-            positions.get(key, -1)
-            for key in zip(examples["status"], examples["ahead"], strict=True)
-        ],
-        product=examples["expected"] * examples["actual"] / FULL_MATCH**2,
-        square=(examples["expected"] / FULL_MATCH) ** 2,
+    log_odds = values @ coefficients
+    predicted_shares = expit(log_odds)
+
+    # This is -share * log(predicted) - (1 - share) * log(1 - predicted), simplified.
+    losses = np.logaddexp(0, log_odds) - shares * log_odds
+    # How much too high each prediction is, times the value of each term.
+    gradient = values.T @ (weights * (predicted_shares - shares))
+    change = coefficients - start_coefficients
+    return (
+        float(weights @ losses + penalty * (change**2).sum()),
+        gradient + 2 * penalty * change,
     )
-    used = used[used["index"] >= 0]
-    words = [
-        news_words(status, news)
-        for status, news in zip(used["status"], used["news"], strict=True)
+
+
+class _Group(NamedTuple):
+    """Matches where the players had the same terms, so get the same prediction."""
+
+    terms: dict[str, float]
+    weight: float
+    # the weighted average share of their usual minutes that players got
+    share: float
+
+
+def _group_matches(matches: Iterable[PastMatch]) -> list[_Group]:
+    """
+    Combine matches with the same terms.
+
+    Fitting to the average of each group gives the same coefficients as fitting to every
+    match, but is much faster.
+    """
+    total_weights: defaultdict[tuple[tuple[str, float], ...], float]
+    total_weights = defaultdict(float)
+    total_weighted_shares = total_weights.copy()
+    for features, gameweek, usual_minutes, minutes in matches:
+        status = get_status(features, gameweek)
+        # DUE_BACK_LATER is always predicted zero minutes, so doesn't need fitting.
+        if status == AvailabilityStatus.DUE_BACK_LATER or usual_minutes == 0:
+            continue
+        # A wrong share is more minutes for players who usually play more. Squaring it
+        # makes the fit similar to minimising the squared error in minutes.
+        weight = (usual_minutes / 90) ** 2
+        share = minutes / usual_minutes
+        terms = _get_terms(features, status, ahead=gameweek - features.gameweek)
+        key = tuple(terms.items())
+        total_weights[key] += weight
+        total_weighted_shares[key] += weight * share
+    return [
+        _Group(
+            terms=dict(key),
+            weight=weight,
+            # The model can't predict more than one, and trying to makes the
+            # coefficients huge.
+            share=min(1.0, total_weighted_shares[key] / weight),
+        )
+        for key, weight in total_weights.items()
     ]
-    used = used.assign(words=pd.Series(words, index=used.index, dtype=object))
-    return used.groupby(columns, as_index=False)[["product", "square"]].sum()
