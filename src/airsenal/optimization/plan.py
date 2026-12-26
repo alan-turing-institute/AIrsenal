@@ -42,7 +42,7 @@ class GameweekOutcome:
     def to_dict(self) -> dict[str, Any]:
         return {
             "gameweek": self.gameweek,
-            "num_transfers": self.move.label(),
+            "n_transfers": self.move.label(),
             "chip_played": str(self.chip) if self.chip else None,
             "points": self.points,
             "discount_factor": self.discount_factor,
@@ -57,7 +57,7 @@ class GameweekOutcome:
     def from_dict(cls, data: dict[str, Any]) -> "GameweekOutcome":
         return cls(
             gameweek=int(data["gameweek"]),
-            move=GameweekMove.parse(data["num_transfers"]),
+            move=GameweekMove.parse(data["n_transfers"]),
             points=float(data["points"]),
             discount_factor=float(data["discount_factor"]),
             points_hit=int(data["points_hit"]),

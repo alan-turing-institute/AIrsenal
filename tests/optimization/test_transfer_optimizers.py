@@ -16,15 +16,15 @@ from airsenal.optimization.plan import (
     TransferSearchResult,
 )
 from airsenal.optimization.protocols import TransferConstraints
-from airsenal.optimization.strategies import (
-    DEFAULT_STRATEGIES,
-    StrategySet,
-)
-from airsenal.optimization.strategies.none import NoTransfersStrategy
 from airsenal.optimization.transfer_optimizers import (
     TreeSearchConfig,
     TreeSearchOptimizer,
 )
+from airsenal.optimization.transfer_strategies import (
+    DEFAULT_STRATEGIES,
+    StrategySet,
+)
+from airsenal.optimization.transfer_strategies.none import NoTransfersStrategy
 
 
 def _strategy(*moves, points):
@@ -150,8 +150,8 @@ def test_no_plans_raises():
 
 
 def test_optimizer_uses_config():
-    optimizer = TreeSearchOptimizer(TreeSearchConfig(num_thread=2))
-    assert optimizer.config.num_thread == 2
+    optimizer = TreeSearchOptimizer(TreeSearchConfig(n_threads=2))
+    assert optimizer.config.n_threads == 2
 
 
 def test_config_default_strategies():

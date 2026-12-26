@@ -143,7 +143,7 @@ threading.Thread(
 
 os.set_blocking(result_r, False)
 answer = b""
-deadline = time.time() + 20
+deadline = time.time() + {timeout}
 while time.time() < deadline and not answer:
     try:
         answer = os.read(result_r, 64)
@@ -156,9 +156,9 @@ os._exit(0)
 """
 
 
-def _run_stdout_lock_probe(*, fix: bool) -> str:
+def _run_stdout_lock_probe(*, fix: bool, timeout: int) -> str:
     finished = subprocess.run(
-        [sys.executable, "-c", _STDOUT_LOCK_PROBE.format(fix=fix)],
+        [sys.executable, "-c", _STDOUT_LOCK_PROBE.format(fix=fix, timeout=timeout)],
         capture_output=True,
         timeout=90,
         check=False,
@@ -174,10 +174,9 @@ def test_forked_child_can_write_if_stdout_was_locked() -> None:
     time inherits the lock, but not the thread that would release it, so gets stuck the
     first time it prints anything.
     """
-    assert _run_stdout_lock_probe(fix=True).endswith("wrote")
+    assert _run_stdout_lock_probe(fix=True, timeout=20).endswith("wrote")
 
 
-@pytest.mark.slow
 def test_forked_child_hangs_if_stdout_is_not_reset() -> None:
     """Check that the child does get stuck if stdout is not reset."""
-    assert _run_stdout_lock_probe(fix=False).endswith("HUNG")
+    assert _run_stdout_lock_probe(fix=False, timeout=2).endswith("HUNG")

@@ -2,6 +2,8 @@
 
 import pytest
 
+from airsenal.core.lookup import ConfigError
+from airsenal.entry.history import NoSquadError
 from airsenal.game.enums import Chip
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization import run_transfers as rt
@@ -61,9 +63,7 @@ def test_transfer_rows_after_free_hit(fill_players):
                 _outcome(2, GameweekMove(1), (0,), (30,)),
             ),
         )
-        rows = transfer_rows(
-            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
-        )
+        rows = transfer_rows(plan, _squad(ts), season=CURRENT_SEASON, dbsession=ts)
 
     # 15 for the free hit, then one transfer from the original squad
     assert len(rows) == 16
@@ -86,9 +86,7 @@ def test_transfer_rows_after_wildcard(fill_players):
                 _outcome(2, GameweekMove(1), (15,), (30,)),
             ),
         )
-        rows = transfer_rows(
-            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
-        )
+        rows = transfer_rows(plan, _squad(ts), season=CURRENT_SEASON, dbsession=ts)
 
     assert len(rows) == 16
     assert rows[-1].gameweek == 2
@@ -105,9 +103,7 @@ def test_transfer_rows_with_partial_wildcard(fill_players):
                 _outcome(2, GameweekMove(1), (22,), (37,)),
             ),
         )
-        rows = transfer_rows(
-            plan, _squad(ts), season=CURRENT_SEASON, use_api=False, dbsession=ts
-        )
+        rows = transfer_rows(plan, _squad(ts), season=CURRENT_SEASON, dbsession=ts)
 
     assert len(rows) == 4
     assert rows[-1].gameweek == 2
@@ -173,11 +169,11 @@ def test_search_uses_chips_from_heuristic(monkeypatch, fill_players):
     """The search must play the heuristic's chips, and knows which have been used."""
     decided = []
 
-    def decide_chips(squad, available, gameweeks, tag, season=None):
+    def heuristic(squad, available, gameweeks, tag, season=None, active=None):
         decided.append(available)
-        return [(1, None, ""), (2, Chip.FREE_HIT, "a blank")]
+        return ChipGameweeks(free_hit=2)
 
-    monkeypatch.setattr(rt, "decide_chips", decide_chips)
+    monkeypatch.setattr(rt, "heuristic_chip_gameweeks", heuristic)
     plan = Plan(root_gameweek=1, outcomes=(_outcome(1, GameweekMove(1), (0,), (30,)),))
     optimizer = RecordingOptimizer(plan)
     played = ((1, Chip.WILDCARD),)
@@ -226,30 +222,13 @@ def test_new_squad_uses_prices_from_transfer_gameweek(monkeypatch):
     replay of a past season, this would give prices and clubs from the wrong gameweek.
     """
     recorder = _RecordingSquad()
-    monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: recorder)
+    monkeypatch.setattr(rt, "fastcopy", lambda squad: squad)
     plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
 
-    rt.squad_for_next_gameweek(plan, season="2223")
+    rt.squad_for_next_gameweek(plan, recorder)
 
     assert recorder.removed_in == [7]
     assert recorder.added_in == [7]
-
-
-def test_new_squad_uses_selling_prices_from_api(monkeypatch):
-    """Selling prices for the current squad are from the API, as in the search."""
-    sold_with_api = []
-
-    class _Squad(_RecordingSquad):
-        def remove_player(self, player_id, price=None, gameweek=None, **kwargs):
-            sold_with_api.append(kwargs.get("use_api"))
-            return super().remove_player(player_id, price, gameweek)
-
-    monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: _Squad())
-    plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
-
-    rt.squad_for_next_gameweek(plan, use_api=True)
-
-    assert sold_with_api == [True]
 
 
 def test_player_who_cannot_be_added_raises(monkeypatch):
@@ -266,8 +245,46 @@ def test_player_who_cannot_be_added_raises(monkeypatch):
         def add_player(self, player, price=None, gameweek=None, **kwargs):  # noqa: ARG002
             return False
 
-    monkeypatch.setattr(rt, "get_starting_squad", lambda **kwargs: _FullSquad())
+    monkeypatch.setattr(rt, "fastcopy", lambda squad: squad)
     plan = Plan(root_gameweek=7, outcomes=(_outcome(7, GameweekMove(1), (0,), (30,)),))
 
     with pytest.raises(RuntimeError, match="Could not add player 30"):
-        rt.squad_for_next_gameweek(plan, season="2223")
+        rt.squad_for_next_gameweek(plan, _FullSquad())
+
+
+def _optimize_without_squad(monkeypatch, error, gameweek, is_replay=False):
+    """Run the optimization when getting the starting squad fails with `error`."""
+    built = []
+
+    def fail(**kwargs):
+        raise error
+
+    monkeypatch.setattr(rt, "get_fetcher", lambda *a, **k: None)
+    monkeypatch.setattr(rt, "get_starting_squad", fail)
+    monkeypatch.setattr(rt, "build_new_squad", lambda **k: built.append(k))
+    run_optimization(
+        gameweeks=[gameweek],
+        tag="test_no_squad",
+        season=CURRENT_SEASON,
+        fpl_team_id=4321,
+        is_replay=is_replay,
+    )
+    return built
+
+
+@pytest.mark.parametrize(("gameweek", "is_replay"), [(1, False), (1, True), (5, True)])
+def test_new_squad_built_if_there_is_none(monkeypatch, gameweek, is_replay):
+    error = NoSquadError("none")
+    assert len(_optimize_without_squad(monkeypatch, error, gameweek, is_replay)) == 1
+
+
+def test_missing_squad_mid_season_raises(monkeypatch):
+    """The real entry has a squad, so failing to load it is an error."""
+    with pytest.raises(ConfigError, match="Could not get the current squad"):
+        _optimize_without_squad(monkeypatch, NoSquadError("none"), gameweek=5)
+
+
+@pytest.mark.parametrize("error", [ValueError("bad data"), TypeError("bad data")])
+def test_other_errors_do_not_build_new_squad(monkeypatch, error):
+    with pytest.raises(type(error), match="bad data"):
+        _optimize_without_squad(monkeypatch, error, gameweek=1)

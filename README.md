@@ -210,13 +210,19 @@ Predicting the next 3 gameweeks of fixtures is the default but this can be confi
 
 ### 4. Transfer or Squad Optimization
 
-Finally, we need to run the optimizer to pick the best transfer strategy over the next weeks (and hence the best team for the next week).
+Finally, we need to run the optimizer to pick the best transfer strategy over the next gameweeks (and hence the best team for the next gameweek).
 
 ```shell
 airsenal optimize transfers --n-gameweeks 3
 ```
 
-This will take a while, but should eventually provide a printout of the optimal transfer strategy, in addition to the teamsheet for the next match (including who to make captain, and the order of the substitutes). You can also optimise chip usage with `--wildcard-gameweek <GW>`, `--free-hit-gameweek <GW>`, `--triple-captain-gameweek <GW>` and `--bench-boost-gameweek <GW>`, replacing `<GW>` with the gameweek you want to play the chip (or `0` to try every gameweek). If the gameweeks are in both halves of the season, a chip set to `0` can be played once in each half. Add `--each-chip-once` to play it at most once.
+This will take a while, but should eventually provide a printout of the optimal transfer strategy, in addition to the teamsheet for the next match (including who to make captain, and the order of the substitutes). By default, AIrsenal checks which chips you have left and uses rules about blank and double gameweeks, and when chips expire, to decide whether to play one. Use `--no-chip-heuristic` to never play a chip.
+
+You can instead choose when to play chips yourself with `--wildcard-gameweek <GAMEWEEK>`, `--free-hit-gameweek <GAMEWEEK>`, `--triple-captain-gameweek <GAMEWEEK>` and `--bench-boost-gameweek <GAMEWEEK>`, replacing `<GAMEWEEK>` with the gameweek you want to play the chip (or `0` to try every gameweek). If you use any of these, only the chips you give a gameweek for are played.
+
+If the gameweeks are in both halves of the season, a chip set to `0` can be played once in each half. Add `--each-chip-once` to play it at most once.
+
+If you don't have a squad yet, AIrsenal picks a new one that suits the chips it plays, which are chosen in the same way. Each chip is played at most once, and a wildcard or free hit is never played in the first gameweek.
 
 Note that `airsenal optimize transfers` should only be used for transfer suggestions after the season has started. If it's before the season has started and you want to generate a full squad for gameweek one you should instead use:
 
@@ -224,14 +230,16 @@ Note that `airsenal optimize transfers` should only be used for transfer suggest
 airsenal optimize squad --n-gameweeks 3
 ```
 
+This uses an exact solver to find the squad with the highest predicted score. Add `--squad-optimizer genetic` to use a genetic algorithm instead. The option also applies to wildcards and free hits in `airsenal optimize transfers`.
+
 ### 5. Apply Transfers and Lineup
 
 Note that you must have set `FPL_LOGIN` and `FPL_PASSWORD` for these to work (as described in the "Configuration" section above).
 
 To apply the transfers recommended by AIrsenal to your team on the FPL website run `airsenal apply transfers`.
-- **This can't be undone and may incur points hits.** It also can't apply chips such as free hit or wildcard, even if `airsenal optimize transfers` suggested one — play those on the FPL website before the gameweek deadline.
+- **This can't be undone and may incur points hits.** If `airsenal optimize transfers` suggested a wildcard or free hit, it is played with the transfers. A bench boost or triple captain is played when setting the lineup, which happens after the transfers. You are asked to confirm any chip, unless you use `--yes`.
 
-You can also use `airsenal apply lineup` to set your starting lineup, captaincy choices, and substitute order to AIrsenal's recommendation (without making any transfers).
+You can also use `airsenal apply lineup` to set your starting lineup, captaincy choices, and substitute order to AIrsenal's recommendation (without making any transfers). This also plays a bench boost or triple captain if `airsenal optimize transfers` suggested one for the next gameweek.
 
 ### Command Migration
 

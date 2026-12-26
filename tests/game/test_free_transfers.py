@@ -10,13 +10,13 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from airsenal.db.models import Base, Transaction
+from airsenal.entry import state
+from airsenal.entry.state import get_free_transfers
 from airsenal.game.enums import Chip
 from airsenal.game.scoring import MAX_FREE_TRANSFERS, free_transfers_after
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization.moves import GameweekMove, calc_free_transfers
 from airsenal.remote.errors import RemoteError
-from airsenal.squad import state
-from airsenal.squad.state import get_free_transfers
 
 
 @pytest.mark.parametrize(
@@ -232,7 +232,7 @@ class StubFetcher:
     def __init__(self, played, live_count=None, chips=None):
         self.played, self.live_count, self.chips = played, live_count, chips or {}
 
-    def get_num_free_transfers(self, fpl_team_id=None):  # noqa: ARG002
+    def get_n_free_transfers(self, fpl_team_id=None):  # noqa: ARG002
         if self.live_count is None:
             msg = "not logged in"
             raise RemoteError(msg)

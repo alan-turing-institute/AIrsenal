@@ -14,19 +14,15 @@ from sqlalchemy.orm import Session
 from airsenal.core.logging import get_logger
 from airsenal.db.models import Player
 from airsenal.db.queries.gameweeks import next_gameweek
-from airsenal.db.queries.players import get_player_from_api_id
 from airsenal.db.queries.scores import get_playerscores_for_player_gameweek
 from airsenal.db.session import get_session
 from airsenal.game.enums import Position
-from airsenal.game.scoring import SQUAD_SIZE
+from airsenal.game.scoring import MAX_PLAYERS_PER_CLUB, SQUAD_SIZE
 from airsenal.game.season import CURRENT_SEASON
-from airsenal.remote.fpl_api import FPLDataFetcher, get_fetcher
 from airsenal.squad.lineup import (
     choose_starting_eleven,
-    formation_after,
-    formation_of,
-    is_formation_legal,
     pick_captains,
+    substitutes_used,
 )
 from airsenal.squad.player import (
     CandidatePlayer,
@@ -34,7 +30,6 @@ from airsenal.squad.player import (
     bench_position,
 )
 from airsenal.squad.pricing import sell_price
-from airsenal.squad.state import get_bank
 
 logger = get_logger(__name__)
 
@@ -55,11 +50,13 @@ class SubWeights:
     """
     How much a substitute's predicted points count towards a squad's score.
 
-    Outfield weights are in bench order: first, second and third substitute.
+    Outfield weights are in bench order: first, second and third substitute. The
+    defaults are roughly how often each comes on when they are available, measured
+    over the next three gameweeks with `tools/sub_probability.py`.
     """
 
     GKP: float = 0.03
-    outfield: tuple[float, float, float] = (0.65, 0.3, 0.1)
+    outfield: tuple[float, float, float] = (0.4, 0.2, 0.1)
 
     @classmethod
     def none(cls) -> "SubWeights":
@@ -80,7 +77,7 @@ class Squad:
         self.players: list[SquadPlayer] = []
         self.budget = budget
         self.season = season
-        self.num_position: dict[str, int] = dict.fromkeys(Position, 0)
+        self.n_per_position: dict[str, int] = dict.fromkeys(Position, 0)
         self.count_per_team: defaultdict[str, int] = defaultdict(int)
 
     def __repr__(self) -> str:
@@ -99,13 +96,13 @@ class Squad:
         new.players = [copy.copy(player) for player in self.players]
         new.budget = self.budget
         new.season = self.season
-        new.num_position = dict(self.num_position)
+        new.n_per_position = dict(self.n_per_position)
         new.count_per_team = defaultdict(int, self.count_per_team)
         return new
 
     def is_complete(self) -> bool:
         """Whether the squad has all fifteen players."""
-        return sum(self.num_position.values()) == SQUAD_SIZE
+        return sum(self.n_per_position.values()) == SQUAD_SIZE
 
     def add_player(
         self,
@@ -137,7 +134,7 @@ class Squad:
             return False
         self.players.append(player)
         self.count_per_team[player.team] += 1
-        self.num_position[player.position] += 1
+        self.n_per_position[player.position] += 1
         self.budget -= player.purchase_price
         return True
 
@@ -146,15 +143,12 @@ class Squad:
         player_id: int | str,
         price: int | None = None,
         gameweek: int | None = None,
-        use_api: bool = False,
         dbsession: Session | None = None,
     ) -> bool:
         """
         Remove a player, and add their selling price to the budget.
 
-        If `price` is not given, the selling price comes from the API, or is calculated
-        from the purchase price and the current price in the database if `use_api` is
-        False or the API is not available.
+        If `price` is not given, it comes from `get_sell_price_for_player`.
         """
         gameweek = next_gameweek() if gameweek is None else gameweek
         dbsession = get_session(dbsession)
@@ -165,11 +159,10 @@ class Squad:
                 else:
                     self.budget += self.get_sell_price_for_player(
                         p,
-                        use_api=use_api,
                         gameweek=gameweek,
                         dbsession=dbsession,
                     )
-                self.num_position[p.position] -= 1
+                self.n_per_position[p.position] -= 1
                 self.count_per_team[p.team] -= 1
                 self.players.remove(p)
                 return True
@@ -185,21 +178,24 @@ class Squad:
     def get_sell_price_for_player(
         self,
         player: SquadPlayer | int,
-        use_api: bool = False,
         gameweek: int | None = None,
-        fetcher: FPLDataFetcher | None = None,
         dbsession: Session | None = None,
     ) -> int:
-        """The selling price of one of this squad's players in a gameweek."""
+        """
+        The selling price of one of this squad's players in a gameweek.
+
+        This is the player's `selling_price` if they have one. Otherwise, it is
+        calculated from their purchase price and current price in the database.
+        """
         if isinstance(player, int):
             player = self.get_player_from_id(player)
+        if player.selling_price is not None:
+            return player.selling_price
         return sell_price(
             player,
-            use_api=use_api,
             gameweek=gameweek,
             season=self.season,
             dbsession=dbsession,
-            fetcher=fetcher,
         )
 
     def can_add(
@@ -208,25 +204,25 @@ class Squad:
         """Whether `add_player` would add this player, without adding them."""
         return (
             self.check_no_duplicate_player(player)
-            and self.check_num_in_position(player)
+            and self.check_n_in_position(player)
             and (not check_budget or self.check_cost(player))
-            and (not check_team or self.check_num_per_team(player))
+            and (not check_team or self.check_n_per_team(player))
         )
 
     def check_no_duplicate_player(self, player: SquadPlayer) -> bool:
         """Whether the player is not already in the squad."""
         return all(p.player_id != player.player_id for p in self.players)
 
-    def check_num_in_position(self, player: SquadPlayer) -> bool:
+    def check_n_in_position(self, player: SquadPlayer) -> bool:
         """Whether the squad has room for another player in this position."""
         position = player.position
-        return self.num_position[position] < TOTAL_PER_POSITION[position]
+        return self.n_per_position[position] < TOTAL_PER_POSITION[position]
 
-    def check_num_per_team(self, player: SquadPlayer) -> bool:
-        """Whether adding this player would keep the squad within 3 per club."""
+    def check_n_per_team(self, player: SquadPlayer) -> bool:
+        """Whether adding this player would keep the squad within the limit per club."""
         return (
-            self.count_per_team[player.team] < 3
-            and max(self.count_per_team.values()) < 4
+            self.count_per_team[player.team] < MAX_PLAYERS_PER_CLUB
+            and max(self.count_per_team.values()) <= MAX_PLAYERS_PER_CLUB
         )
 
     def check_cost(self, player: SquadPlayer) -> bool:
@@ -335,111 +331,39 @@ class Squad:
         bench_boost: bool = False,
     ) -> int:
         """The points this squad actually scored in a past gameweek."""
-        total_points = 0
-        # First pass: identify sub / captain / vice-captain changes and total the
-        # starting eleven. Subs and the vice-captain are dealt with after that.
-
-        need_vice_captain = False
-        vice_captain_points = 0
-
-        subs: list[SquadPlayer] = []
-        need_sub = []
+        points: dict[int, int] = {}
+        minutes: dict[int, int] = {}
         for p in self.players:
-            if p.is_starting or bench_boost:
-                scores = get_playerscores_for_player_gameweek(
-                    p.player_id, gameweek, season
-                )
-                minutes = sum(s.minutes for s in scores)
-                if minutes > 0:
-                    for score in scores:
-                        total_points += score.points
-                        if p.is_captain:
-                            total_points += score.points
-                            if triple_captain:
-                                total_points += score.points
-                        elif p.is_vice_captain:
-                            vice_captain_points += score.points
-                else:  # starting player didn't get any minutes
-                    need_sub.append(p)
-                    if p.is_captain:
-                        need_vice_captain = True
+            scores = get_playerscores_for_player_gameweek(p.player_id, gameweek, season)
+            points[p.player_id] = sum(score.points for score in scores)
+            minutes[p.player_id] = sum(score.minutes for score in scores)
 
-            else:  # player not in our initial starting 11
-                subs.append(p)
+        def has_played(player: SquadPlayer) -> bool:
+            return minutes[player.player_id] > 0
 
-        ordered_subs = sorted(subs, key=bench_position)
+        # Everyone counts with a bench boost, so there are no substitutions.
+        counted = [
+            p for p in self.players if (p.is_starting or bench_boost) and has_played(p)
+        ]
+        if not bench_boost:
+            counted += substitutes_used(self.players, has_played)
+        total_points = sum(points[p.player_id] for p in counted)
 
-        # now take account of possibility that captain didn't play
-        if need_vice_captain:
-            total_points += vice_captain_points
-            if triple_captain:
-                total_points += vice_captain_points
-        # now take account of subs.
-        # UNLESS bench_boost (in which case we've already counted subs points)
-        if need_sub and not bench_boost:
-            formation = formation_of(self.players)
-            for p_out in need_sub:
-                for p_in in ordered_subs:
-                    after = formation_after(formation, p_out, p_in)
-                    if not is_formation_legal(after):
-                        continue
-                    scores = get_playerscores_for_player_gameweek(
-                        p_in.player_id, gameweek, season
-                    )
-                    minutes = sum(s.minutes for s in scores)
-                    if minutes > 0:
-                        for score in scores:
-                            total_points += score.points
-                        # the formation only changes if the substitute played
-                        formation = after
-                        ordered_subs.remove(p_in)
-                        break
+        # The vice-captain gets the extra points if the captain didn't play.
+        captain = next((p for p in self.players if p.is_captain), None)
+        if captain is not None and not has_played(captain):
+            captain = next((p for p in self.players if p.is_vice_captain), None)
+        if captain is not None and has_played(captain):
+            total_points += points[captain.player_id] * (2 if triple_captain else 1)
         return total_points
 
-    def sale_value(self, gameweek: int, use_api: bool) -> int:
+    def sale_value(self, gameweek: int) -> int:
+        """The money in the bank if every player was sold."""
         total_value = self.budget  # initialise total to amount in the bank
         for p in self.players:
-            total_value += self.get_sell_price_for_player(
-                p,
-                use_api=use_api,
-                gameweek=gameweek,
-            )
+            total_value += self.get_sell_price_for_player(p, gameweek=gameweek)
         return total_value
 
     def sort(self) -> None:
         """Sort the squad by position, then by purchase price."""
         self.players.sort(key=lambda p: (p.position, -p.purchase_price))
-
-
-def get_current_squad_from_api(
-    *,
-    gameweek: int | None = None,
-    fpl_team_id: int,
-    fetcher: FPLDataFetcher | None = None,
-) -> Squad:
-    """
-    The entry's current squad and bank, from the FPL API.
-
-    Requires the data fetcher to be logged in.
-    """
-    fetcher = fetcher if fetcher is not None else get_fetcher()
-    gameweek = next_gameweek() if gameweek is None else gameweek
-    picks = fetcher.get_current_picks(fpl_team_id)
-
-    squad = Squad(season=CURRENT_SEASON)
-    for p in picks.values():
-        player = get_player_from_api_id(p["element"])
-        if not player:
-            continue
-        squad.add_player(
-            player,
-            price=p["purchase_price"],
-            gameweek=gameweek,
-            check_budget=False,
-            check_team=False,
-        )
-    squad.budget = get_bank(
-        fpl_team_id=fpl_team_id, season=CURRENT_SEASON, fetcher=fetcher
-    )
-
-    return squad

@@ -26,12 +26,12 @@ from airsenal.optimization.squad_optimizers import (
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
 from airsenal.optimization.transfer_optimizers import TreeSearchConfig
-from airsenal.optimization.transfer_optimizers.tree_search import optimize
+from airsenal.optimization.transfer_optimizers.tree_search import run_worker
 from airsenal.prediction.player_models import (
     build_player_model,
 )
 from airsenal.prediction.points_models import ComponentPointsModel
-from airsenal.prediction.run import make_predictedscore_table
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.team_models import (
     build_team_model,
 )
@@ -43,7 +43,7 @@ SEARCH_GAMEWEEKS = FUTURE_GAMEWEEKS[:2]
 
 @pytest.fixture(scope="module")
 def tag(pipeline_db):
-    return make_predictedscore_table(
+    return predict_points(
         gameweeks=FUTURE_GAMEWEEKS,
         season=SEASON,
         points_model=ComponentPointsModel(
@@ -57,7 +57,7 @@ def tag(pipeline_db):
 @pytest.fixture(scope="module")
 def starting_squad(pipeline_db, tag):
     optimizer = GeneticSquadOptimizer(
-        GeneticAlgorithmConfig(population_size=20, generations=5, random_state=0)
+        GeneticAlgorithmConfig(population_size=20, n_generations=5, random_state=0)
     )
     return optimizer.optimize(
         SquadRequest(
@@ -71,12 +71,12 @@ def grow_tree(request, config):
     work: CustomQueue = CustomQueue()
     finished: queue_module.Queue = queue_module.Queue()
     worker = threading.Thread(
-        target=optimize, args=(work, 0, finished, request, config), daemon=True
+        target=run_worker, args=(work, 0, finished, request, config), daemon=True
     )
     worker.start()
     # the root node, which adds the first gameweek's moves to the queue
     squad = request.starting_squad
-    work.put((GameweekMove(), request.num_free_transfers, 0, 0, squad, None))
+    work.put((GameweekMove(), request.n_free_transfers, 0, 0, squad, None))
     work.join()
     work.put(None)
     worker.join(timeout=120)
@@ -96,10 +96,10 @@ def result(tag, starting_squad):
         tag=tag,
         season=SEASON,
         chip_schedule=ChipSchedule.from_gameweeks(SEARCH_GAMEWEEKS, {}),
-        num_free_transfers=1,
+        n_free_transfers=1,
         constraints=TransferConstraints(max_opt_transfers=1),
     )
-    config = TreeSearchConfig(num_thread=1, num_iterations=5)
+    config = TreeSearchConfig(n_threads=1, n_iterations=5)
     return TransferSearchResult.from_plans(grow_tree(request, config))
 
 
@@ -152,11 +152,11 @@ class RecordingSquadOptimizer:
     def __init__(self):
         self.requests = []
         self._real = GeneticSquadOptimizer(
-            GeneticAlgorithmConfig(population_size=20, generations=5, random_state=0)
+            GeneticAlgorithmConfig(population_size=20, n_generations=5, random_state=0)
         )
 
-    def num_increments(self, effort=None):
-        return self._real.num_increments(effort)
+    def n_increments(self, effort=None):
+        return self._real.n_increments(effort)
 
     def optimize(self, request):
         self.requests.append(request)
@@ -181,16 +181,16 @@ def test_wildcard_uses_squad_optimizer_from_request(tag, starting_squad):
         chip_schedule=ChipSchedule.from_gameweeks(
             gameweeks, {Chip.WILDCARD: gameweeks[0]}
         ),
-        num_free_transfers=1,
+        n_free_transfers=1,
         constraints=TransferConstraints(max_opt_transfers=1),
         squad_optimizer=optimizer,
     )
-    config = TreeSearchConfig(num_thread=1, num_iterations=5)
+    config = TreeSearchConfig(n_threads=1, n_iterations=5)
     grow_tree(request, config)
 
     assert optimizer.requests, "the wildcard rebuild did not reach the given optimizer"
-    # the search's --num-iterations is used as the squad optimizer's effort
-    assert all(r.effort == config.num_iterations for r in optimizer.requests)
+    # the search's --n-iterations is used as the squad optimizer's effort
+    assert all(r.effort == config.n_iterations for r in optimizer.requests)
 
 
 @pytest.mark.parametrize("chip", [None, Chip.WILDCARD])
@@ -210,11 +210,11 @@ def test_search_uses_bench_weights_from_request(tag, starting_squad, chip):
             tag=tag,
             season=SEASON,
             chip_schedule=ChipSchedule.from_gameweeks(gameweeks, chips),
-            num_free_transfers=1,
+            n_free_transfers=1,
             constraints=TransferConstraints(max_opt_transfers=1),
             scoring=scoring,
         )
-        config = TreeSearchConfig(num_thread=1, num_iterations=5)
+        config = TreeSearchConfig(n_threads=1, n_iterations=5)
         return TransferSearchResult.from_plans(
             grow_tree(request, config)
         ).best.total_score

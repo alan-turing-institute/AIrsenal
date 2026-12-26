@@ -34,7 +34,8 @@ def redact_db_password(conn_str: str) -> str:
         prefix = "postgresql://"
         rest = conn_str[len(prefix) :]
         if "@" in rest:
-            creds, host_db = rest.split("@", 1)
+            # the password can include an @, but the host can't
+            creds, host_db = rest.rsplit("@", 1)
             if ":" in creds:
                 user, _ = creds.split(":", 1)
                 return f"{prefix}{user}:***@{host_db}"

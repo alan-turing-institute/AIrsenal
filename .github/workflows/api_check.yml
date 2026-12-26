@@ -17,7 +17,7 @@ jobs:
     name: Live FPL API tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # uv installs the interpreter named by .python-version.
       - uses: astral-sh/setup-uv@v10.2.0

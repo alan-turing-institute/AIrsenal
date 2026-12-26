@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from airsenal.db.models import Fixture, Player, PlayerScore
+from airsenal.db.queries.risks import known_absence_probability
 from airsenal.db.queries.scores import get_recent_playerscore_rows, was_available
 from airsenal.db.session import get_session
 from airsenal.game.season import CURRENT_SEASON, get_previous_season
@@ -89,16 +90,27 @@ def get_recent_minutes_for_player(
 
 
 def is_absent(
-    player: Player, root_gameweek: int, fixture_gameweek: int, season: str
+    player: Player,
+    root_gameweek: int,
+    fixture_gameweek: int,
+    season: str,
+    dbsession: Session | None = None,
 ) -> bool:
     """
     Whether this player is known to be unavailable for a gameweek.
 
     That is, injured or suspended at `root_gameweek` and not expected back by
-    `fixture_gameweek`. The attributes table has these flags for every season: from
-    the FPL API for the current season, and from the daily attributes history and
+    `fixture_gameweek`, or missing all of `fixture_gameweek` for a reason known in
+    advance (see `known_absence_probability`). The database has these for every season:
+    from the FPL API for the current season, and from the daily attributes history and
     scraped absences for past ones.
 
     A minutes model that ignores this will predict minutes for unavailable players.
     """
-    return player.is_injured_or_suspended(season, root_gameweek, fixture_gameweek)
+    return (
+        player.is_injured_or_suspended(season, root_gameweek, fixture_gameweek)
+        or known_absence_probability(
+            player, fixture_gameweek, season, dbsession=dbsession
+        )
+        == 1
+    )

@@ -12,7 +12,7 @@ from airsenal.game.season import CURRENT_SEASON
 from airsenal.ingest.checks import run_all_checks
 from airsenal.ingest.init_db import create_database
 from airsenal.ingest.update import update_database
-from airsenal.pipeline.settings import DEFAULT_N_PREVIOUS
+from airsenal.pipeline.settings import DEFAULT_N_PREVIOUS_SEASONS
 
 app = typer.Typer(no_args_is_help=True, help="Create and update the AIrsenal database.")
 
@@ -21,14 +21,14 @@ app = typer.Typer(no_args_is_help=True, help="Create and update the AIrsenal dat
 def create(
     fpl_team_id: options.FplTeamId = None,
     clean: options.Clean = False,
-    n_previous: options.NPrevious = DEFAULT_N_PREVIOUS,
+    n_previous_seasons: options.NPreviousSeasons = DEFAULT_N_PREVIOUS_SEASONS,
     current_season: options.CurrentSeason = True,
 ) -> None:
     """Create the AIrsenal database."""
     create_database(
         fpl_team_id=fpl_team_id,
         clean=clean,
-        n_previous=n_previous,
+        n_previous_seasons=n_previous_seasons,
         include_current_season=current_season,
     )
 
@@ -73,12 +73,13 @@ def clean(
     """
     Delete AIrsenal's generated rows, keeping the ingested FPL data.
 
-    Clears the predictions and transfer suggestions so a replay or a fresh
-    prediction run starts from a clean slate, without re-ingesting teams,
-    fixtures, results, players, attributes and scores. Transactions for teams
-    other than your default ($FPL_TEAM_ID) go too, which clears the dummy teams
-    a replay leaves behind. Pass --my-transactions to delete your own team's
-    transactions as well, or set no default team to delete every transaction.
+    Clears the predictions, optimization runs and transfer suggestions so a
+    replay or a fresh prediction run starts from a clean slate, without
+    re-ingesting teams, fixtures, results, players, attributes and scores.
+    Transactions for teams other than your default ($FPL_TEAM_ID) go too, which
+    clears the dummy teams a replay leaves behind. Pass --my-transactions to
+    delete your own team's transactions as well, or set no default team to
+    delete every transaction.
 
     Pass --all to delete everything, including the ingested FPL data.
     """
@@ -103,7 +104,8 @@ def clean(
         else:
             scope = "and every transaction"
         typer.confirm(
-            f"This deletes all predictions, transfer suggestions, {scope}. Continue?",
+            "This deletes all predictions, optimization runs, transfer suggestions, "
+            f"{scope}. Continue?",
             abort=True,
         )
 

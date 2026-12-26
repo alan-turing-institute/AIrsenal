@@ -55,47 +55,10 @@ pre-commit run --all-files
 
 ## Where to put the code
 
-The package is in `src/airsenal`. Its subdirectories form a one-way dependency chain,
-with the most general at the bottom:
-
-```
-cli            command definitions and argument parsing
-pipeline       orchestration: `run` and `replay`
-apply          the only code that writes to the real FPL entry
-optimization   the transfer search and the whole-squad builder
-export         writing data back out
-ingest         filling the database from packaged data and the FPL API
-reporting      rendering results: tables, plots, Discord posts
-squad          the Squad class and the state of the user's own entry
-prediction     the models, and predicting points with them
-db             the tables, the queries and the session
-remote         everything that uses the internet
-core           general utilities: logging, caching, the console, date parsing
-game           the rules of FPL
-```
-
-A module can import from the packages below it, but never from those above. This is
-checked by the first import-linter contract in `pyproject.toml`, and new packages must be
-added to it. The pre-commit hook runs the check, but also run `uv run lint-imports`
-yourself after moving code between packages, as an import in the wrong direction still
-works at runtime.
-
-To decide where new code goes, ask:
-
-1. **Is it part of the rules of Fantasy Premier League?** For example, what a goal is
-   worth, what the positions are, how season strings work, or what other data sources
-   call a club. That goes in `game/`, which can't import other airsenal packages or
-   third-party libraries. If it needs a logger or a dataframe, it doesn't belong there.
-2. **Is it generic Python code with no airsenal imports?** That goes in `core/`.
-3. **Otherwise**, put it in the package from the list above whose job it is. If it seems
-   to belong to two packages, put it in the lower one, or split it into two functions.
-
-Prefer adding a module to an existing package over creating a new subdirectory with one
-file in it.
-
-`src/airsenal/data` has the historical CSV and JSON files used to fill the database. Get
-their paths with `airsenal.core.data_files.data_file()` rather than from `__file__`, which
-breaks if the module is moved.
+See [docs/architecture.md](docs/architecture.md) for the packages in `src/airsenal`,
+which of them can import from which, and
+[how to decide where new code goes](docs/architecture.md#where-new-code-goes). Run
+`uv run lint-imports` after moving code between packages.
 
 `tests/` is outside the package, and mostly has the same layout. When adding
 functionality, add a test, and run all the tests to check nothing else broke:
@@ -104,13 +67,26 @@ functionality, add a test, and run all the tests to check nothing else broke:
 `notebooks/` has Jupyter notebooks used to develop, test or demonstrate bits of
 AIrsenal, and can be a good place to start experimenting. `tests/test_notebooks.py`
 checks that their imports still work. `tools/` has one-off development scripts that are
-not part of the package; install their dependencies with the `tools` extra. They are
-type-checked along with the package.
+not part of the package, but are type-checked along with it.
 
-For more on the dependency chain and what each file is for, see
-[docs/architecture.md](docs/architecture.md). For the database schema and how points
-predictions are calculated, see [docs/how-it-works.md](docs/how-it-works.md). For adding
-your own model or algorithm, see [docs/adding-a-model.md](docs/adding-a-model.md).
+For the database schema and how points predictions are calculated, see
+[docs/how-it-works.md](docs/how-it-works.md). For adding your own model or algorithm, see
+[docs/adding-a-model.md](docs/adding-a-model.md).
+
+## Names
+
+* The number of something is `n_` followed by what is counted, in the plural, such as
+  `n_gameweeks`, `n_transfers` or `n_threads`. Don't use `num_`. Limits are `max_` or
+  `min_`, such as `max_transfers`.
+* Always write out "gameweek" in full, not `gw` or `week`, including in longer names such
+  as `gameweek_start`, `gameweek_end`, `root_gameweek` and `bench_boost_gameweek`. "GW" is
+  only for text that is displayed, such as table headings.
+* Command-line options follow the same rules: `--n-gameweeks`, `--n-threads`,
+  `--gameweek-start`.
+
+`tests/test_naming_conventions.py` checks these for every name defined in the package,
+including database columns and command-line options. Arguments of other libraries, such as
+NumPyro's `num_samples`, keep their own names.
 
 ## Order of function arguments
 
@@ -131,7 +107,6 @@ connects to. Anything not listed goes first.
 **When**
 
 * *gameweek* (int - one gameweek), or *gameweeks* (list of ints). A count is *n_gameweeks*. `tests/test_naming_conventions.py` enforces those three names, and that a parameter called `gameweek` is not a list.
-* Always write out "gameweek" in full, not `gw` or `week`, including in longer names such as `gameweek_start`, `gameweek_end`, `root_gameweek` and `bench_boost_gameweek`. The same test checks this for every name defined in the package, including database columns, as the other checks (such as the argument order below) only look for `gameweek`.
 * *season* (str, e.g. "2122" for the 2021/2022 season, often has a default value "CURRENT_SEASON")
 
 **What it connects to**

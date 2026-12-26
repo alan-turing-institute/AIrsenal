@@ -22,18 +22,28 @@ from collections.abc import Iterable
 from sqlalchemy.orm import Session
 
 from airsenal.core.copy import fastcopy
+from airsenal.core.logging import get_logger
 from airsenal.db.models import Fixture
 from airsenal.db.queries.fixtures import get_fixtures_for_gameweeks
 from airsenal.db.queries.gameweeks import get_max_gameweek
 from airsenal.db.queries.players import get_player
+from airsenal.db.queries.risks import known_absence_probability
 from airsenal.db.session import get_session
-from airsenal.game.chips import FIRST_HALF_LAST_GAMEWEEK, comes_twice, season_half
+from airsenal.game.chips import (
+    FIRST_HALF_LAST_GAMEWEEK,
+    allowed_in_first_gameweek,
+    chips_used_up,
+    comes_twice,
+    season_half,
+)
 from airsenal.game.enums import Chip, Position
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.optimization.moves import ChipGameweeks
 from airsenal.squad.lineup import FORMATIONS, pick_captains
 from airsenal.squad.player import SquadPlayer
 from airsenal.squad.squad import Squad
+
+logger = get_logger(__name__)
 
 NORMAL_GAMEWEEK_FIXTURES = 10
 # Play a bench boost if more players than this have a double, i.e. all fifteen.
@@ -114,8 +124,11 @@ def _available_players(
         if not playing[candidate.team]:
             continue
         player = get_player(candidate.player_id, dbsession=dbsession)
-        if player is None or player.is_injured_or_suspended(
-            season, root_gameweek, gameweek
+        if (
+            player is None
+            or player.is_injured_or_suspended(season, root_gameweek, gameweek)
+            or known_absence_probability(player, gameweek, season, dbsession=dbsession)
+            == 1
         ):
             continue
         available.append(candidate)
@@ -226,6 +239,9 @@ def decide_chips(
     tag: str,
     season: str = CURRENT_SEASON,
     dbsession: Session | None = None,
+    *,
+    active: Chip | None = None,
+    is_new_squad: bool = False,
 ) -> list[tuple[int, Chip | None, str]]:
     """
     Decide whether to play a chip in each gameweek of the window, in order.
@@ -236,6 +252,10 @@ def decide_chips(
     Args:
         available: The chips the entry has left going into the window. Those
             given twice per season are added back at the start of the second half.
+        active: A chip already activated for the first gameweek, which is played
+            whatever its fixtures.
+        is_new_squad: Whether the first gameweek is the entry's first, so a wildcard
+            or free hit can't be played in it.
 
     Returns:
         (gameweek, chip or None, why) for each gameweek.
@@ -247,10 +267,26 @@ def decide_chips(
     for gameweek in gameweeks:
         if gameweek == FIRST_HALF_LAST_GAMEWEEK + 1:
             remaining |= {chip for chip in Chip if comes_twice(chip, season)}
+        if active is not None and gameweek == gameweeks[0]:
+            remaining.discard(active)
+            decisions.append((gameweek, active, "already active"))
+            continue
         chips_left = [chip for chip in Chip if chip in remaining]
+        used = chips_used_up([(g, c) for g, c, _ in decisions], gameweek, season)
+        playable = [
+            chip
+            for chip in chips_left
+            if chip not in used
+            and (
+                not is_new_squad
+                or gameweek != gameweeks[0]
+                or allowed_in_first_gameweek(chip)
+            )
+        ]
         chip, why = _decide(
             squad,
             chips_left,
+            playable,
             gameweeks[0],
             tag,
             gameweek,
@@ -264,20 +300,33 @@ def decide_chips(
 
 def _decide(
     squad: Squad,
-    available: list[Chip],
+    chips_left: list[Chip],
+    playable: list[Chip],
     root_gameweek: int,
     tag: str,
     gameweek: int,
     fixtures_by_season: _Season,
 ) -> tuple[Chip | None, str]:
-    if not available:
+    """
+    Decide whether to play a chip in one gameweek.
+
+    Args:
+        chips_left: Every chip that hasn't been used, to tell if any would expire.
+        playable: The ones that can be played in `gameweek`.
+    """
+    if not playable:
         return None, "no chips left"
     fixtures = fixtures_by_season.fixtures(gameweek)
     n_fixtures = len(fixtures)
-    last = min(fixtures_by_season.expires(chip, gameweek) for chip in available)
-    expiring = [c for c in available if fixtures_by_season.expires(c, gameweek) == last]
-    if len(expiring) > last - gameweek:
-        return _forced(expiring, n_fixtures)
+    last = min(fixtures_by_season.expires(chip, gameweek) for chip in chips_left)
+    expiring = [
+        chip
+        for chip in chips_left
+        if fixtures_by_season.expires(chip, gameweek) == last
+    ]
+    can_force = [chip for chip in expiring if chip in playable]
+    if can_force and len(expiring) > last - gameweek:
+        return _forced(can_force, n_fixtures)
     if n_fixtures == NORMAL_GAMEWEEK_FIXTURES:
         return None, "a normal gameweek"
     if n_fixtures < NORMAL_GAMEWEEK_FIXTURES:
@@ -290,15 +339,17 @@ def _decide(
             fixtures_by_season.dbsession,
         )
         return _blank(
-            available,
+            playable,
             len(players),
             can_field_eleven(players),
             fixtures_by_season.expires(Chip.WILDCARD, gameweek) - gameweek,
         )
-    return _double(available, squad, tag, gameweek, fixtures, fixtures_by_season)
+    return _double(playable, squad, tag, gameweek, fixtures, fixtures_by_season)
 
 
-def chip_gameweeks(decisions: Iterable[tuple[int, Chip | None, str]]) -> ChipGameweeks:
+def gameweeks_from_decisions(
+    decisions: Iterable[tuple[int, Chip | None, str]],
+) -> ChipGameweeks:
     """
     The gameweek to play each chip in, from `decide_chips`; -1 for chips not played.
 
@@ -315,3 +366,31 @@ def chip_gameweeks(decisions: Iterable[tuple[int, Chip | None, str]]) -> ChipGam
         triple_captain=gameweek_for.get(Chip.TRIPLE_CAPTAIN, -1),
         bench_boost=gameweek_for.get(Chip.BENCH_BOOST, -1),
     )
+
+
+def heuristic_chip_gameweeks(
+    squad: Squad,
+    available: Iterable[Chip],
+    gameweeks: list[int],
+    tag: str,
+    season: str = CURRENT_SEASON,
+    dbsession: Session | None = None,
+    *,
+    active: Chip | None = None,
+    is_new_squad: bool = False,
+) -> ChipGameweeks:
+    """The gameweeks `decide_chips` chooses, logging the reason for each."""
+    decisions = decide_chips(
+        squad,
+        available,
+        gameweeks,
+        tag,
+        season,
+        dbsession,
+        active=active,
+        is_new_squad=is_new_squad,
+    )
+    for gameweek, chip, why in decisions:
+        if chip is not None:
+            logger.info("Chip heuristic: %s in gameweek %s - %s", chip, gameweek, why)
+    return gameweeks_from_decisions(decisions)

@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 AIrsenal is a machine learning package for optimizing Fantasy Premier League (FPL) team
 selection and transfer decisions. It uses statistical models to predict player/team
-performance, a tree search over each gameweek's transfers to optimize them, and a DEAP
-genetic algorithm for initial whole-squad selection — all under FPL constraints (budget,
-squad size, position limits, chips, etc.).
+performance, a tree search over each gameweek's transfers to optimize them, and integer
+programming for whole-squad selection — all under FPL constraints (budget, squad size,
+position limits, chips, etc.).
 
 ## Read these first
 
@@ -17,8 +17,8 @@ than for an agent. Prefer it to anything restated below:
 
 - **[docs/where-to-look.md](docs/where-to-look.md)** — where to start from a command, a
   task, a log line or a failing guardrail test.
-- **[docs/architecture.md](docs/architecture.md)** — the package chain, what each package
-  owns, which contracts enforce it, and a file-by-file map.
+- **[docs/architecture.md](docs/architecture.md)** — where code goes: the package
+  chain, what each package owns, which contracts enforce it, and a file-by-file map.
 - **[docs/adding-a-model.md](docs/adding-a-model.md)** — the eight pluggable component
   kinds, a worked example of adding one, and how to find out whether it is any better.
 - **[docs/how-it-works.md](docs/how-it-works.md)** — the database schema and how points
@@ -26,8 +26,8 @@ than for an agent. Prefer it to anything restated below:
 - **[docs/xg-models.md](docs/xg-models.md)** — where every number in the two default
   models came from, and which ideas measured worse. Read it before changing one of
   them: most of the obvious improvements have been tried and rejected.
-- **[CodingConventions.md](CodingConventions.md)** — where code goes, branch naming,
-  argument order, docstring style.
+- **[CodingConventions.md](CodingConventions.md)** — branch naming, names, argument order,
+  docstring style.
 
 ## Commands
 
@@ -47,8 +47,8 @@ uv run pytest tests/db/test_queries.py
 uv run pytest tests/db/test_queries.py::test_function_name
 ```
 
-Offline is enforced (`--disable-socket`), and `slow` and `live` tests are deselected by
-default. Coverage has a floor: see `[tool.coverage.report]` in `pyproject.toml`.
+Offline is enforced (`--disable-socket`), and `live` tests are deselected by default.
+Coverage has a floor: see `[tool.coverage.report]` in `pyproject.toml`.
 
 **Lint and format:**
 ```bash
@@ -86,7 +86,7 @@ uv run airsenal run
    `src/airsenal/data/` into a local SQLite database
 2. **Database update** (`ingest/update.py`) — fetches current-season fixtures, results,
    and player attributes from the FPL API via `curl_cffi`
-3. **Prediction** (`prediction/run.py`) — fits the points model (by default a team,
+3. **Prediction** (`prediction/predict.py`) — fits the points model (by default a team,
    player and minutes model plus point components) and predicts points; writes to the
    `PlayerPrediction` table
 4. **Optimization** (`optimization/run_transfers.py`) — searches for optimal transfers;
@@ -103,7 +103,7 @@ They write irreversibly to the real AIrsenal FPL entry. Use `--dry-run`, which b
 payload and posts nothing, or assert on what `build_transfer_payload` returns.
 
 **Prediction is single-threaded by design.** Don't add multi-threading or multiprocessing
-to `prediction/run.py`, or to any code that calls a jax-based model: jax deadlocks under
+to `prediction/predict.py`, or to any code that calls a jax-based model: jax deadlocks under
 multi-threading. Prediction is fast enough without it.
 
 **The transfer search must fork,** and can only fork before jax has been initialised — see
@@ -123,6 +123,8 @@ Full versions in [CodingConventions.md](CodingConventions.md). The machine-check
 - **Gameweek naming:** `gameweek`, `gameweeks`, `n_gameweeks`, and the word is
   always written out - `gameweek_start`, `bench_boost_gameweek`, never `gw` or
   `week`. Same test, over every name a module introduces.
+- **Counts:** `n_` and what is counted, in the plural (`n_transfers`, `--n-threads`),
+  never `num_`. Same test.
 - **Argument order:** four groups — what it is about (`player_id`/`player`, `position`,
   `team`), which run (`tag`), when (`gameweek`, `season`), what it connects to
   (`fpl_team_id`, `fetcher`, `dbsession`), then `verbose`. Anything unlisted goes first.

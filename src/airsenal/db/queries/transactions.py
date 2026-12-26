@@ -1,6 +1,6 @@
 """Reading and recording the transaction history."""
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from airsenal.core.logging import get_logger
@@ -27,51 +27,45 @@ def count_transactions(
 
 
 def transaction_exists(
+    player_id: int,
     gameweek: int,
+    in_or_out: int,
+    price: int,
     season: str,
     fpl_team_id: int,
     time: str,
-    pid_out: int,
-    price_out: int,
-    pid_in: int,
-    price_in: int,
     dbsession: Session | None = None,
 ) -> bool:
-    """Whether both halves of this transfer are already recorded."""
+    """
+    Whether this buy (in_or_out=1) or sell (in_or_out=-1) is already recorded.
+
+    Raises:
+        ValueError: It is recorded more than once.
+    """
     dbsession = get_session(dbsession)
-    transaction_count = (
+    n_transactions = (
         dbsession.scalar(
             select(func.count(Transaction.id)).where(
-                Transaction.fpl_team_id == fpl_team_id,
+                Transaction.player_id == player_id,
                 Transaction.gameweek == gameweek,
+                Transaction.bought_or_sold == in_or_out,
+                Transaction.price == price,
                 Transaction.season == season,
+                Transaction.fpl_team_id == fpl_team_id,
                 Transaction.time == time,
-                or_(
-                    and_(
-                        Transaction.player_id == pid_in,
-                        Transaction.price == price_in,
-                        Transaction.bought_or_sold == 1,
-                    ),
-                    and_(
-                        Transaction.player_id == pid_out,
-                        Transaction.price == price_out,
-                        Transaction.bought_or_sold == -1,
-                    ),
-                ),
             )
         )
         or 0
     )
-    if transaction_count == 2:  # row for player bought and player sold
-        return True
-    if transaction_count == 0:
-        return False
-    msg = (
-        f"Database error: {transaction_count} transactions in the database with "
-        f"parameters:  fpl_team_id={fpl_team_id}, gameweek={gameweek}, "
-        f"time={time}, pid_in={pid_in}, pid_out={pid_out}. Should be 2."
-    )
-    raise ValueError(msg)
+    if n_transactions > 1:
+        msg = (
+            f"Database error: {n_transactions} transactions in the database with "
+            f"parameters: player_id={player_id}, gameweek={gameweek}, "
+            f"in_or_out={in_or_out}, fpl_team_id={fpl_team_id}, time={time}. "
+            "Should be at most 1."
+        )
+        raise ValueError(msg)
+    return n_transactions == 1
 
 
 def add_transaction(
@@ -88,7 +82,10 @@ def add_transaction(
     dbsession: Session | None = None,
 ) -> None:
     """
-    Record a buy (in_or_out=1) or a sell (in_or_out=-1).
+    Record a buy (in_or_out=1) or a sell (in_or_out=-1), without committing it.
+
+    The caller must commit, after adding every transaction that belongs together. If
+    only some of them were saved then the squad would be wrong.
 
     Args:
         counts_as_transfer: 0 if this did not use a free transfer, i.e. for a wildcard,
@@ -108,4 +105,3 @@ def add_transaction(
         time=time,
     )
     dbsession.add(t)
-    dbsession.commit()

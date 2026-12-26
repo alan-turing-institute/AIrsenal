@@ -28,7 +28,7 @@ def result_string(n_error: int) -> str:
     return f"FAIL! {n_error} errors."
 
 
-def season_num_teams(seasons: list[str], dbsession: Session | None = None) -> int:
+def season_n_teams(seasons: list[str], dbsession: Session | None = None) -> int:
     """Check whether each season has 20 teams."""
     dbsession = get_session(dbsession)
     logger.info("Checking seasons have 20 teams...")
@@ -45,7 +45,7 @@ def season_num_teams(seasons: list[str], dbsession: Session | None = None) -> in
     return n_error
 
 
-def season_num_new_teams(seasons: list[str], dbsession: Session | None = None) -> int:
+def season_n_new_teams(seasons: list[str], dbsession: Session | None = None) -> int:
     """Check each season has 3 new teams."""
     dbsession = get_session(dbsession)
     logger.info("Checking seasons have 3 new teams...")
@@ -67,7 +67,7 @@ def season_num_new_teams(seasons: list[str], dbsession: Session | None = None) -
     return n_error
 
 
-def season_num_fixtures(seasons: list[str], dbsession: Session | None = None) -> int:
+def season_n_fixtures(seasons: list[str], dbsession: Session | None = None) -> int:
     """Check each season has 380 fixtures."""
     dbsession = get_session(dbsession)
     logger.info("Checking seasons have 380 fixtures...")
@@ -141,7 +141,7 @@ def fixture_player_teams(seasons: list[str], dbsession: Session | None = None) -
     return n_error
 
 
-def fixture_num_players(seasons: list[str], dbsession: Session | None = None) -> int:
+def fixture_n_players(seasons: list[str], dbsession: Session | None = None) -> int:
     """
     Check each fixture has 11 to 16 players with at least a minute played.
 
@@ -191,7 +191,7 @@ def fixture_num_players(seasons: list[str], dbsession: Session | None = None) ->
     return n_error
 
 
-def fixture_num_goals(seasons: list[str], dbsession: Session | None = None) -> int:
+def fixture_n_goals(seasons: list[str], dbsession: Session | None = None) -> int:
     """Check individual player goals sum to match result for each fixture."""
     dbsession = get_session(dbsession)
     logger.info("Checking sum of player goals equals match results...")
@@ -229,7 +229,7 @@ def fixture_num_goals(seasons: list[str], dbsession: Session | None = None) -> i
     return n_error
 
 
-def fixture_num_assists(seasons: list[str], dbsession: Session | None = None) -> int:
+def fixture_n_assists(seasons: list[str], dbsession: Session | None = None) -> int:
     """
     Check each team's assists in a fixture do not exceed its goals.
 
@@ -266,7 +266,7 @@ def fixture_num_assists(seasons: list[str], dbsession: Session | None = None) ->
     return n_error
 
 
-def fixture_num_conceded(seasons: list[str], dbsession: Session | None = None) -> int:
+def fixture_n_conceded(seasons: list[str], dbsession: Session | None = None) -> int:
     """
     Check goals conceded match the opposition's goals scored.
 
@@ -318,14 +318,14 @@ def run_all_checks(seasons: list[str] | None = None) -> None:
     logger.info("Running checks for seasons: %s", seasons)
 
     functions = {
-        "season_num_teams": season_num_teams,
-        "season_num_new_teams": season_num_new_teams,
-        "season_num_fixtures": season_num_fixtures,
+        "season_n_teams": season_n_teams,
+        "season_n_new_teams": season_n_new_teams,
+        "season_n_fixtures": season_n_fixtures,
         "fixture_player_teams": fixture_player_teams,
-        "fixture_num_players": fixture_num_players,
-        "fixture_num_goals": fixture_num_goals,
-        "fixture_num_assists": fixture_num_assists,
-        "fixture_num_conceded": fixture_num_conceded,
+        "fixture_n_players": fixture_n_players,
+        "fixture_n_goals": fixture_n_goals,
+        "fixture_n_assists": fixture_n_assists,
+        "fixture_n_conceded": fixture_n_conceded,
     }
     results = {name: fn(seasons) for name, fn in functions.items()}
 

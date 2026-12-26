@@ -45,3 +45,9 @@ def test_chips_are_not_available_again_if_played_since_once_from():
         Chip.WILDCARD,
     )
     assert chips_used_up([(17, Chip.WILDCARD)], 20, "2526", once_from=18) == ()
+
+
+def test_free_hits_can_not_be_consecutive():
+    played = [(19, Chip.FREE_HIT)]
+    assert chips_used_up(played, 20, "2526") == (Chip.FREE_HIT,)
+    assert chips_used_up(played, 21, "2526") == ()

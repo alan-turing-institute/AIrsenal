@@ -20,9 +20,9 @@ MIN_PLAYED_FRACTION = 1e-6
 class NumpyroPlayerConfig:
     """Settings for the MCMC player model."""
 
-    num_warmup: int = 500
-    num_samples: int = 2000
-    num_chains: int = 1
+    n_warmup: int = 500
+    n_samples: int = 2000
+    n_chains: int = 1
     random_state: int = 42
 
 
@@ -92,9 +92,9 @@ class NumpyroPlayerModel:
         kernel = NUTS(self._model)
         mcmc = MCMC(
             kernel,
-            num_warmup=self.config.num_warmup,
-            num_samples=self.config.num_samples,
-            num_chains=self.config.num_chains,
+            num_warmup=self.config.n_warmup,
+            num_samples=self.config.n_samples,
+            num_chains=self.config.n_chains,
             progress_bar=True,
         )
         rng_key, _ = random.split(random.PRNGKey(self.config.random_state))

@@ -1,5 +1,3 @@
-from importlib import import_module
-
 import pytest
 import typer
 from typer.testing import CliRunner
@@ -9,35 +7,6 @@ from airsenal.cli.main import app
 # Use a wide terminal, so that Rich doesn't split long option names over two lines in
 # the help output.
 runner = CliRunner(env={"COLUMNS": "200"})
-
-
-def test_run_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["run", "--help"])
-
-    assert result.exit_code == 0
-    assert "Run the full AIrsenal pipeline." in result.stdout
-    assert "--n-gameweeks" in result.stdout
-
-
-def test_db_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["db", "--help"])
-
-    assert result.exit_code == 0
-    assert "create" in result.stdout
-    assert "update" in result.stdout
-
-
-def test_db_clean_help():
-    result = runner.invoke(app, ["db", "clean", "--help"])
-
-    assert result.exit_code == 0
-    assert "--all" in result.stdout
-    assert "--my-transactions" in result.stdout
-    assert "--yes" in result.stdout
 
 
 @pytest.fixture
@@ -91,7 +60,10 @@ def test_db_clean_without_a_default_team(clean_calls, monkeypatch):
 
     result = runner.invoke(app, ["db", "clean"], input="y\n")
 
-    prompt = "all predictions, transfer suggestions, and every transaction. Continue?"
+    prompt = (
+        "all predictions, optimization runs, transfer suggestions, and every "
+        "transaction. Continue?"
+    )
     assert prompt in _flatten(result.stdout)
     assert clean_calls == [("generated data", None)]
 
@@ -117,75 +89,6 @@ def test_db_clean_asks_for_confirmation(clean_calls, options, prompt):
     assert len(clean_calls) == 1
 
 
-def test_predict_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["predict", "--help"])
-
-    assert result.exit_code == 0
-    assert "Predict player scores for a gameweek range." in result.stdout
-    assert "--team-model" in result.stdout
-
-
-def test_optimize_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["optimize", "--help"])
-
-    assert result.exit_code == 0
-    assert "transfers" in result.stdout
-    assert "squad" in result.stdout
-
-
-def test_env_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["env", "--help"])
-
-    assert result.exit_code == 0
-    assert "delete" in result.stdout
-    assert "names" in result.stdout
-
-
-def test_apply_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["apply", "--help"])
-
-    assert result.exit_code == 0
-    assert "transfers" in result.stdout
-    assert "lineup" in result.stdout
-
-
-def test_dump_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["dump", "--help"])
-
-    assert result.exit_code == 0
-    assert "transfermarkt" in result.stdout
-    assert "attributes" in result.stdout
-
-
-def test_replay_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["replay", "--help"])
-
-    assert result.exit_code == 0
-    assert "Replay a historical FPL season." in result.stdout
-    assert "--resume" in result.stdout
-
-
-def test_plot_help():
-    runner = CliRunner()
-
-    result = runner.invoke(app, ["plot", "--help"])
-
-    assert result.exit_code == 0
-    assert "Plot a mini-league metric by gameweek." in result.stdout
-
-
 class TestModelSelection:
     """Models and optimizers can be chosen with these options."""
 
@@ -201,10 +104,10 @@ class TestModelSelection:
             (["replay"], "--player-model"),
             (["replay"], "--team-model"),
             (["replay"], "--epsilon"),
-            (["optimize", "squad"], "--num-generations"),
+            (["optimize", "squad"], "--n-generations"),
             (["optimize", "squad"], "--population-size"),
             (["optimize", "transfers"], "--save-plans"),
-            (["optimize", "transfers"], "--num-iterations"),
+            (["optimize", "transfers"], "--n-iterations"),
         ],
     )
     def test_option_is_offered(self, command, option):
@@ -228,8 +131,12 @@ ALL_COMMANDS = [
     ["apply", "lineup"],
     ["env", "get"],
     ["env", "set"],
+    ["env", "delete"],
     ["env", "names"],
+    ["dump", "api"],
+    ["dump", "db"],
     ["dump", "transfermarkt"],
+    ["dump", "attributes"],
 ]
 
 
@@ -278,12 +185,6 @@ class TestFlagSpelling:
         assert "--apply-transfers" in text
         assert "--yes" in text
 
-    def test_is_replay_is_not_an_option(self):
-        """`is_replay` is only used internally by `replay`."""
-        for command in (["optimize", "transfers"], ["optimize", "squad"]):
-            text = _flatten(runner.invoke(app, [*command, "--help"]).stdout)
-            assert "--is-replay" not in text
-
 
 class TestUserFacingSettings:
     """There are flags for settings that users may want to change."""
@@ -298,6 +199,8 @@ class TestUserFacingSettings:
             (["run"], "--gameweek-start"),
             (["predict"], "--no-def-con"),
             (["replay"], "--wildcard-gameweek"),
+            (["replay"], "--resume"),
+            (["run"], "--n-gameweeks"),
             (["run"], "--each-chip-once"),
             (["optimize", "transfers"], "--each-chip-once"),
             (["replay"], "--each-chip-once"),
@@ -310,14 +213,10 @@ class TestUserFacingSettings:
 
 
 @pytest.mark.parametrize(
-    ("module", "command"),
-    [
-        ("optimize", ["optimize", "transfers"]),
-        ("run", ["run"]),
-        ("replay", ["replay", "--season", "2425"]),
-    ],
+    "command",
+    [["optimize", "transfers"], ["run"], ["replay", "--season", "2425"]],
 )
-def test_each_chip_once_is_passed_to_pipeline(monkeypatch, module, command):
+def test_each_chip_once_is_passed_to_pipeline(monkeypatch, command):
     """It is off by default, so a chip can be played in both halves of the season."""
     built = []
 
@@ -325,9 +224,7 @@ def test_each_chip_once_is_passed_to_pipeline(monkeypatch, module, command):
         built.append(components["constraints"])
         raise typer.Exit
 
-    monkeypatch.setattr(
-        import_module(f"airsenal.cli.{module}"), "AIrsenalPipeline", pipeline
-    )
+    monkeypatch.setattr("airsenal.cli._components.AIrsenalPipeline", pipeline)
     runner.invoke(app, command)
     runner.invoke(app, [*command, "--each-chip-once"])
 

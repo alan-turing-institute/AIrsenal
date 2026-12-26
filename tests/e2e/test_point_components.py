@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from airsenal.db.models import PlayerPrediction
 from airsenal.game.enums import Position
+from airsenal.prediction.minutes_models import build_minutes_model
 from airsenal.prediction.player_models import build_player_model
 from airsenal.prediction.point_components import (
     POINT_COMPONENTS,
@@ -20,8 +21,8 @@ from airsenal.prediction.point_components import (
     build_point_component,
 )
 from airsenal.prediction.points_models import ComponentPointsModel
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.protocols import ComponentRequest
-from airsenal.prediction.run import make_predictedscore_table
 from airsenal.prediction.team_models import build_team_model
 from tests.e2e.conftest import FUTURE_GAMEWEEKS, PAST_SEASONS, SEASON
 
@@ -90,12 +91,13 @@ def test_custom_component_can_be_used(pipeline_db):
     So you can define your own in a notebook, for example.
     """
     component = DoubleAppearance()
-    tag = make_predictedscore_table(
+    tag = predict_points(
         gameweeks=FUTURE_GAMEWEEKS[:1],
         season=SEASON,
         points_model=ComponentPointsModel(
             team_model=build_team_model("constant"),
             player_model=build_player_model("constant"),
+            minutes_model=build_minutes_model("recent"),
             components=[component],
         ),
         dbsession=pipeline_db,
@@ -105,7 +107,8 @@ def test_custom_component_can_be_used(pipeline_db):
         select(PlayerPrediction.predicted_points).where(PlayerPrediction.tag == tag)
     ).all()
     assert points
-    # there are no other components, so everyone who plays gets two points
+    # There are no other components, so everyone who plays gets two points. The
+    # `weighted` minutes model would give a chance of playing in between 0 and 1.
     assert set(points) <= {0.0, 2.0}
     assert 2.0 in set(points)
 
@@ -122,7 +125,7 @@ def test_disabled_component_is_not_in_total(pipeline_db):
         ("all", PointsConfig()),
         ("no_bonus", PointsConfig(bonus=False)),
     ):
-        tags[label] = make_predictedscore_table(
+        tags[label] = predict_points(
             gameweeks=FUTURE_GAMEWEEKS[:1],
             season=SEASON,
             points_model=ComponentPointsModel(

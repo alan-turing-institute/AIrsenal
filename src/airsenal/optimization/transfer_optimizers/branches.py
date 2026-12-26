@@ -270,7 +270,7 @@ def count_tree_nodes(
         for level in _tree_levels(
             len(request.gameweeks),
             request.gameweeks[0],
-            request.num_free_transfers,
+            request.n_free_transfers,
             constraints.max_total_hit,
             constraints.allow_unused_transfers,
             constraints.max_opt_transfers,

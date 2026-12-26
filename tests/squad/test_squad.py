@@ -1,12 +1,9 @@
 """Tests for the Squad class: adding and removing players, and its constraints."""
 
-import logging
-
 import pytest
 
 from airsenal.game.season import CURRENT_SEASON
 from airsenal.squad.lineup import order_substitutes
-from airsenal.squad.pricing import selling_price_from_api
 from airsenal.squad.squad import Squad
 from tests.conftest import session_scope
 
@@ -95,10 +92,10 @@ def test_remove_player(fill_players):
         t = Squad(season=TEST_SEASON)
         t.add_player(1, dbsession=ts)
         assert len(t.players) == 1
-        assert t.num_position["GKP"] == 1
-        t.remove_player(1, use_api=False, dbsession=ts)
+        assert t.n_per_position["GKP"] == 1
+        t.remove_player(1, dbsession=ts)
         assert len(t.players) == 0
-        assert t.num_position["GKP"] == 0
+        assert t.n_per_position["GKP"] == 0
         assert t.budget == 1000
 
 
@@ -204,7 +201,7 @@ def test_get_expected_points():
     ]
 
     t.players = players
-    t.num_position = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
+    t.n_per_position = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 
     # no chips
     assert t.get_expected_points(0, 0) == 26
@@ -212,77 +209,3 @@ def test_get_expected_points():
     assert t.get_expected_points(0, 0, bench_boost=True) == 30
     # triple captain
     assert t.get_expected_points(0, 0, triple_captain=True) == 29
-
-
-class _Recorder(logging.Handler):
-    """Collect log records rather than printing them."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.records: list[logging.LogRecord] = []
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.records.append(record)
-
-
-@pytest.fixture
-def squad_logs():
-    """All the log records from pricing.py."""
-    logger = logging.getLogger("airsenal.squad.pricing")
-    handler = _Recorder()
-    original_level = logger.level
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
-    try:
-        yield handler.records
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(original_level)
-
-
-class FakeFetcher:
-    """A fake FPLDataFetcher that returns the given picks."""
-
-    def __init__(self, picks=None, error=None):
-        self.picks = picks if picks is not None else {}
-        self.error = error
-
-    def get_current_picks(self, fpl_team_id=None):  # noqa: ARG002
-        if self.error is not None:
-            raise self.error
-        return self.picks
-
-
-def test_selling_price_from_api_picks(squad_logs):
-    fetcher = FakeFetcher(picks={7: {"element": 7, "selling_price": 62}})
-
-    assert selling_price_from_api(7, "Owned Player", fetcher=fetcher) == 62
-    assert squad_logs == []
-
-
-def test_no_selling_price_for_player_not_in_squad(squad_logs):
-    """
-    There is no selling price or warning for players the entry doesn't have.
-
-    The optimizer calculates prices for squads that are different to the entry's current
-    one, such as on a wildcard. So this is expected, and the price is None.
-    """
-    fetcher = FakeFetcher(picks={7: {"element": 7, "selling_price": 62}})
-
-    assert selling_price_from_api(999, "Unowned Player", fetcher=fetcher) is None
-    assert [record.levelno for record in squad_logs] == [logging.DEBUG]
-
-
-def test_selling_price_warns_if_api_fails(squad_logs):
-    """There is a warning if the selling price couldn't be checked."""
-    fetcher = FakeFetcher(error=RuntimeError("not logged in"))
-
-    assert selling_price_from_api(7, "Owned Player", fetcher=fetcher) is None
-    assert [record.levelno for record in squad_logs] == [logging.WARNING]
-
-
-def test_selling_price_warns_if_price_is_missing(squad_logs):
-    fetcher = FakeFetcher(picks={7: {"element": 7}})
-
-    assert selling_price_from_api(7, "Owned Player", fetcher=fetcher) is None
-    assert [record.levelno for record in squad_logs] == [logging.WARNING]

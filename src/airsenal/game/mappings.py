@@ -12,6 +12,7 @@ chips_by_api_name = {
     "bboost": Chip.BENCH_BOOST,
     "3xc": Chip.TRIPLE_CAPTAIN,
 }
+api_names_by_chip = {chip: name for name, chip in chips_by_api_name.items()}
 
 alternative_team_names = {
     "ARS": ["1", "Arsenal", "Arsenal FC"],

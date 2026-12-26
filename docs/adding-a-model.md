@@ -7,10 +7,10 @@ AIrsenalPipeline(
     points_model=ComponentPointsModel(
         team_model=build_team_model("xg"),
         player_model=build_player_model("xg"),
-        minutes_model=build_minutes_model("recent"),
+        minutes_model=build_minutes_model("weighted"),
     ),
     transfer_optimizer=TreeSearchOptimizer(),
-    squad_optimizer=GeneticSquadOptimizer(),
+    squad_optimizer=MILPSquadOptimizer(),
     settings=PipelineSettings(...),
 ).run()
 ```
@@ -34,7 +34,7 @@ relevant CLI flags and returns an object.
 | point component | `PointComponent` | `prediction/point_components/__init__.py`, `build_point_component` | none - `PointsConfig` turns the optional ones off |
 | squad optimizer | `SquadOptimizer` | `optimization/squad_optimizers/__init__.py`, `build_squad_optimizer` | `--squad-optimizer` |
 | transfer optimizer | `TransferOptimizer` | `optimization/transfer_optimizers/__init__.py`, `build_transfer_optimizer` | `--transfer-optimizer` |
-| transfer strategy | `TransferStrategy` | `optimization/strategies/__init__.py` | none - chosen by the type of move being searched |
+| transfer strategy | `TransferStrategy` | `optimization/transfer_strategies/__init__.py` | none - chosen by the type of move being searched |
 
 The protocols are defined in `prediction/protocols.py` and `optimization/protocols.py`,
 and each one only requires the methods that do the work.
@@ -44,7 +44,7 @@ The four fitted components can be switched off with `--no-bonus`, `--no-cards`,
 `--no-saves` and `--no-def-con`, which set `PointsConfig`. Appearance, attacking and
 defending points are always predicted, since without them there isn't much of a score
 left. To predict with a component of your own, pass it to
-`make_predictedscore_table(components=[...])`; `tests/e2e/test_point_components.py`
+`predict_points(components=[...])`; `tests/e2e/test_point_components.py`
 has a worked example.
 
 `--team-model`, `--player-model`, `--minutes-model` and `--epsilon` only apply to
@@ -275,7 +275,7 @@ hyperparameters worth tuning, add it there as well as to `PLAYER_MODELS`.
 
 ## Is it any better?
 
-Adding a model is half the job. The other half is `prediction/evaluation.py`. Its
+Adding a model is half the job. The other half is `prediction/evaluation/`. Its
 scoring functions are typed against the protocols, so a model that isn't in any table
 is scored in the same way as the built-in ones.
 
@@ -339,7 +339,8 @@ The other functions:
   model that doesn't give probabilities. Unlike the others it writes to the database,
   with tags starting `Backtest_<season>_GW<gameweek>_`, so run it on a copy.
 - **`backtest_minutes_model`** scores a minutes model, both in minutes and in the
-  minutes bands the scoring rules use (0, 1-59, 60+).
+  probability of playing 0, 1-59, 60-79 or 80+ minutes. `tools/tune_minutes_model.py`
+  uses it to compare settings.
 
 What each score can and can't tell you:
 
@@ -389,14 +390,12 @@ Each run writes a JSON file with `total_points`, `total_points_hit` and
 them in Python.
 
 Replay also accepts the optimizer flags (`--transfer-optimizer`, `--max-expansions`,
-`--num-iterations`, `--num-generations`, `--population-size`, `--num-free-transfers`),
+`--n-iterations`, `--n-generations`, `--population-size`, `--n-free-transfers`),
 so changes to the search can be measured in the same way as changes to a model.
 
 The default transfer optimizer, `auto`, searches the whole plan tree when it is small
 and uses MCTS once the tree has more than twice as many nodes as the MCTS budget
 (`--max-expansions`), which is about from a six-gameweek window on. To compare the
-two searches on the same window, name each with `--transfer-optimizer`. A replay's
-first squad is built from scratch by the genetic algorithm, so two replays start
-from different squads. To compare searches, resume both from the same squad with
-`--resume --gameweek-start 2`, each on a copy of a database that holds only that
-replay's first-gameweek transactions.
+two searches on the same window, name each with `--transfer-optimizer`. Replays with the
+same predictions start from the same squad, so any difference is due to the search. This
+isn't true with `--squad-optimizer genetic`, as it is random.

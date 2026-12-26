@@ -14,32 +14,21 @@ from airsenal.optimization.protocols import (
     TransferRequest,
     strategy_total,
 )
-from airsenal.optimization.strategies import (
+from airsenal.optimization.transfer_strategies import (
     DEFAULT_STRATEGIES,
     TRANSFER_STRATEGIES,
     StrategySet,
 )
 
 
-def test_transfer_strategies():
-    assert sorted(TRANSFER_STRATEGIES) == [
-        "double",
-        "full_squad",
-        "genetic",
-        "none",
-        "random",
-        "single",
-    ]
-
-
 @pytest.mark.parametrize("name", sorted(TRANSFER_STRATEGIES))
-def test_every_strategy_has_num_increments(name):
+def test_every_strategy_has_n_increments(name):
     """
-    Every strategy must have `num_increments`, although it isn't in the protocol.
+    Every strategy must have `n_increments`, although it isn't in the protocol.
 
     tests/test_component_tables.py checks for the methods in the protocol.
     """
-    assert callable(TRANSFER_STRATEGIES[name]().num_increments)
+    assert callable(TRANSFER_STRATEGIES[name]().n_increments)
 
 
 def test_unknown_strategy_lists_valid_names():
@@ -100,7 +89,7 @@ def test_none_strategy_keeps_squad_and_updates_progress():
     plan = DEFAULT_STRATEGIES.create(request.move).propose(request)
     assert plan == Proposal(squad, [], [])
     # there is one step per squad considered, and this strategy only considers one
-    assert steps == DEFAULT_STRATEGIES.create(request.move).num_increments(request)
+    assert steps == DEFAULT_STRATEGIES.create(request.move).n_increments(request)
 
 
 @pytest.mark.parametrize(
@@ -133,13 +122,13 @@ def test_request_chip_gameweeks(chip, bench_boost, triple_captain):
         (GameweekMove(1), 15),
         (GameweekMove(2), 105),
         (GameweekMove(3), 100),
-        (GameweekMove(chip=Chip.WILDCARD), 100),
-        (GameweekMove(chip=Chip.FREE_HIT), 100),
+        (GameweekMove(chip=Chip.WILDCARD), 1),
+        (GameweekMove(chip=Chip.FREE_HIT), 1),
         (GameweekMove(1, Chip.BENCH_BOOST), 15),
         (GameweekMove(2, Chip.TRIPLE_CAPTAIN), 105),
     ],
 )
-def test_num_increments(move, expected):
+def test_n_increments(move, expected):
     """
     Strategies can calculate how many squads they will consider for a request.
 
@@ -152,6 +141,6 @@ def test_num_increments(move, expected):
         gameweeks=[3, 4],
         root_gameweek=3,
         season="2526",
-        num_iterations=100,
+        n_iterations=100,
     )
     assert strategy_total(DEFAULT_STRATEGIES.create(move), request) == expected

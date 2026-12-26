@@ -1,11 +1,10 @@
 """Fill the "player_attributes" table from this season's API and past seasons' files."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import dateparser
-import regex as re
 from sqlalchemy import select
 from sqlalchemy.orm.session import Session
 
@@ -31,6 +30,7 @@ from airsenal.db.queries.teams import get_team_name
 from airsenal.db.session import get_session
 from airsenal.game.enums import Position
 from airsenal.game.mappings import positions
+from airsenal.game.player_news import find_return_date
 from airsenal.game.season import CURRENT_SEASON, default_seasons, sort_seasons
 from airsenal.ingest.absences import get_availability_from_absences
 from airsenal.ingest.attributes_history import (
@@ -42,25 +42,33 @@ from airsenal.remote.fpl_api import get_fetcher
 
 logger = get_logger(__name__)
 
+# How long the news can still give an old return date before it must mean next year.
+# FPL took up to 11 days to update it in 2526 and 2627. Some long-term injuries do have
+# dates next year, first given at least 26 days after the same date this year.
+MAX_DAYS_OVERDUE = 14
+
 
 def parse_return_date(news: str) -> datetime | None:
     """
     The date a player's FPL API news text says they are due back, if it gives one.
 
+    The news doesn't have the year, so this is the next time the date occurs, unless it
+    was in the last `MAX_DAYS_OVERDUE` days.
+
     Raises:
         ValueError: The news gives a date that cannot be parsed.
     """
-    search_results = re.search(
-        "(Expected back|Suspended until)[\\s]+([\\d]+[\\s][\\w]{3})", news
-    )
-    if not search_results:
+    return_str = find_return_date(news)
+    if return_str is None:
         return None
 
-    return_str = search_results.groups()[1]
-    # return_str should be a day and month string (without year)
-
-    # create a date in the future from the day and month string
-    return_date = dateparser.parse(return_str, settings={"PREFER_DATES_FROM": "future"})
+    return_date = dateparser.parse(
+        return_str,
+        settings={
+            "PREFER_DATES_FROM": "future",
+            "RELATIVE_BASE": datetime.now() - timedelta(days=MAX_DAYS_OVERDUE + 1),
+        },
+    )
     if not return_date:
         msg = f"Failed to parse date from string '{return_str}'"
         raise ValueError(msg)

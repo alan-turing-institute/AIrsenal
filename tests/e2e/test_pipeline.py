@@ -22,13 +22,13 @@ from airsenal.optimization.squad_optimizers.genetic_algorithm import (
     make_new_squad,
 )
 from airsenal.optimization.squad_score import SquadScoringConfig
-from airsenal.optimization.strategies import DEFAULT_STRATEGIES
 from airsenal.optimization.transfer_optimizers.branches import make_best_transfers
+from airsenal.optimization.transfer_strategies import DEFAULT_STRATEGIES
 from airsenal.prediction.player_models import (
     build_player_model,
 )
 from airsenal.prediction.points_models import ComponentPointsModel
-from airsenal.prediction.run import make_predictedscore_table
+from airsenal.prediction.predict import predict_points
 from airsenal.prediction.team_models import (
     build_team_model,
 )
@@ -53,7 +53,7 @@ def test_database_is_populated(pipeline_db):
 @pytest.fixture(scope="module")
 def prediction_tag(pipeline_db):
     """Run the predictions once, and return their tag."""
-    return make_predictedscore_table(
+    return predict_points(
         gameweeks=FUTURE_GAMEWEEKS,
         season=SEASON,
         points_model=ComponentPointsModel(
@@ -120,7 +120,7 @@ def squad(pipeline_db, prediction_tag):
         season=SEASON,
         scoring=SquadScoringConfig(budget=BUDGET, sub_weights=SubWeights()),
         ga_config=GeneticAlgorithmConfig(
-            population_size=20, generations=5, random_state=0, verbose=False
+            population_size=20, n_generations=5, random_state=0, verbose=False
         ),
         dbsession=pipeline_db,
     )
@@ -161,7 +161,7 @@ def test_squad_has_no_duplicates(squad):
 # tests/optimization/ and test_transfer_search.py.
 
 
-def _request(move, squad, prediction_tag, num_iterations=100):
+def _request(move, squad, prediction_tag, n_iterations=100):
     return TransferRequest(
         move=move,
         squad=squad,
@@ -169,7 +169,7 @@ def _request(move, squad, prediction_tag, num_iterations=100):
         gameweeks=FUTURE_GAMEWEEKS[:2],
         root_gameweek=FUTURE_GAMEWEEKS[0],
         season=SEASON,
-        num_iterations=num_iterations,
+        n_iterations=n_iterations,
     )
 
 

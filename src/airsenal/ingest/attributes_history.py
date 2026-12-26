@@ -9,7 +9,6 @@ FPL API said about each player on each day. This module reads that file, for use
 """
 
 import datetime
-import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -17,12 +16,10 @@ from typing import Any
 
 import pandas as pd
 
-from airsenal.core.data_files import data_file
 from airsenal.core.logging import get_logger
 from airsenal.db.models import Player
-from airsenal.game.season import CURRENT_SEASON, season_str_to_year
-from airsenal.remote.download import download_with_resume
-from airsenal.remote.errors import RemoteError
+from airsenal.game.season import season_str_to_year
+from airsenal.ingest.daily_history import load_daily_history
 
 logger = get_logger(__name__)
 
@@ -43,11 +40,6 @@ ATTRIBUTES_HISTORY_COLUMNS = (
     "news",
     "chance_of_playing_next_round",
     "return_gameweek",
-)
-
-_ATTRIBUTES_HISTORY_URL = (
-    "https://raw.githubusercontent.com/alan-turing-institute/AIrsenal/refs/"
-    "heads/main/src/airsenal/data/player_attributes_history_{season}.csv"
 )
 
 
@@ -73,59 +65,16 @@ def _read_history_csv(path: Path | str) -> pd.DataFrame:
     return df_attributes
 
 
-def _load_packaged(season: str) -> pd.DataFrame | None:
-    path = data_file(f"player_attributes_history_{season}.csv")
-    if not path.is_file():
-        logger.info("No packaged attributes history at %s", path)
-        return None
-    return _read_history_csv(path)
-
-
-def _load_downloaded(season: str) -> pd.DataFrame | None:
-    url = _ATTRIBUTES_HISTORY_URL.format(season=season)
-    try:
-        with tempfile.TemporaryDirectory(prefix="airsenal_attrs_") as tmpdir:
-            tmp_csv = Path(tmpdir) / f"player_attributes_history_{season}.csv"
-            download_with_resume(url=url, dest=tmp_csv)
-            return _read_history_csv(tmp_csv)
-    except RemoteError:
-        logger.info("Not found at %s", url)
-        return None
-
-
 @lru_cache(maxsize=4)
 def load_attributes_history(season: str) -> pd.DataFrame | None:
-    """
-    The per-day attributes history for a season, or None if there is none.
-
-    For past seasons this uses the packaged file if there is one, and otherwise
-    downloads it. The current season's file is updated every day, so this tries to
-    download the latest version first, and uses the packaged one if that fails.
-    """
+    """The per-day attributes history for a season, or None if there is none."""
     if not has_attributes_history(season):
         logger.info(
             "Player attributes history not available before %s season, skipping",
             ATTRIBUTES_HISTORY_FIRST_SEASON,
         )
         return None
-
-    logger.info("Loading player attributes history for season %s", season)
-    sources = (
-        (_load_downloaded, _load_packaged)
-        if season == CURRENT_SEASON
-        else (_load_packaged, _load_downloaded)
-    )
-    for source in sources:
-        df_attributes = source(season)
-        if df_attributes is not None:
-            return df_attributes
-
-    logger.warning(
-        "Could not load player attributes history for season %s from any known "
-        "location",
-        season,
-    )
-    return None
+    return load_daily_history("player_attributes_history", season, _read_history_csv)
 
 
 def _as_news(value: Any) -> str | None:

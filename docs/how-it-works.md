@@ -42,8 +42,13 @@ The schema is defined with `sqlalchemy` in `airsenal.db.models`.
   Managers are included too, with position `MNG`, but AIrsenal doesn't model them.
   Code that reads a position checks `Position.is_modelled`, so managers are left out of
   the data the models are fitted to and are not given predictions.
-- **PlayerRisk** — gameweeks the FPL API says in advance that a player will miss (its
-  `scout_risks`), such as a loanee who can't face their parent club. Current season only.
+- **PlayerRisk** — things known in advance that will, or might, make a player miss a
+  gameweek. For the current season these are the FPL API's `scout_risks`, such as a loanee
+  who can't face their parent club. The API removes them after the gameweek, so they are
+  also saved every day (`player_risks_history_yyyy.csv`, from gameweek 17 of 2627), and
+  the last ones saved before the deadline are used for past gameweeks. Before that, loan
+  restrictions are from the packaged absences, as are international tournaments in every
+  past season.
 - **PlayerScore** — per-match stats: points, goals, goals conceded, assists, bonus,
   minutes and others, including the expected goals and assists the FPL API has recorded
   since 2223, and whether the player started (`starts`) since 2526. Both xG models get a team's expected goals by summing its players' values.
@@ -67,7 +72,10 @@ The schema is defined with `sqlalchemy` in `airsenal.db.models`.
   wildcard or free hit keeps the count where it was: you keep the free transfers you
   had, but don't gain one for that gameweek.
 - **PlayerPrediction** — predicted points per player per fixture from a prediction run.
-- **TransferSuggestion** — recommended transfers from an optimisation run.
+- **OptimizationRun** — one row per optimisation run, including runs that recommend no
+  transfers. `airsenal apply` only uses the latest run for your team.
+- **TransferSuggestion** — recommended transfers from an optimisation run, with one row
+  per player bought or sold. They have the same `timestamp` as their run.
 
 ### Interacting with the FPL API
 
@@ -122,25 +130,31 @@ Each model is its own module, and implements one of the protocols in
 
 ### How predicted points are calculated
 
-First, the team model, player model and any point components that need fitting are
-fitted using the data available at the first gameweek being predicted. The team model
+First, the team model, player model, minutes model and any point components that need
+fitting are fitted using the data available at the first gameweek being predicted. The team model
 then predicts goal probabilities for every fixture in the gameweeks being predicted.
 
 **Minutes and availability**
 
-The default minutes model is `RecentMinutesModel` in
-`airsenal.prediction.minutes_models`. It takes the minutes a player played in their
-last few matches (one per gameweek being predicted, and at least three) and treats
-each as equally likely. If a player hasn't played that many matches this season, the
-gap is filled with their average minutes last season for the team they're at now. Points are predicted for each of those minutes values and averaged, so a
-player who played 0, 70 and 90 minutes gets three predictions. In each one, the
-probability of scoring, assisting or conceding is scaled by the fraction of the match
-the player is assumed to play.
+The minutes models are in `airsenal.prediction.minutes_models`. Each gives some possible
+numbers of minutes for a player, and the probability of each. Points are predicted for
+each of them and averaged. In each one, the probability of scoring, assisting or
+conceding is scaled by the fraction of the match the player is assumed to play.
 
-A player with a 50% or lower chance of playing (`Player.is_injured_or_suspended()` in
-`airsenal.db.models`, used by `is_absent` in `airsenal.prediction.minutes`) is
-predicted to play zero minutes, and so to score 0 points. This is the only availability
-check, and it works the same way for every season because `PlayerAttributes` always has
+- The default, `weighted`, uses a player's last 20 matches, with more weight on recent
+  ones, and their price if they have few matches. It also predicts the chance that a
+  player with an injury or suspension will be available, from what happened to players
+  with similar news in the past. See [minutes-models.md](minutes-models.md).
+- `recent` treats a player's last few matches (one per gameweek being predicted, and at
+  least three) as equally likely. If they haven't played that many this season, the gap
+  is filled with their average minutes last season for the team they're at now. A player
+  with a 50% or lower chance of playing (`Player.is_injured_or_suspended()` in
+  `airsenal.db.models`, used by `is_absent` in `airsenal.prediction.minutes`) gets zero
+  minutes until they are expected back.
+
+Both also use the absences known in advance in the `PlayerRisk` table.
+
+Availability works the same way for every season, because `PlayerAttributes` always has
 the availability columns:
 
 - For the gameweek being predicted, availability comes from the FPL API.
@@ -149,11 +163,10 @@ the availability columns:
   match. Where the history doesn't cover a season or gameweek, it falls back to the
   absences scraped from Transfermarkt (`absences_yyyy.csv`).
 
-Two gameweeks are involved in the check: the gameweek the prediction is made in, and
-the gameweek of the fixture. A player is only predicted 0 points if they were already
-unavailable at the first and not expected back by the second. An injury that happened
-later hadn't happened yet when the prediction was made, so a replay of a past season
-must not use it. Storing availability against the gameweek it was reported in is what
+Two gameweeks are involved: the gameweek the prediction is made in, and the gameweek of
+the fixture. Only what was known at the first is used. An injury that happened later
+hadn't happened yet when the prediction was made, so a replay of a past season must not
+use it. Storing availability against the gameweek it was reported in is what
 makes this possible. A low chance of playing with no return gameweek means the player
 is out indefinitely, which is how the FPL API uses it.
 
