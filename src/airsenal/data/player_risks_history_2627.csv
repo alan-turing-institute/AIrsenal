@@ -140,3 +140,50 @@ timestamp,season,gameweek,player_id,opta_code,player,property,risk_gameweek
 2026-12-25T09:14:21.335745,2627,17,578,p465920,Mykhailo Mudryk,loan_ineligible,35
 2026-12-25T09:14:21.335745,2627,17,501,p135720,Kevin Danso,loan_ineligible,23
 2026-12-25T09:14:21.335745,2627,17,551,p536661,Nilson Angulo,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,45,p122806,John McGinn,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,52,p653481,Alysson Edward Franco da Rocha dos Santos,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,54,p448089,Joao Gomes,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,160,p493105,Alejandro Garnacho Ferreyra,loan_ineligible,27
+2026-12-26T09:12:48.931337,2627,17,61,p494521,Adrien Truffert,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,64,p54469,Adam Smith,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,68,p201658,Marcus Tavernier,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,73,p200785,Tyler Adams,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,75,p158499,Ryan Christie,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,566,p483067,António João Pereira de Albuquerque Tavares da Silva,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,98,p204580,Vitaly Janelt,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,106,p502500,Igor Thiago Nascimento Rodrigues,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,115,p465730,Maxim De Cuyper,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,124,p60307,Pascal Groß,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,156,p247632,Pedro Lomba Neto,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,575,p661888,Caleb Yirenkyi,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,656,p566213,Stephen Mfuni,loan_ineligible,29
+2026-12-26T09:12:48.931337,2627,17,42,p485337,Evann Guessand,loan_ineligible,34
+2026-12-26T09:12:48.931337,2627,17,153,p220362,Axel Disasi,loan_ineligible,20
+2026-12-26T09:12:48.931337,2627,17,214,p209400,Daichi Kamada,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,588,p570794,Anan Khalaili,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,233,p224967,Vitalii Mykolenko,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,238,p114283,Jack Grealish,loan_ineligible,18
+2026-12-26T09:12:48.931337,2627,17,238,p114283,Jack Grealish,loan_ineligible,28
+2026-12-26T09:12:48.931337,2627,17,244,p609873,Harrison Armstrong,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,277,p108416,John Egan,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,586,p606930,Nobel Mendy,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,589,p469266,Lucas Gourna-Douath,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,638,p496181,Brooke Norton-Cuffy,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,259,p219924,Issa Diop,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,267,p212314,Saša Lukić,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,591,p474120,Julio Enciso,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,339,p180135,Sean Longstaff,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,358,p544877,Milos Kerkez,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,627,p482616,Bradley Barcola,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,162,p532605,Andrey Nascimento dos Santos,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,405,p465694,Nico González Iglesias,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,448,p78916,Dan Burn,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,456,p232653,Jacob Ramsey,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,486,p432714,James McAtee,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,401,p438234,Omar Marmoush,loan_ineligible,19
+2026-12-26T09:12:48.931337,2627,17,401,p438234,Omar Marmoush,loan_ineligible,25
+2026-12-26T09:12:48.931337,2627,17,503,p491279,Micky van de Ven,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,525,p551226,Mateus Fernandes,suspension_risk,
+2026-12-26T09:12:48.931337,2627,17,578,p465920,Mykhailo Mudryk,loan_ineligible,35
+2026-12-26T09:12:48.931337,2627,17,501,p135720,Kevin Danso,loan_ineligible,23
+2026-12-26T09:12:48.931337,2627,17,551,p536661,Nilson Angulo,suspension_risk,
