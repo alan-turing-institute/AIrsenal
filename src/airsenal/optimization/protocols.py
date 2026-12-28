@@ -166,6 +166,10 @@ class SquadRequest:
     # root gameweek, so prices are consistent with the rest of the plan.
     root_gameweek: int | None = None
     scoring: SquadScoringConfig = field(default_factory=SquadScoringConfig)
+    # The squad being replaced, for a wildcard or free hit. Keeping one of its players
+    # uses up their selling price rather than their current price, as they are not sold
+    # and bought again. `scoring.budget` must be its sale value. None for a new squad.
+    base_squad: Squad | None = None
     bench_boost_gameweek: int | None = None
     triple_captain_gameweek: int | None = None
     remove_zero: bool = True

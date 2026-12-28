@@ -173,6 +173,8 @@ def test_full_squad_uses_optimizer_from_request():
     assert proposal.players_out == [2, 3]
     assert len(stub.requests) == 1
     assert stub.requests[0].effort == request.n_iterations
+    # needed to charge the selling price for the players who are kept
+    assert stub.requests[0].base_squad is request.squad
 
 
 def test_request_budget_is_from_scoring_config():

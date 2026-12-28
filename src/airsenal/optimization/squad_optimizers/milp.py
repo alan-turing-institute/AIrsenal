@@ -138,9 +138,10 @@ class MILPSquadOptimizer:
             else min(request.gameweeks)
         )
         players = _candidates(request, root_gameweek)
+        sale_prices = _sale_prices(request, root_gameweek)
         program = _YesNoProgram()
         owned = {player.player_id: program.add_variable() for player in players}
-        _add_squad_rules(program, request, players, owned)
+        _add_squad_rules(program, request, players, owned, sale_prices)
         for gameweek in request.gameweeks:
             _add_lineup(program, request, players, owned, gameweek, root_gameweek)
 
@@ -166,16 +167,55 @@ class MILPSquadOptimizer:
             msg = f"The squad solver failed: {result.message}"
             raise RuntimeError(msg)
 
-        squad = Squad(budget=request.scoring.budget, season=request.season)
-        for player in players:
-            # the solver's values can be very slightly different from 0 and 1
-            if result.x[owned[player.player_id]] > 0.5 and not squad.add_player(
-                copy.copy(player), gameweek=root_gameweek
-            ):
-                msg = f"The solver chose an illegal squad: could not add {player}"
-                raise RuntimeError(msg)
+        # the solver's values can be very slightly different from 0 and 1
+        chosen = [p for p in players if result.x[owned[p.player_id]] > 0.5]
+        squad = _build_squad(request, chosen, sale_prices, root_gameweek)
         request.advance_progress(-result.fun)
         return squad
+
+
+def _sale_prices(request: SquadRequest, root_gameweek: int) -> dict[int, int]:
+    """The selling price of each player in the squad being replaced, if there is one."""
+    if request.base_squad is None:
+        return {}
+    return {
+        player.player_id: request.base_squad.get_sell_price_for_player(
+            player, gameweek=root_gameweek, dbsession=request.dbsession
+        )
+        for player in request.base_squad.players
+    }
+
+
+def _build_squad(
+    request: SquadRequest,
+    chosen: list[SquadPlayer],
+    sale_prices: dict[int, int],
+    root_gameweek: int,
+) -> Squad:
+    """
+    The squad of `chosen` players.
+
+    Players kept from `request.base_squad` are not sold and bought again, so their
+    purchase price doesn't change.
+    """
+    if request.base_squad is None:
+        squad = Squad(budget=request.scoring.budget, season=request.season)
+    else:
+        squad = request.base_squad.copy()
+        for player_id in sale_prices.keys() - {p.player_id for p in chosen}:
+            squad.remove_player(
+                player_id,
+                price=sale_prices[player_id],
+                gameweek=root_gameweek,
+                dbsession=request.dbsession,
+            )
+    for player in chosen:
+        if player.player_id not in sale_prices and not squad.add_player(
+            copy.copy(player), gameweek=root_gameweek
+        ):
+            msg = f"The solver chose an illegal squad: could not add {player}"
+            raise RuntimeError(msg)
+    return squad
 
 
 def _candidates(request: SquadRequest, root_gameweek: int) -> list[SquadPlayer]:
@@ -183,8 +223,14 @@ def _candidates(request: SquadRequest, root_gameweek: int) -> list[SquadPlayer]:
     The players to choose from.
 
     If `request.remove_zero` is set, players with no predicted points are left out,
-    unless there would be too few in their position to fill a squad.
+    unless they are in the squad being replaced or there would be too few in their
+    position to fill a squad.
     """
+    base_players = (
+        {p.player_id: p for p in request.base_squad.players}
+        if request.base_squad is not None
+        else {}
+    )
     cache = CandidateCache(root_gameweek, request.season)
     candidates: list[SquadPlayer] = []
     for position, n_needed in TOTAL_PER_POSITION.items():
@@ -195,10 +241,17 @@ def _candidates(request: SquadRequest, root_gameweek: int) -> list[SquadPlayer]:
             dbsession=request.dbsession,
         )
         if request.remove_zero:
-            scoring = [p for p in players if _total_points(p, request) > 0]
+            scoring = [
+                p
+                for p in players
+                if p.player_id in base_players or _total_points(p, request) > 0
+            ]
             if len(scoring) >= n_needed:
                 players = scoring
-        candidates += [cache.get(player) for player in players]
+        candidates += [
+            base_players.get(player.player_id) or cache.get(player)
+            for player in players
+        ]
     return candidates
 
 
@@ -214,8 +267,14 @@ def _add_squad_rules(
     request: SquadRequest,
     players: list[SquadPlayer],
     owned: dict[int, int],
+    sale_prices: dict[int, int],
 ) -> None:
-    """Limit the number of players in each position and club, and their total price."""
+    """
+    Limit the number of players in each position and club, and their total price.
+
+    Args:
+        sale_prices: What it costs to keep each player in the squad being replaced.
+    """
     for position, n_players in TOTAL_PER_POSITION.items():
         in_position = [p for p in players if p.position == position]
         program.limit(
@@ -229,7 +288,10 @@ def _add_squad_rules(
         program.limit(dict.fromkeys(variables, 1), 0, MAX_PLAYERS_PER_CLUB)
 
     program.limit(
-        {owned[p.player_id]: p.purchase_price for p in players},
+        {
+            owned[p.player_id]: sale_prices.get(p.player_id, p.purchase_price)
+            for p in players
+        },
         0,
         request.scoring.budget,
     )

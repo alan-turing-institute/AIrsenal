@@ -48,6 +48,7 @@ class FullSquadStrategy:
                 season=request.season,
                 root_gameweek=request.root_gameweek,
                 scoring=replace(request.scoring, budget=budget),
+                base_squad=request.squad,
                 bench_boost_gameweek=request.bench_boost_gameweek,
                 triple_captain_gameweek=request.triple_captain_gameweek,
                 effort=request.n_iterations,
