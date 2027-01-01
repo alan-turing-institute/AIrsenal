@@ -37,7 +37,7 @@ repos:
       - id: ty
 
   - repo: https://github.com/seddonym/import-linter
-    rev: v2.15
+    rev: v2.18
     hooks:
       - id: import-linter
         entry: uv run lint-imports
