@@ -12,10 +12,12 @@ import pytest
 from airsenal.prediction.point_components import (
     BonusComponent,
     CardComponent,
+    DefConComponent,
     SaveComponent,
     get_attacking_points,
     get_defending_points,
 )
+from airsenal.prediction.point_components.empirical_bayes import FittedMeans
 from airsenal.prediction.protocols import ComponentRequest
 
 
@@ -113,7 +115,10 @@ def test_attacking_points_1_0_top_assister():
 def test_bonus_component():
     """Expected bonus points are the fitted average."""
     component = BonusComponent()
-    component.fitted = (pd.Series({1: 1, 2: 2}), pd.Series({1: 0.5, 2: 0.25}))
+    component.fitted = (
+        FittedMeans(pd.Series({1: 1, 2: 2}), pd.Series({"MID": 0.3, "FWD": 0.4})),
+        FittedMeans(pd.Series({1: 0.5, 2: 0.25}), pd.Series({"MID": 0.1})),
+    )
 
     # 90 mins - use the full-match average
     assert component.expected_points(request(1, minutes=90)) == 1
@@ -124,22 +129,28 @@ def test_bonus_component():
     # under 30 mins - zero
     assert component.expected_points(request(1, minutes=20)) == 0
     assert component.expected_points(request(1, minutes=0)) == 0
-    # a player with no bonus history
-    assert component.expected_points(request(3, minutes=90)) == 0
+    # a player with no bonus history - use the average for their position
+    assert component.expected_points(request(3, "MID", 90)) == 0.3
+    assert component.expected_points(request(3, "FWD", 90)) == 0.4
+    assert component.expected_points(request(3, "MID", 45)) == 0.1
+    assert component.expected_points(request(3, "MID", 20)) == 0
+    # no history for the player or their position
+    assert component.expected_points(request(3, "DEF", 90)) == 0
 
 
 def test_save_component():
     """Expected save points are the fitted average."""
     component = SaveComponent()
-    component.fitted = pd.Series({1: 1, 2: 2})
+    component.fitted = FittedMeans(pd.Series({1: 1, 2: 2}), pd.Series({"GKP": 0.7}))
 
     # over 60 mins - return the fitted value
     assert component.expected_points(request(1, "GKP", 90)) == 1
     assert component.expected_points(request(2, "GKP", 90)) == 2
     # under 60 mins - zero
     assert component.expected_points(request(1, "GKP", 50)) == 0
-    # a keeper with no history
-    assert component.expected_points(request(3, "GKP", 90)) == 0
+    # a keeper with no history - use the average for goalkeepers
+    assert component.expected_points(request(3, "GKP", 90)) == 0.7
+    assert component.expected_points(request(3, "GKP", 50)) == 0
     # not a goalkeeper - zero
     assert component.expected_points(request(1, "DEF", 90)) == 0
 
@@ -147,15 +158,35 @@ def test_save_component():
 def test_card_component():
     """Expected card points are the fitted average."""
     component = CardComponent()
-    component.fitted = pd.Series({1: -1, 2: -2})
+    component.fitted = FittedMeans(
+        pd.Series({1: -1, 2: -2}), pd.Series({"MID": -0.2, "DEF": -0.3})
+    )
 
     # over 30 mins - return the fitted value
     assert component.expected_points(request(1, minutes=90)) == -1
     assert component.expected_points(request(2, minutes=45)) == -2
     # under 30 mins - zero
     assert component.expected_points(request(1, minutes=20)) == 0
-    # a player with no card history
-    assert component.expected_points(request(3, minutes=90)) == 0
+    # a player with no card history - use the average for their position
+    assert component.expected_points(request(3, "MID", 90)) == -0.2
+    assert component.expected_points(request(3, "DEF", 90)) == -0.3
+    assert component.expected_points(request(3, "DEF", 20)) == 0
+
+
+def test_def_con_component():
+    """Expected defensive contribution points, which goalkeepers never get."""
+    component = DefConComponent()
+    component.fitted = (
+        FittedMeans(pd.Series({1: 1.5}), pd.Series({"DEF": 0.5})),
+        FittedMeans(pd.Series({1: 0.1}), pd.Series({"DEF": 0.02})),
+    )
+
+    assert component.expected_points(request(1, "DEF", 90)) == 1.5
+    assert component.expected_points(request(1, "DEF", 45)) == 0.1
+    # a player with no history - use the average for their position
+    assert component.expected_points(request(2, "DEF", 90)) == 0.5
+    # a goalkeeper, whose position is not in the fitted data
+    assert component.expected_points(request(3, "GKP", 90)) == 0
 
 
 def test_unfitted_component_raises():
@@ -164,6 +195,11 @@ def test_unfitted_component_raises():
 
     Returning zero would look like a valid prediction.
     """
-    for component in (BonusComponent(), CardComponent(), SaveComponent()):
+    for component in (
+        BonusComponent(),
+        CardComponent(),
+        DefConComponent(),
+        SaveComponent(),
+    ):
         with pytest.raises(RuntimeError, match="not been fitted"):
             component.expected_points(request(1, "GKP", 90))

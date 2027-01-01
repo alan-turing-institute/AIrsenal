@@ -1,6 +1,5 @@
 """The points a player loses to yellow and red cards."""
 
-import pandas as pd
 from sqlalchemy.orm import Session
 
 from airsenal.db.queries.scores import get_player_scores_df
@@ -9,17 +8,21 @@ from airsenal.game.scoring import (
     points_for_red_card,
     points_for_yellow_card,
 )
-from airsenal.prediction.point_components.empirical_bayes import mean_group_prior
+from airsenal.prediction.point_components.empirical_bayes import FittedMeans, fit_means
 from airsenal.prediction.protocols import ComponentRequest
+
+# How many matches at the average to add to each player's own record. Tuned on
+# held-out gameweeks; see docs/how-it-works.md.
+DEFAULT_CARDS_N_PRIOR = 30
 
 
 def fit_card_points(
     gameweek: int,
     season: str,
-    n_prior: int = 10,
+    n_prior: int = DEFAULT_CARDS_N_PRIOR,
     min_minutes: int = 1,
     dbsession: Session | None = None,
-) -> pd.Series:
+) -> FittedMeans:
     """Fit card penalty points model using historical player scores."""
     df = get_player_scores_df(
         min_minutes=min_minutes, gameweek=gameweek, season=season, dbsession=dbsession
@@ -30,9 +33,7 @@ def fit_card_points(
         + points_for_red_card * df["red_cards"]
     )
 
-    return mean_group_prior(
-        df, "player_id", "card_pts", n_prior=n_prior, prior_by_position=False
-    )
+    return fit_means(df, "card_pts", n_prior=n_prior)
 
 
 class CardComponent:
@@ -40,9 +41,9 @@ class CardComponent:
 
     name = "cards"
 
-    def __init__(self, n_prior: int = 10) -> None:
+    def __init__(self, n_prior: int = DEFAULT_CARDS_N_PRIOR) -> None:
         self.n_prior = n_prior
-        self.fitted: pd.Series | None = None
+        self.fitted: FittedMeans | None = None
 
     def fit(self, gameweek: int, season: str, dbsession: Session) -> "CardComponent":
         self.fitted = fit_card_points(
@@ -55,5 +56,5 @@ class CardComponent:
             msg = "The card component has not been fitted yet."
             raise RuntimeError(msg)
         if request.minutes >= MIN_MINUTES_SHORT:
-            return float(self.fitted.get(request.player_id, 0.0))
+            return self.fitted.expected_points(request)
         return 0.0

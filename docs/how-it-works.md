@@ -197,12 +197,34 @@ for 60 or more (`get_appearance_points` in `airsenal.game.scoring`).
 game, shrunk towards the average for their position (or for all players, for cards).
 Each can be switched off with a flag:
 
-| Component | Module in `prediction/point_components/` | Flag |
-|---|---|---|
-| Bonus points | `bonus.py` | `--no-bonus` |
-| Yellow and red cards | `cards.py` | `--no-cards` |
-| Goalkeeper saves | `saves.py` | `--no-saves` |
-| Defensive contributions | `def_con.py` | `--no-def-con` |
+| Component | Module in `prediction/point_components/` | Flag | `n_prior` |
+|---|---|---|---|
+| Bonus points | `bonus.py` | `--no-bonus` | 30 |
+| Yellow and red cards | `cards.py` | `--no-cards` | 30 |
+| Goalkeeper saves | `saves.py` | `--no-saves` | 30 |
+| Defensive contributions | `def_con.py` | `--no-def-con` | 5 |
+
+`n_prior` is how many matches at the average are added to the player's own record, so a
+larger value shrinks more. Defensive contributions need the least because a player's own
+record says the most about them. A player with no history gets the average for their
+position.
+
+The values were chosen by predicting each gameweek from 5 onwards in 2425, 2526 and the
+first 18 gameweeks of 2627, from the matches before it. This is the change in mean
+squared error (x1000) from an `n_prior` of 10, where negative is better:
+
+| `n_prior` | 5 | 10 | 20 | 30 | 50 | 100 |
+|---|---|---|---|---|---|---|
+| Bonus (60+ minutes) | +3.47 | 0 | -2.24 | **-2.81** | -2.68 | -1.25 |
+| Cards | +0.66 | 0 | -0.36 | **-0.39** | -0.21 | +0.32 |
+| Saves | +3.82 | 0 | -2.91 | -3.89 | **-4.16** | -3.00 |
+| Defensive contributions (60+ minutes) | **-4.33** | 0 | +10.39 | +18.43 | +29.19 | +42.40 |
+
+These are all around 1% of the component's error or less. The evidence is weakest for
+saves, which has only 61 goalkeepers and no improvement in 2526, and defensive
+contributions only have data from 2526. Weighting recent matches more was also tried. It
+gained little once `n_prior` was tuned (0.6 for bonus, 0.7 for defensive contributions,
+with an epsilon of 0.5), so it isn't implemented.
 
 A component that is switched off isn't fitted and is left out of the total. Own goals,
 penalties saved and penalties missed are not predicted.

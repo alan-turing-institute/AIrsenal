@@ -13,21 +13,26 @@ from airsenal.game.scoring import (
     points_for_def_cons,
 )
 from airsenal.prediction.point_components.empirical_bayes import (
-    mean_group_prior,
+    FittedMeans,
+    fit_means,
     points_by_appearance_length,
 )
 from airsenal.prediction.protocols import ComponentRequest
+
+# How many matches at the average to add to each player's own record. Tuned on
+# held-out gameweeks; see docs/how-it-works.md.
+DEFAULT_DEF_CON_N_PRIOR = 5
 
 
 def fit_def_con(
     gameweek: int,
     season: str,
-    n_prior: int = 10,
+    n_prior: int = DEFAULT_DEF_CON_N_PRIOR,
     dbsession: Session | None = None,
-) -> tuple[pd.Series, pd.Series]:
+) -> tuple[FittedMeans, FittedMeans]:
     """Fit defensive contribution points model across positions."""
 
-    def get_def_con_df(min_minutes: int, max_minutes: int) -> pd.Series:
+    def get_def_con_means(min_minutes: int, max_minutes: int) -> FittedMeans:
         dfs = []
         for position in (Position.DEF, Position.MID, Position.FWD):
             df = get_player_scores_df(
@@ -43,16 +48,12 @@ def fit_def_con(
             ).astype(int) * points_for_def_cons
             dfs.append(df)
 
-        return mean_group_prior(
-            pd.concat(dfs),
-            "player_id",
-            "def_con_pts",
-            n_prior=n_prior,
-            prior_by_position=True,
+        return fit_means(
+            pd.concat(dfs), "def_con_pts", n_prior=n_prior, prior_by_position=True
         )
 
-    df_90 = get_def_con_df(MIN_MINUTES_FULL, MAX_MINUTES_MATCH)
-    df_60 = get_def_con_df(MIN_MINUTES_SHORT, MIN_MINUTES_FULL - 1)
+    df_90 = get_def_con_means(MIN_MINUTES_FULL, MAX_MINUTES_MATCH)
+    df_60 = get_def_con_means(MIN_MINUTES_SHORT, MIN_MINUTES_FULL - 1)
 
     return (df_90, df_60)
 
@@ -67,9 +68,9 @@ class DefConComponent:
 
     name = "def_con"
 
-    def __init__(self, n_prior: int = 10) -> None:
+    def __init__(self, n_prior: int = DEFAULT_DEF_CON_N_PRIOR) -> None:
         self.n_prior = n_prior
-        self.fitted: tuple[pd.Series, pd.Series] | None = None
+        self.fitted: tuple[FittedMeans, FittedMeans] | None = None
 
     def fit(self, gameweek: int, season: str, dbsession: Session) -> "DefConComponent":
         self.fitted = fit_def_con(
@@ -81,6 +82,4 @@ class DefConComponent:
         if self.fitted is None:
             msg = "The defensive contribution component has not been fitted yet."
             raise RuntimeError(msg)
-        return points_by_appearance_length(
-            self.fitted, request.player_id, request.minutes
-        )
+        return points_by_appearance_length(self.fitted, request)
