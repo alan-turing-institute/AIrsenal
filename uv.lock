@@ -2107,7 +2107,7 @@ wheels = [
 
 [[package]]
 name = "numpyro"
-version = "0.22.0"
+version = "0.23.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jax" },
@@ -2116,9 +2116,9 @@ dependencies = [
     { name = "numpy" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/02/da157d8fb360d89ea4a3d90af3ef07567c0c03e24eed18f65471c0383dcf/numpyro-0.22.0.tar.gz", hash = "sha256:d428b688f7c6d1f9089b730c242a3817452609e3672bd62bbc1b02ce17f069bb", size = 496904, upload-time = "2026-09-18T08:51:38.998Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/29/010de1e52e470f1c1f0136ef7351073967e27ab08089926ff97af45fa1b0/numpyro-0.23.0.tar.gz", hash = "sha256:5feec292d6498b1ee357256116d8a05c0aa43d2bbb1634ef2ff6e4733ac6e7ab", size = 563956, upload-time = "2026-12-22T07:12:44.083Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/92/9ae7feac5d317e3b936ac61ff1695634df8dc28f928486e1490f74dcbab6/numpyro-0.22.0-py3-none-any.whl", hash = "sha256:0bbcd8e5319876306eaea595bc78c09201cbcde89bd5856f2867ab65e1dab0a5", size = 444911, upload-time = "2026-09-18T08:51:37.81Z" },
+    { url = "https://files.pythonhosted.org/packages/01/9a/cfca8dbe096fc80ba191cd6cf339138980f55fdf7666f0f15226e975b2f2/numpyro-0.23.0-py3-none-any.whl", hash = "sha256:52ff012d2e938e44c77ab98ae8bdaf0a44a1d62f2e8139a77846ebe9819022d5", size = 491324, upload-time = "2026-12-22T07:12:42.724Z" },
 ]
 
 [[package]]
