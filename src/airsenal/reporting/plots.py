@@ -35,13 +35,11 @@ def plot_standings(thing_to_plot: str) -> None:
         history_dict["name"] = team["entry_name"]
         team_histories.append(history_dict)
 
-    xvals = sorted(team_histories[0]["history"].keys())
     for th in team_histories:
-        values = [
-            th["history"][gameweek][thing_to_plot]
-            for gameweek in sorted(th["history"].keys())
-        ]
-        plt.plot(xvals, values, label=th["name"])
+        # not the same for every team, as some may have started later
+        gameweeks = sorted(th["history"])
+        values = [th["history"][gameweek][thing_to_plot] for gameweek in gameweeks]
+        plt.plot(gameweeks, values, label=th["name"])
     plt.legend(loc="best")
     plt.xlabel("gameweek")
     plt.ylabel(thing_to_plot)

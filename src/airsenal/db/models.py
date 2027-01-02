@@ -344,7 +344,14 @@ class PlayerAttributes(Base):
 
 
 class PlayerRisk(Base):
-    """A gameweek the FPL API says in advance a player will miss (its `scout_risks`)."""
+    """
+    Something known in advance that will, or might, make a player miss a gameweek.
+
+    These are the FPL API's `scout_risks`, now or as saved each day at the time. Before
+    they were saved, and for international tournaments, they are from the packaged
+    absences. Most suspension risks have no gameweek, as they only mean the player is
+    one yellow card from a suspension.
+    """
 
     __tablename__ = "player_risk"
     __table_args__ = (
@@ -482,6 +489,24 @@ class Transaction(Base):
         elif not self.counts_as_transfer:
             trans_str += " (FREE)"
         return trans_str
+
+
+class OptimizationRun(Base):
+    """
+    One optimization run, including those that suggest no transfers.
+
+    `TransferSuggestion` only has rows for players bought or sold, so can't show that
+    the latest run was to keep the same squad.
+    """
+
+    __tablename__ = "optimization_run"
+    id: Mapped[intpk] = mapped_column(autoincrement=True)
+    timestamp: Mapped[str100]  # the same as for the run's TransferSuggestion rows
+    season: Mapped[str100]
+    fpl_team_id: Mapped[int]
+    gameweek: Mapped[int]  # the first gameweek optimized
+    chip_played: Mapped[str100_optional]  # in the first gameweek
+    is_new_squad: Mapped[bool]  # whether the squad was built from scratch
 
 
 class TransferSuggestion(Base):

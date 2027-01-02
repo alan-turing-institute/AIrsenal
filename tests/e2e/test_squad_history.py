@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import delete
 
 from airsenal.db.models import Transaction
+from airsenal.entry.history import get_squad_from_transactions
 from airsenal.game.enums import Position
-from airsenal.squad.history import get_squad_from_transactions
 from tests.e2e.conftest import PAST_SEASONS
 
 SEASON = PAST_SEASONS[-1]

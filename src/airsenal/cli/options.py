@@ -82,7 +82,7 @@ Clean = Annotated[
     typer.Option(help="Delete and recreate the database.", rich_help_panel=DATABASE),
 ]
 
-NPrevious = Annotated[
+NPreviousSeasons = Annotated[
     int,
     typer.Option(
         min=0,
@@ -221,7 +221,7 @@ Subs = Annotated[
     ),
 ]
 
-NumThread = Annotated[
+NThreads = Annotated[
     int | None,
     typer.Option(
         min=1,
@@ -242,7 +242,7 @@ MaxExpansions = Annotated[
     ),
 ]
 
-NumFreeTransfers = Annotated[
+NFreeTransfers = Annotated[
     int | None,
     typer.Option(
         min=0,
@@ -252,11 +252,11 @@ NumFreeTransfers = Annotated[
     ),
 ]
 
-NumGenerations = Annotated[
+NGenerations = Annotated[
     int | None,
     typer.Option(
         min=1,
-        help="Genetic algorithm generations.",
+        help="Generations, for the genetic squad optimizer.",
         rich_help_panel=OPTIMISATION,
     ),
 ]
@@ -265,18 +265,19 @@ PopulationSize = Annotated[
     int | None,
     typer.Option(
         min=1,
-        help="Candidate squads per generation.",
+        help="Squads per generation, for the genetic squad optimizer.",
         rich_help_panel=OPTIMISATION,
     ),
 ]
 
-NumIterations = Annotated[
+NIterations = Annotated[
     int | None,
     typer.Option(
         min=1,
         help=(
-            "How hard to search when rebuilding a squad. Defaults to the "
-            "optimizer's own value."
+            "How hard to search for three or more transfers, or for a wildcard or "
+            "free hit with the genetic squad optimizer. Defaults to the optimizer's "
+            "own value."
         ),
         rich_help_panel=OPTIMISATION,
     ),
@@ -292,16 +293,17 @@ DryRun = Annotated[
 
 # ------------------------------------------------------------------ chips ----
 
-WildcardGameweek = Annotated[int, _chip_option("Wildcard")]
-FreeHitGameweek = Annotated[int, _chip_option("Free hit")]
-TripleCaptainGameweek = Annotated[int, _chip_option("Triple captain")]
-BenchBoostGameweek = Annotated[int, _chip_option("Bench boost")]
+WildcardGameweek = Annotated[int | None, _chip_option("Wildcard")]
+FreeHitGameweek = Annotated[int | None, _chip_option("Free hit")]
+TripleCaptainGameweek = Annotated[int | None, _chip_option("Triple captain")]
+BenchBoostGameweek = Annotated[int | None, _chip_option("Bench boost")]
 ChipHeuristic = Annotated[
-    bool,
+    bool | None,
     typer.Option(
         help=(
-            "Choose each chip's gameweek by rules about the fixtures, in place of "
-            "the four chip gameweek options."
+            "Choose when to play your available chips by rules about the fixtures, in "
+            "place of the four chip gameweek options. Except in a replay, this is the "
+            "default if none of those is given."
         )
     ),
 ]

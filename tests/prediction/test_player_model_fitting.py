@@ -1,7 +1,7 @@
 """
 Tests for fitting player models, and scaling goals by minutes.
 
-These check the calculations for scaling and the conjugate model, with one `slow` test
+These check the calculations for scaling and the conjugate model, with one test
 using two seasons of real data. tests/e2e/test_player_models.py fits every model using a
 small database.
 """
@@ -87,15 +87,13 @@ def test_fit_conjugate_player_model():
     assert (pm.posterior == np.array([[2, 3, 4], [4, 3, 2]])).all()
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("model", [NumpyroPlayerModel(), ConjugatePlayerModel()])
 def test_get_fitted_player_model(model):
     """
     Fit a player model against two full seasons.
 
-    This checks that it works with real data, and is `slow` so has its own CI step.
-    tests/e2e/test_player_models.py has more checks of every model, with a small
-    database.
+    This checks that it works with real data. tests/e2e/test_player_models.py has more
+    checks of every model, with a small database.
     """
     with past_data_session_scope() as ts:
         fitted = fit_player_data("FWD", 12, "1819", model=model, dbsession=ts)

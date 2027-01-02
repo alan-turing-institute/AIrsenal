@@ -11,11 +11,18 @@ from airsenal.prediction.minutes_models.recent import (
     RecentMinutesConfig,
     RecentMinutesModel,
 )
+from airsenal.prediction.minutes_models.weighted import (
+    WeightedMinutesConfig,
+    WeightedMinutesModel,
+)
 from airsenal.prediction.protocols import MinutesModel
 
-DEFAULT_MINUTES_MODEL = "recent"
+# Better than `recent` at predicting minutes in every season it was tested on. See
+# docs/minutes-models.md.
+DEFAULT_MINUTES_MODEL = "weighted"
 MINUTES_MODELS: dict[str, Callable[[], MinutesModel]] = {
     "recent": RecentMinutesModel,
+    "weighted": WeightedMinutesModel,
 }
 
 
@@ -29,5 +36,7 @@ __all__ = [
     "MINUTES_MODELS",
     "RecentMinutesConfig",
     "RecentMinutesModel",
+    "WeightedMinutesConfig",
+    "WeightedMinutesModel",
     "build_minutes_model",
 ]

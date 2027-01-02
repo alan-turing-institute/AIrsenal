@@ -331,6 +331,14 @@ class MinutesRequest:
 class MinutesModel(Protocol):
     """Predicts how long a player will be on the pitch."""
 
+    def fit(self, gameweek: int, season: str, dbsession: Session) -> "MinutesModel":
+        """
+        Fit to everything before `gameweek`, and return self.
+
+        A model with nothing to fit returns itself unchanged.
+        """
+        ...
+
     def predict(self, request: MinutesRequest) -> MinutesDistribution:
         """
         The minutes this player might play, and how likely each is.

@@ -68,11 +68,11 @@ def test_max_times_a_chip_is_played_in_a_plan(expected_totals, constraints, most
         tag="tag",
         season="2526",
         chip_schedule=ChipSchedule.from_gameweeks(gameweeks, {Chip.WILDCARD: 0}),
-        num_free_transfers=1,
+        n_free_transfers=1,
         constraints=constraints,
     )
 
-    plans = search_transfer_tree(request, TreeSearchConfig(num_thread=1))
+    plans = search_transfer_tree(request, TreeSearchConfig(n_threads=1))
 
     assert max(plan.chips_played.count(Chip.WILDCARD) for plan in plans) == most
     # the progress bar's total should include every plan

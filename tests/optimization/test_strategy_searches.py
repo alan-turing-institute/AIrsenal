@@ -10,12 +10,16 @@ from unittest import mock
 
 from airsenal.optimization.moves import GameweekMove
 from airsenal.optimization.protocols import TransferRequest
-from airsenal.optimization.strategies import (
+from airsenal.optimization.transfer_strategies import (
     TRANSFER_STRATEGIES,
     StrategySet,
 )
-from airsenal.optimization.strategies.double import make_optimum_double_transfer
-from airsenal.optimization.strategies.single import make_optimum_single_transfer
+from airsenal.optimization.transfer_strategies.double import (
+    make_optimum_double_transfer,
+)
+from airsenal.optimization.transfer_strategies.single import (
+    make_optimum_single_transfer,
+)
 from airsenal.squad.squad import Squad, SubWeights
 
 
@@ -35,6 +39,7 @@ class DummyPlayer:
         self.position = position
         self.team = f"DUMMY_TEAM_{player_id}"
         self.purchase_price = 0
+        self.selling_price = None
         self.is_starting = True
         self.is_captain = False
         self.is_vice_captain = False
@@ -170,7 +175,7 @@ def test_single_transfer():
     mock_pred_points = predicted_point_mock_generator(position_points_dict)
 
     with mock.patch(
-        "airsenal.optimization.strategies.single.get_predicted_points",
+        "airsenal.optimization.transfer_strategies.single.get_predicted_points",
         side_effect=mock_pred_points,
     ):
         new_squad, _pid_out, pid_in = make_optimum_single_transfer(
@@ -230,7 +235,7 @@ def test_double_transfer():
     mock_pred_points = predicted_point_mock_generator(position_points_dict)
 
     with mock.patch(
-        "airsenal.optimization.strategies.double.get_predicted_points",
+        "airsenal.optimization.transfer_strategies.double.get_predicted_points",
         side_effect=mock_pred_points,
     ):
         new_squad, _pid_out, pid_in = make_optimum_double_transfer(
@@ -246,8 +251,8 @@ def test_double_transfer():
                 assert p.is_captain is False
 
 
-def test_progress_steps_match_num_increments():
-    """The number of progress steps in the search must match `num_increments`.
+def test_progress_steps_match_n_increments():
+    """The number of progress steps in the search must match `n_increments`.
 
     This is the total number of squads the strategy will consider. If it's wrong, a
     worker's progress bar won't reach the end, or will finish too early.
@@ -281,7 +286,7 @@ def test_progress_steps_match_num_increments():
             gameweeks=[1],
             root_gameweek=1,
             season="2526",
-            num_iterations=7,
+            n_iterations=7,
             progress=count_step,
         )
         with mock.patch(
@@ -290,7 +295,7 @@ def test_progress_steps_match_num_increments():
         ):
             strategy.propose(request)
 
-        assert steps == strategy.num_increments(request), move
+        assert steps == strategy.n_increments(request), move
 
 
 # --- prices of transfers ---
@@ -335,7 +340,7 @@ def test_prices_are_from_root_gameweek(monkeypatch):
     squad = generate_dummy_squad({i: {GAMEWEEK_OF_THE_MOVE: 2} for i in range(15)})
     for module in ("single", "double"):
         monkeypatch.setattr(
-            f"airsenal.optimization.strategies.{module}.get_predicted_points",
+            f"airsenal.optimization.transfer_strategies.{module}.get_predicted_points",
             predicted_point_mock_generator(PRICING_CANDIDATES),
         )
     seen = _record_pricing_gameweeks(monkeypatch)
@@ -365,10 +370,10 @@ def test_random_search_without_valid_squad_returns_no_transfers():
         gameweeks=[1],
         root_gameweek=1,
         season="2526",
-        num_iterations=1,
+        n_iterations=1,
     )
     with mock.patch(
-        "airsenal.optimization.strategies.random_search.get_predicted_points",
+        "airsenal.optimization.transfer_strategies.random_search.get_predicted_points",
         side_effect=predicted_point_mock_generator(points),
     ):
         proposal = TRANSFER_STRATEGIES["random"]().propose(request)

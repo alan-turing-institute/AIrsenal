@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from sqlalchemy.orm import Session
+
 from airsenal.prediction.minutes import get_recent_minutes_for_player, is_absent
 from airsenal.prediction.protocols import (
     MinutesDistribution,
@@ -36,12 +38,22 @@ class RecentMinutesModel:
     def __init__(self, config: RecentMinutesConfig | None = None) -> None:
         self.config = config or RecentMinutesConfig()
 
+    def fit(
+        self,
+        gameweek: int,  # noqa: ARG002
+        season: str,  # noqa: ARG002
+        dbsession: Session,  # noqa: ARG002
+    ) -> "RecentMinutesModel":
+        """Nothing to fit."""
+        return self
+
     def predict(self, request: MinutesRequest) -> MinutesDistribution:
         if is_absent(
             request.player,
             request.root_gameweek,
             request.fixture_gameweek,
             request.season,
+            dbsession=request.dbsession,
         ):
             return MinutesDistribution.uniform([0.0])
         fixtures_behind = max(request.n_gameweeks, self.config.min_fixtures_behind)

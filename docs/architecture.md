@@ -10,7 +10,7 @@ This page covers where code lives and why. Related pages:
 
 ## The dependency chain
 
-The package is split into thirteen subpackages of `src/airsenal`, arranged in a
+The package is split into fourteen subpackages of `src/airsenal`, arranged in a
 chain. Each may import from the packages listed below it, and never from those
 above it.
 
@@ -22,7 +22,8 @@ optimization   the transfer search and the whole-squad builder
 export         writing data back out
 ingest         filling the database from packaged data and the FPL API
 reporting      rendering results: tables, plots, Discord posts
-squad          the Squad class and the state of the user's own entry
+entry          the state of the user's own FPL entry: bank, chips, transfer history
+squad          the Squad class, and the rules a squad has to follow
 prediction     the models, predicting points with them, and evaluating them
 db             the tables, the queries and the session
 remote         everything that uses the internet
@@ -34,7 +35,7 @@ game           the rules of FPL
 positions, how many points a goal is worth and what `"2122"` means. It doesn't
 import any other airsenal package or third-party library.
 
-The layering is enforced by four `import-linter` contracts in `pyproject.toml`,
+The layering is enforced by five `import-linter` contracts in `pyproject.toml`,
 checked by `uv run lint-imports`:
 
 | contract | what it stops |
@@ -42,6 +43,7 @@ checked by `uv run lint-imports`:
 | Stage packages form a one-way dependency chain | an import going back up the list. The contract is `exhaustive`, so a new package fails the check until it is added to the chain |
 | The database layer does not reach for the FPL API | a database query making a live API call |
 | The database layer neither renders nor talks to the network | `db` importing Rich, matplotlib or an HTTP client |
+| The squad package doesn't use the FPL API | `squad/` importing `remote/`. Code that needs both goes in `entry/` |
 | Only the remote package talks to the network | any other package importing `curl_cffi`, `requests` or `bs4` |
 
 Two rules that import-linter can't express are checked by tests instead:
@@ -72,8 +74,12 @@ Ask these questions in order:
 Prefer adding a module to an existing package over creating a new subdirectory
 that contains a single file.
 
-[CodingConventions.md](../CodingConventions.md) is the definitive version of
-these rules, along with the naming and argument-order conventions.
+The historical CSV and JSON files used to fill the database are in
+`src/airsenal/data`. Get their paths with `data_file()` from `core/data_files.py`
+rather than from `__file__`, which breaks if the module is moved.
+
+For naming and the order of arguments, see
+[CodingConventions.md](../CodingConventions.md).
 
 ## The map
 
@@ -88,6 +94,8 @@ a row names a module that doesn't exist.
 | `game/scoring.py` | FPL's own rules: points per event, `SQUAD_SIZE`, `POINTS_HIT_COST`, free transfer accrual |
 | `game/season.py` | which season it is, and how a season is written |
 | `game/chips.py` | how many of each chip a season gives, and which are used up by a gameweek |
+| `game/suspensions.py` | how many yellow cards lead to a suspension |
+| `game/player_news.py` | how the FPL API words news of injuries, suspensions and transfers |
 | `game/mappings.py` | what other data sources call clubs, positions and chips |
 | `core/caching.py` | the query caches, and `clear_query_caches()` |
 | `core/concurrency.py` | starting the transfer search's worker processes (by fork), and the watchdog that reports a stalled worker |
@@ -117,14 +125,18 @@ a row names a module that doesn't exist.
 | `prediction/team_models/` | one module per team model, plus shared fitting code, and `scorelines.py`, which turns a predicted mean number of goals into probabilities for each goal count |
 | `prediction/point_components/` | one module per part of a score (appearance, attacking, bonus, …), plus `PointsConfig` and the breakdown of actual scores used to evaluate them |
 | `prediction/points_models/` | `POINTS_MODELS` and `build_points_model`, which pick a points model by name, and `ComponentPointsModel`, the default |
-| `prediction/evaluation.py` | scoring a model, or a whole run's points, against what happened |
-| `prediction/run.py` | filling the prediction table, and the tag that groups a run's rows |
+| `prediction/evaluation/scores.py` | the scores a model can be given |
+| `prediction/evaluation/scoring.py` | scoring a fitted model, or a whole run's points, against what happened |
+| `prediction/evaluation/backtest.py` | fitting and scoring a model one gameweek at a time |
+| `prediction/predict.py` | filling the prediction table, and the tag that groups a run's rows |
 | `squad/squad.py` | `Squad`: fifteen players, and checks of the squad rules |
 | `squad/player.py` | `CandidatePlayer` and `DummyPlayer`: the player objects a `Squad` holds |
-| `squad/lineup.py` | choosing the starting eleven, bench order and captain |
-| `squad/pricing.py` | players' selling prices |
-| `squad/state.py` | the state of the user's own entry: bank, free transfers, players and chips by gameweek |
-| `squad/history.py` | the user's transaction history, rebuilt from the FPL API |
+| `squad/lineup.py` | choosing the starting eleven, bench order and captain, and which substitutes are used |
+| `squad/pricing.py` | how players' selling prices are calculated |
+| `entry/state.py` | the state of the user's own entry: current squad, bank, free transfers, and players by gameweek |
+| `entry/chips.py` | the chips the user's entry has played, has left, or has activated |
+| `entry/history.py` | the user's transaction history, rebuilt from the FPL API, and the squad it gives |
+| `entry/pricing.py` | the selling prices of the user's players, from the FPL API |
 | `reporting/top_players.py` | the top predicted players, as tables and Discord posts |
 | `reporting/optimization.py` | printing the suggested transfers, and their Discord post |
 | `reporting/squad_view.py` | drawing a squad in the terminal |
@@ -136,8 +148,10 @@ a row names a module that doesn't exist.
 | `ingest/players.py` | filling `player` |
 | `ingest/player_mappings.py` | filling `player_mapping`: alternative names for players |
 | `ingest/player_attributes.py` | filling `player_attributes`: price, team, position and availability per gameweek |
-| `ingest/player_risks.py` | filling `player_risk`: the gameweeks the FPL API says a player will miss |
+| `ingest/player_risks.py` | filling `player_risk`: absences known in advance, from the FPL API, its daily history or past seasons' absences |
+| `ingest/daily_history.py` | finding the daily snapshot files, packaged or downloaded |
 | `ingest/attributes_history.py` | reading the daily player attributes snapshots |
+| `ingest/risks_history.py` | reading the daily player risks snapshots |
 | `ingest/absences.py` | reading the packaged absences CSVs |
 | `ingest/fixtures.py` | filling `fixture` |
 | `ingest/results.py` | filling `result` |
@@ -156,28 +170,31 @@ a row names a module that doesn't exist.
 | `optimization/squad_score.py` | a squad's score over several gameweeks, and `SquadScoringConfig` |
 | `optimization/chip_timing.py` | the rules that decide chip gameweeks for `--chip-heuristic` |
 | `optimization/run_transfers.py` | running a transfer search: everything around the algorithm |
-| `optimization/run_squad.py` | running a from-scratch squad build |
-| `optimization/persist.py` | writing a plan to the `transfer_suggestion` and `transaction` tables |
+| `optimization/new_squad_plan.py` | picking a new squad and when to play each chip, using any squad optimizer |
+| `optimization/run_squad.py` | running a from-scratch squad build: reporting and saving the result |
+| `optimization/persist.py` | writing a plan to the `optimization_run`, `transfer_suggestion` and `transaction` tables |
 | `optimization/transfer_optimizers/` | one module per whole-window search |
-| `optimization/strategies/` | one module per way of choosing a gameweek's transfers |
-| `optimization/squad_optimizers/` | one module per whole-squad builder |
+| `optimization/transfer_strategies/` | one module per way of choosing a gameweek's transfers |
+| `optimization/squad_optimizers/` | one module per whole-squad builder: an exact solver (`milp.py`, the default), and a genetic algorithm |
 | `apply/transfers.py` | posting the suggested transfers, and `build_transfer_payload` for checking them without posting |
-| `apply/lineup.py` | posting the starting eleven, captain and bench order |
-| `pipeline/run.py` | `AIrsenalPipeline`: the swappable models and optimizers, and the stages that use them |
+| `apply/lineup.py` | posting the starting eleven, captain and bench order, and any bench boost or triple captain |
+| `apply/chips.py` | which chip to send with the transfers or lineup, keeping one that is already active |
+| `pipeline/pipeline.py` | `AIrsenalPipeline`: the swappable models and optimizers, and the stages that use them |
 | `pipeline/settings.py` | `PipelineSettings`: a run's options (season, gameweeks, chips, whether to apply transfers, …), as opposed to the models and optimizers it uses |
 | `pipeline/replay.py` | replaying a past season, and the `ReplayResult` it scores |
 | `cli/` | one module per command or command group; the table in [where-to-look.md](where-to-look.md) says which |
 | `cli/options.py` | the option aliases shared across commands |
-| `cli/_components.py` | the settings several commands build from the same flags |
+| `cli/_option_groups.py` | the groups of options every command that predicts, or optimizes transfers, has |
+| `cli/_components.py` | building the pipeline from those groups |
 
 Outside the package, `tests/` mostly mirrors the package layout, `tools/` holds
-one-off development scripts (installed with the `tools` extra, and
-type-checked), and `notebooks/` holds exploratory Jupyter notebooks.
+one-off development scripts (also type-checked), and `notebooks/` holds
+exploratory Jupyter notebooks.
 
 ## Constraints on future changes
 
 **Prediction is single-threaded on purpose.** Don't add threading or
-multiprocessing to `prediction/run.py`, or to any code that calls a jax-based
+multiprocessing to `prediction/predict.py`, or to any code that calls a jax-based
 model: jax deadlocks under multi-threading. Prediction is fast enough without it.
 
 **The transfer search must use fork.** `core/concurrency.py` forces the `fork`

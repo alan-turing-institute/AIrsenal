@@ -16,8 +16,8 @@ from typer.testing import CliRunner
 
 from airsenal.cli.main import app
 from airsenal.optimization.squad_optimizers import SQUAD_OPTIMIZERS
-from airsenal.optimization.strategies import TRANSFER_STRATEGIES
 from airsenal.optimization.transfer_optimizers import TRANSFER_OPTIMIZERS
+from airsenal.optimization.transfer_strategies import TRANSFER_STRATEGIES
 from airsenal.prediction.minutes_models import MINUTES_MODELS
 from airsenal.prediction.player_models import PLAYER_MODELS
 from airsenal.prediction.point_components import POINT_COMPONENTS
@@ -27,7 +27,7 @@ from airsenal.prediction.team_models import TEAM_MODELS
 TABLES = {
     "points model": (POINTS_MODELS, ("fit", "predict")),
     "player model": (PLAYER_MODELS, ("fit", "predict_involvement")),
-    "minutes model": (MINUTES_MODELS, ("predict",)),
+    "minutes model": (MINUTES_MODELS, ("fit", "predict")),
     "point component": (POINT_COMPONENTS, ("fit", "expected_points")),
     "team model": (
         TEAM_MODELS,
@@ -42,16 +42,9 @@ ENTRIES = [(kind, name) for kind, (table, _) in TABLES.items() for name in table
 
 
 @pytest.mark.parametrize(("kind", "name"), ENTRIES)
-def test_every_component_can_be_created_without_arguments(kind, name):
-    """Every component can be created without any arguments."""
-    table, _methods = TABLES[kind]
-    assert table[name]() is not None
-
-
-@pytest.mark.parametrize(("kind", "name"), ENTRIES)
 def test_every_component_has_protocol_methods(kind, name):
     """
-    Every component has the methods in its protocol.
+    Every component can be created without arguments, and has its protocol's methods.
 
     The type checker checks their arguments and return types, using the type of each
     table. We don't use isinstance (with runtime_checkable protocols), as it only checks

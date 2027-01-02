@@ -13,6 +13,7 @@ from airsenal.prediction.point_components import (
     fit_save_points,
     mean_group_prior,
 )
+from airsenal.prediction.point_components.empirical_bayes import FittedMeans
 from tests.conftest import past_data_session_scope
 
 
@@ -52,24 +53,28 @@ def test_fit_bonus():
         df_bonus = fit_bonus_points(gameweek=1, season="1819", dbsession=ts)
         assert len(df_bonus) == 2
         for df in df_bonus:
-            assert isinstance(df, pd.Series)
-            assert len(df) > 0
-            assert all(df <= 3)
-            assert all(df >= 0)
+            assert isinstance(df, FittedMeans)
+            for means in (df.players, df.positions):
+                assert len(means) > 0
+                assert all(means <= 3)
+                assert all(means >= 0)
 
 
 def test_fit_saves():
     with past_data_session_scope() as ts:
         df_saves = fit_save_points(gameweek=1, season="1819", dbsession=ts)
-        assert isinstance(df_saves, pd.Series)
-        assert len(df_saves) > 0
-        assert all(df_saves >= 0)
+        assert isinstance(df_saves, FittedMeans)
+        assert len(df_saves.players) > 0
+        assert all(df_saves.players >= 0)
+        # only fitted to goalkeepers
+        assert list(df_saves.positions.index) == ["GKP"]
 
 
 def test_fit_cards():
     with past_data_session_scope() as ts:
         df_cards = fit_card_points(gameweek=1, season="1819", dbsession=ts)
-        assert isinstance(df_cards, pd.Series)
-        assert len(df_cards) > 0
-        assert all(df_cards <= 0)
-        assert all(df_cards >= -3)
+        assert isinstance(df_cards, FittedMeans)
+        for means in (df_cards.players, df_cards.positions):
+            assert len(means) > 0
+            assert all(means <= 0)
+            assert all(means >= -3)

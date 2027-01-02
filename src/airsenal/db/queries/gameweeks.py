@@ -270,7 +270,9 @@ def get_gameweeks_array(
         raise ValueError(msg)
     if max(gameweeks) < gameweek_end:
         logger.warning(
-            "Last gameweek set to %s (%s weeks ahead)", max(gameweeks), len(gameweeks)
+            "Last gameweek set to %s (%s gameweeks ahead)",
+            max(gameweeks),
+            len(gameweeks),
         )
 
     return gameweeks

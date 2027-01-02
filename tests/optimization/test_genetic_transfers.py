@@ -17,15 +17,15 @@ from airsenal.optimization.protocols import TransferRequest
 from airsenal.optimization.squad_optimizers import GeneticAlgorithmConfig
 from airsenal.optimization.squad_optimizers.genetic_algorithm import SquadOpt
 from airsenal.optimization.squad_score import SquadScoringConfig
-from airsenal.optimization.strategies import DEFAULT_STRATEGIES
-from airsenal.optimization.strategies.genetic import GeneticTransferStrategy
+from airsenal.optimization.transfer_strategies import DEFAULT_STRATEGIES
+from airsenal.optimization.transfer_strategies.genetic import GeneticTransferStrategy
 from airsenal.squad.squad import TOTAL_PER_POSITION, Squad, SubWeights
 from tests.conftest import past_data_session_scope
 
 MODULE = "airsenal.optimization.squad_optimizers.genetic_algorithm"
 SEASON = "1819"
 GAMEWEEK = 1
-CONFIG = GeneticAlgorithmConfig(population_size=30, generations=15, random_state=7)
+CONFIG = GeneticAlgorithmConfig(population_size=30, n_generations=15, random_state=7)
 
 
 def _squad_value(squad, *args, **kwargs):
@@ -50,7 +50,7 @@ def cheap_squad(dbsession):
             position=position, season=SEASON, gameweek=GAMEWEEK, dbsession=dbsession
         )
         for player in reversed(candidates):  # cheapest first
-            if squad.num_position[position] == TOTAL_PER_POSITION[position]:
+            if squad.n_per_position[position] == TOTAL_PER_POSITION[position]:
                 break
             squad.add_player(player.player_id, gameweek=GAMEWEEK, dbsession=dbsession)
     assert squad.is_complete()
@@ -184,7 +184,7 @@ def test_players_in_and_out_have_matching_positions(cheap_squad, dbsession):
         gameweeks=[GAMEWEEK],
         root_gameweek=GAMEWEEK,
         season=SEASON,
-        num_iterations=15,
+        n_iterations=15,
     )
     with patch.object(SquadOpt, "__init__", _with_dbsession(dbsession)):
         proposal = GeneticTransferStrategy(CONFIG).propose(request)
@@ -207,8 +207,8 @@ def _with_dbsession(dbsession):
     return init
 
 
-def test_progress_steps_match_num_increments(cheap_squad, dbsession):
-    """There is one step per generation, matching `num_increments`."""
+def test_progress_steps_match_n_increments(cheap_squad, dbsession):
+    """There is one step per generation, matching `n_increments`."""
     steps = []
     request = TransferRequest(
         move=GameweekMove(3),
@@ -217,14 +217,14 @@ def test_progress_steps_match_num_increments(cheap_squad, dbsession):
         gameweeks=[GAMEWEEK],
         root_gameweek=GAMEWEEK,
         season=SEASON,
-        num_iterations=6,
+        n_iterations=6,
         progress=lambda: steps.append(1),
     )
     strategy = GeneticTransferStrategy(CONFIG)
     with patch.object(SquadOpt, "__init__", _with_dbsession(dbsession)):
         strategy.propose(request)
 
-    assert len(steps) == strategy.num_increments(request) == 6
+    assert len(steps) == strategy.n_increments(request) == 6
 
 
 def test_three_or_more_transfers_use_genetic_algorithm():

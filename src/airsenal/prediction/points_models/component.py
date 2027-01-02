@@ -105,6 +105,7 @@ class ComponentPointsModel:
             dbsession=request.dbsession,
             model=self.team_model,
         )
+        self.minutes_model.fit(root_gameweek, request.season, request.dbsession)
         logger.info("Calculating fixture score probabilities...")
         fixtures = get_fixtures_for_gameweeks(
             request.gameweeks, season=request.season, dbsession=request.dbsession

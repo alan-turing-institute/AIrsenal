@@ -12,6 +12,7 @@ from airsenal.core.caching import clear_query_caches
 from airsenal.db.engine import get_connection_string
 from airsenal.db.models import (
     Base,
+    OptimizationRun,
     PlayerPrediction,
     Transaction,
     TransferSuggestion,
@@ -135,10 +136,10 @@ def clean_generated_data(
     generated rows gone, so this deletes those and leaves the ingested data in
     place.
 
-    Every `player_prediction` and `transfer_suggestion` row is deleted, since
-    both are recomputed from the ingested data. Transactions are the squad
-    history that `airsenal db update` relies on, so `keep_team_id` protects one
-    team's rows: when it is given, only transactions belonging to other teams
+    Every `player_prediction`, `optimization_run` and `transfer_suggestion` row is
+    deleted, since they are all recomputed from the ingested data. Transactions are the
+    squad history that `airsenal db update` relies on, so `keep_team_id` protects
+    one team's rows: when it is given, only transactions belonging to other teams
     are deleted, which clears the dummy teams a replay leaves behind while
     keeping your own squad. When it is None every transaction is deleted.
 
@@ -147,7 +148,7 @@ def clean_generated_data(
     dbsession = get_session(dbsession)
 
     deleted: dict[str, int] = {}
-    for model in (PlayerPrediction, TransferSuggestion):
+    for model in (PlayerPrediction, OptimizationRun, TransferSuggestion):
         deleted[model.__tablename__] = (
             dbsession.scalar(select(func.count()).select_from(model)) or 0
         )

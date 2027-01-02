@@ -9,15 +9,17 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from airsenal.entry import chips as entry_chips
 from airsenal.game.enums import Chip
 from airsenal.optimization import chip_timing
 from airsenal.optimization import run_transfers as rt
 from airsenal.optimization.chip_timing import (
     can_field_eleven,
-    chip_gameweeks,
     decide_chips,
+    gameweeks_from_decisions,
 )
 from airsenal.optimization.moves import ChipGameweeks
+from tests.fake_chips import ChipFetcher
 
 POSITIONS = ["GKP"] * 2 + ["DEF"] * 5 + ["MID"] * 5 + ["FWD"] * 3
 CLUBS = [f"C{i:02d}" for i in range(20)]
@@ -91,6 +93,7 @@ def fixtures(monkeypatch):
     )
     monkeypatch.setattr(chip_timing, "get_max_gameweek", lambda *a, **k: 38)
     monkeypatch.setattr(chip_timing, "get_player", lambda *a, **k: _Fit())
+    monkeypatch.setattr(chip_timing, "known_absence_probability", lambda *a, **k: 0.0)
     monkeypatch.setattr(chip_timing, "get_session", lambda *a, **k: None)
     return by_gameweek
 
@@ -114,6 +117,21 @@ def test_free_hit_if_blank_leaves_fewer_than_eleven(fixtures):
     decisions = decide_chips(_squad(), ALL_CHIPS, [3, 4, 5], "tag", season="2526")
 
     assert _chips(decisions) == [None, Chip.FREE_HIT, None]
+
+
+@pytest.mark.parametrize(
+    ("probability", "chip"), [(1.0, Chip.FREE_HIT), (0.5, None), (0.0, None)]
+)
+def test_known_absences_do_not_count_towards_eleven(
+    fixtures, monkeypatch, probability, chip
+):
+    """Unless they only miss one of two fixtures in the gameweek."""
+    fixtures[4] = _blank({CLUBS[2]})
+    monkeypatch.setattr(
+        chip_timing, "known_absence_probability", lambda *a, **k: probability
+    )
+    decisions = decide_chips(_squad(), ALL_CHIPS, [4], "tag", season="2526")
+    assert _chips(decisions) == [chip]
 
 
 def test_no_chip_if_blank_leaves_full_eleven(fixtures):
@@ -171,6 +189,49 @@ def test_chip_is_played_if_others_would_expire(fixtures):
 
     # triple captain is the first choice in a normal gameweek
     assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN]
+
+
+def test_no_free_hit_straight_after_another(fixtures):
+    """A free hit in gameweek 19 rules out the second half's one in gameweek 20."""
+    for gameweek in (19, 20, 21):
+        fixtures[gameweek] = _blank({CLUBS[0], CLUBS[1]})
+
+    decisions = decide_chips(
+        _squad(), {Chip.FREE_HIT}, [19, 20, 21], "tag", season="2526"
+    )
+
+    chips = _chips(decisions)
+    assert chips[0] is Chip.FREE_HIT
+    assert chips[1] is not Chip.FREE_HIT
+    assert chips[2] is Chip.FREE_HIT
+
+
+@pytest.mark.parametrize(
+    ("doubled", "chip"),
+    [(CLUBS[:15], Chip.BENCH_BOOST), ([CLUBS[0]], Chip.TRIPLE_CAPTAIN)],
+)
+def test_new_squad_can_play_chip_in_first_gameweek(fixtures, doubled, chip):
+    fixtures[4] = _double(doubled)
+    decisions = decide_chips(
+        _squad(), ALL_CHIPS, [4, 5], "tag", season="2526", is_new_squad=True
+    )
+    assert _chips(decisions) == [chip, None]
+
+
+def test_new_squad_is_not_replaced_in_first_gameweek(fixtures):
+    fixtures[4] = fixtures[5] = _blank({CLUBS[0], CLUBS[1]})
+    decisions = decide_chips(
+        _squad(), ALL_CHIPS, [4, 5], "tag", season="2526", is_new_squad=True
+    )
+    assert _chips(decisions) == [None, Chip.FREE_HIT]
+
+
+def test_expiring_chips_with_new_squad(fixtures):
+    """There are four chips to play in three gameweeks, but two can't be first."""
+    decisions = decide_chips(
+        _squad(), ALL_CHIPS, [17, 18, 19], "tag", season="2526", is_new_squad=True
+    )
+    assert _chips(decisions) == [Chip.TRIPLE_CAPTAIN, Chip.BENCH_BOOST, Chip.FREE_HIT]
 
 
 def test_only_wildcard_expires_mid_season_before_2526(fixtures):
@@ -309,43 +370,12 @@ def test_chip_gameweeks_uses_first_gameweek_for_each_chip():
         (21, Chip.BENCH_BOOST, ""),
     ]
 
-    assert chip_gameweeks(decisions) == ChipGameweeks(wildcard=19, bench_boost=21)
+    assert gameweeks_from_decisions(decisions) == ChipGameweeks(
+        wildcard=19, bench_boost=21
+    )
 
 
 # ------------------------------------------ which chips are available
-
-
-class _Fetcher:
-    def __init__(self, names):
-        self.names = names
-
-    def get_available_chips(self, fpl_team_id=None):  # noqa: ARG002
-        return self.names
-
-
-def test_available_chips_from_api():
-    available = rt.available_chips(
-        ChipGameweeks(), 5, season="2526", fetcher=_Fetcher(["freehit", "3xc"])
-    )
-    assert available == {Chip.FREE_HIT, Chip.TRIPLE_CAPTAIN}
-
-
-def test_available_chips_unknown_api_name_raises():
-    with pytest.raises(ValueError, match="does not know"):
-        rt.available_chips(
-            ChipGameweeks(), 5, season="2526", fetcher=_Fetcher(["mystery"])
-        )
-
-
-def test_available_chips_from_chips_played():
-    chips = ChipGameweeks(played=((3, Chip.WILDCARD), (10, Chip.BENCH_BOOST)))
-
-    assert rt.available_chips(chips, 12, season="2526") == {
-        Chip.FREE_HIT,
-        Chip.TRIPLE_CAPTAIN,
-    }
-    # there is a new set of chips for the second half
-    assert rt.available_chips(chips, 20, season="2526") == ALL_CHIPS
 
 
 def test_heuristic_keeps_chips_already_played(fixtures):
@@ -358,3 +388,31 @@ def test_heuristic_keeps_chips_already_played(fixtures):
     assert decided.wildcard == -1
     assert decided.played == chips.played
     assert decided.heuristic
+
+
+@pytest.mark.parametrize(
+    ("next_gameweek", "bench_boost", "free_hit"), [(4, 4, -1), (3, -1, 4)]
+)
+def test_heuristic_plays_chip_already_active(
+    fixtures, monkeypatch, next_gameweek, bench_boost, free_hit
+):
+    """
+    Only one chip can be played per gameweek, so no other chip can be used.
+
+    It is only active in the next gameweek, not the first of a later window.
+    """
+    fixtures[4] = _blank({CLUBS[0], CLUBS[1]})
+    monkeypatch.setattr(entry_chips, "next_gameweek", lambda: next_gameweek)
+    fetcher = ChipFetcher(["freehit"], active="bboost")
+
+    decided = rt._chips_by_heuristic(
+        ChipGameweeks(heuristic=True),
+        _squad(),
+        [4, 5],
+        "tag",
+        season="2526",
+        fetcher=fetcher,
+    )
+
+    assert decided.bench_boost == bench_boost
+    assert decided.free_hit == free_hit

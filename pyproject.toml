@@ -1,6 +1,6 @@
 [project]
 name = "airsenal"
-version = "2.1.0"
+version = "2.2.0"
 description = "AI manager for Fantasy Premier League"
 authors = [
     {name = "Angus Williams", email = "anguswilliams91@gmail.com"},
@@ -85,12 +85,11 @@ addopts = """
 --strict-config
 --disable-socket
 --allow-unix-socket
--m 'not live and not slow'
+-m 'not live'
 """
 xfail_strict = true
 markers = [
   "live: makes real requests to the FPL API; deselected by default, run with -m live",
-  "slow: takes more than a couple of seconds; deselected by default, run with -m slow",
 ]
 
 [tool.ruff]
@@ -181,7 +180,7 @@ branch = true
 
 # The minimum coverage allowed. Raise it as coverage improves.
 [tool.coverage.report]
-fail_under = 65
+fail_under = 90
 
 [tool.importlinter]
 root_package = "airsenal"
@@ -199,6 +198,7 @@ layers = [
     "export",
     "ingest",
     "reporting",
+    "entry",
     "squad",
     "prediction",
     "db",
@@ -236,6 +236,13 @@ forbidden_modules = [
     "requests",
     "rich",
 ]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "The squad package does not use the FPL API"
+type = "forbidden"
+source_modules = ["airsenal.squad"]
+forbidden_modules = ["airsenal.remote"]
 allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]

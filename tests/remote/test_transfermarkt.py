@@ -5,6 +5,8 @@ These only test `_get`, including timeouts, errors and retries.
 `test_transfermarkt_parsing.py` tests getting data from the pages, using saved copies.
 """
 
+from types import SimpleNamespace
+
 import pytest
 import requests
 
@@ -126,7 +128,7 @@ def test_delay_between_requests(monkeypatch):
     season, and would be missing around 10% of players.
     """
     waits = []
-    monkeypatch.setattr(transfermarkt.time, "sleep", waits.append)
+    monkeypatch.setattr(transfermarkt, "time", SimpleNamespace(sleep=waits.append))
     monkeypatch.setattr(requests, "get", lambda *a, **k: FakeResponse())
 
     _get("https://www.transfermarkt.co.uk/anything")

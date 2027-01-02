@@ -10,7 +10,7 @@ import pytest
 from airsenal.pipeline import AIrsenalPipeline
 from airsenal.prediction.point_components import PointsConfig
 from airsenal.prediction.points_models import ComponentPointsModel
-from airsenal.prediction.run import make_predictedscore_table
+from airsenal.prediction.predict import predict_points
 
 
 def test_all_components_are_included_by_default():
@@ -42,7 +42,7 @@ def test_component_settings_are_passed_to_prediction(monkeypatch, component):
         seen.update(kwargs)
         return "tag"
 
-    monkeypatch.setattr("airsenal.pipeline.run.make_predictedscore_table", record)
+    monkeypatch.setattr("airsenal.pipeline.pipeline.predict_points", record)
 
     config = PointsConfig(**{component: False})
     pipeline = AIrsenalPipeline(points_model=ComponentPointsModel(points=config))
@@ -66,9 +66,9 @@ def test_both_config_and_components_raises():
 
 def test_gameweeks_are_required():
     """
-    `make_predictedscore_table` has no default gameweeks.
+    `predict_points` has no default gameweeks.
 
     The default is set by the pipeline, and having another here could be inconsistent.
     """
     with pytest.raises(TypeError):
-        make_predictedscore_table()  # ty: ignore[missing-argument]
+        predict_points()  # ty: ignore[missing-argument]

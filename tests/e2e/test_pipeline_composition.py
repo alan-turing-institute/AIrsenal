@@ -39,7 +39,7 @@ class RecordingSquadOptimizer:
     def __init__(self):
         self.requests = []
         self._real = GeneticSquadOptimizer(
-            GeneticAlgorithmConfig(population_size=20, generations=5, random_state=0)
+            GeneticAlgorithmConfig(population_size=20, n_generations=5, random_state=0)
         )
 
     def optimize(self, request):

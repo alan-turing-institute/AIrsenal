@@ -33,7 +33,7 @@ ILLEGAL_TRANSFER_FITNESS = -1e9
 @dataclass(frozen=True)
 class GeneticAlgorithmConfig:
     population_size: int = 100
-    generations: int = 100
+    n_generations: int = 100
     crossover_prob: float = 0.7
     mutation_prob: float = 0.3
     crossover_indpb: float = 0.5
@@ -42,9 +42,9 @@ class GeneticAlgorithmConfig:
     random_state: int | None = None
     verbose: bool = False
 
-    def scaled(self, num_iterations: int) -> "GeneticAlgorithmConfig":
+    def scaled(self, n_iterations: int) -> "GeneticAlgorithmConfig":
         """Scale the population and generations from a single number."""
-        return replace(self, population_size=num_iterations, generations=num_iterations)
+        return replace(self, population_size=n_iterations, n_generations=n_iterations)
 
 
 # Called after each generation, with the best fitness found so far.
@@ -462,7 +462,7 @@ class SquadOpt:
                 self.toolbox,
                 cxpb=config.crossover_prob,
                 mutpb=config.mutation_prob,
-                ngen=config.generations,
+                ngen=config.n_generations,
                 stats=stats,
                 halloffame=hall_of_fame,
                 verbose=config.verbose,
@@ -478,7 +478,7 @@ class SquadOpt:
             msg = (
                 f"The transfer search found no legal squad within "
                 f"{self.max_transfers} transfers of the base squad: every one of "
-                f"{config.population_size} individuals over {config.generations} "
+                f"{config.population_size} individuals over {config.n_generations} "
                 "generations broke the budget, the club limit or the transfer "
                 "limit."
             )
@@ -495,7 +495,7 @@ class SquadOpt:
         on_generation: GenerationReporter,
     ) -> None:
         """Run `eaSimple` optimisation, reporting status after each generation."""
-        for _ in range(config.generations):
+        for _ in range(config.n_generations):
             # eaSimple replaces the population in place, so each call carries on
             # from where the last one left off
             algorithms.eaSimple(
@@ -583,7 +583,7 @@ def make_new_squad(
             f"The squad search found no legal squad within "
             f"£{scoring.budget / 10}m: the "
             f"best of {ga_config.population_size} individuals over "
-            f"{ga_config.generations} generations holds {len(squad.players)} of "
+            f"{ga_config.n_generations} generations holds {len(squad.players)} of "
             f"{SQUAD_SIZE} players. Raise the budget, or widen the pool of "
             f"candidates ({opt_squad.n_available_players} players considered)."
         )

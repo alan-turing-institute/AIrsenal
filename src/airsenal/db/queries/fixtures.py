@@ -208,7 +208,7 @@ def find_fixture(
     if not fixtures:
         if verbose:
             logger.warning(
-                "No fixture with season=%s, gw=%s, team_name=%s, was_home=%s, "
+                "No fixture with season=%s, gameweek=%s, team_name=%s, was_home=%s, "
                 "other_team_name=%s, kickoff_time=%s",
                 season,
                 gameweek,
@@ -222,7 +222,7 @@ def find_fixture(
     if fixture := _pick_by_kickoff(fixtures, kickoff_time):
         return fixture
     logger.warning(
-        "No unique fixture with season=%s, gw=%s, team_name=%s, was_home=%s, "
+        "No unique fixture with season=%s, gameweek=%s, team_name=%s, was_home=%s, "
         "kickoff_time=%s",
         season,
         gameweek,

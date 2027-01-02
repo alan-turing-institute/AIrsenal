@@ -27,7 +27,7 @@ SCORE_GAMEWEEKS = [7, 8]
 
 @pytest.mark.parametrize("name", sorted(MINUTES_MODELS))
 def test_every_minutes_model_predicts_valid_distribution(pipeline_db, name):
-    model = MINUTES_MODELS[name]()
+    model = MINUTES_MODELS[name]().fit(PREDICT_FROM, SEASON, pipeline_db)
     player = pipeline_db.scalars(select(Player)).first()
     distribution = model.predict(
         MinutesRequest(
@@ -51,7 +51,7 @@ def test_every_minutes_model_can_be_scored(pipeline_db, name):
         SCORE_GAMEWEEKS, SEASON, dbsession=pipeline_db
     )
     score = score_minutes_model(
-        MINUTES_MODELS[name](),
+        MINUTES_MODELS[name]().fit(SCORE_GAMEWEEKS[0], SEASON, pipeline_db),
         player_scores,
         season=SEASON,
         dbsession=pipeline_db,
@@ -60,19 +60,37 @@ def test_every_minutes_model_can_be_scored(pipeline_db, name):
     assert math.isfinite(score.mean_absolute_error)
     assert 0.0 <= score.band_accuracy <= 1.0
     assert 0.0 <= score.impossible_fraction <= 1.0
+    assert 0.0 <= score.brier_score <= 2.0
+    assert score.root_mean_squared_error >= score.mean_absolute_error
     # a log probability is never positive
     assert score.mean_log_probability <= 0
 
 
-def test_backtest_minutes_model(pipeline_db):
+@pytest.mark.parametrize("name", sorted(MINUTES_MODELS))
+def test_backtest_minutes_model(pipeline_db, name):
     score = backtest_minutes_model(
-        MINUTES_MODELS["recent"],
+        MINUTES_MODELS[name],
         season=SEASON,
         dbsession=pipeline_db,
         gameweeks=SCORE_GAMEWEEKS,
     )
     assert score.n_observations > 0
     assert math.isfinite(score.mean_absolute_error)
+
+
+def test_backtest_predicts_from_first_gameweek_of_window(pipeline_db):
+    """As when predicting several gameweeks for real."""
+    roots = []
+
+    class Model(MINUTES_MODELS["recent"]):
+        def predict(self, request):
+            roots.append((request.root_gameweek, request.fixture_gameweek))
+            return super().predict(request)
+
+    backtest_minutes_model(
+        Model, season=SEASON, dbsession=pipeline_db, gameweeks=[6], horizon=2
+    )
+    assert set(roots) == {(6, 6), (6, 7)}
 
 
 def test_perfect_score_if_minutes_never_change(pipeline_db):

@@ -31,6 +31,7 @@ env.AIRSENAL_DB_URI = None
 env.AIRSENAL_DB_USER = None
 env.AIRSENAL_DB_PASSWORD = None
 
+from airsenal.core.caching import clear_query_caches  # noqa: E402
 from airsenal.db.models import (  # noqa: E402
     Base,
     Fixture,
@@ -112,6 +113,19 @@ def past_data_session_scope():
         raise
     finally:
         testsession.close()
+
+
+@pytest.fixture
+def empty_db():
+    """A session for a new database in memory, with every table but no rows."""
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    clear_query_caches()
+    session = sessionmaker(bind=engine)()
+    yield session
+    session.close()
+    engine.dispose()
+    clear_query_caches()
 
 
 @pytest.fixture(autouse=True)

@@ -19,7 +19,7 @@ from airsenal.db.queries.players import get_player_name
 from airsenal.db.session import session_scope
 from airsenal.game.enums import Chip
 from airsenal.optimization.plan import Plan
-from airsenal.pipeline.run import AIrsenalPipeline
+from airsenal.pipeline.pipeline import AIrsenalPipeline
 from airsenal.squad.squad import Squad
 
 logger = get_logger(__name__)
@@ -52,7 +52,7 @@ class ReplayGameweek:
     captain: str | None
     vice_captain: str | None
     free_transfers: int
-    num_transfers: str
+    n_transfers: str
     points_hit: int
     players_in: list[str]
     players_out: list[str]
@@ -193,27 +193,13 @@ def _gameweek_outcome(
     tag: str,
     gameweek: int,
     squad: Squad,
-    plan: Plan | None,
+    plan: Plan,
     season: str,
 ) -> ReplayGameweek:
     """One gameweek's row, from the squad and plan the pipeline produced."""
-    if plan is None:
-        # A squad built from scratch has no transfer plan, chip or points hit.
-        chip = None
-        points_hit = 0
-        free_transfers = 0
-        num_transfers = "0"
-        players_in: list[str] = []
-        players_out: list[str] = []
-    else:
-        outcome = plan.outcome(gameweek)
-        chip = outcome.chip
-        points_hit = outcome.points_hit
-        free_transfers = outcome.free_transfers
-        num_transfers = outcome.move.label()
-        players_in = _names(outcome.players_in)
-        players_out = _names(outcome.players_out)
-
+    outcome = plan.outcome(gameweek)
+    chip = outcome.chip
+    points_hit = outcome.points_hit
     bench_boost = chip is Chip.BENCH_BOOST
     triple_captain = chip is Chip.TRIPLE_CAPTAIN
     return ReplayGameweek(
@@ -223,11 +209,11 @@ def _gameweek_outcome(
         subs=[p.name for p in squad.players if not p.is_starting],
         captain=next((p.name for p in squad.players if p.is_captain), None),
         vice_captain=next((p.name for p in squad.players if p.is_vice_captain), None),
-        free_transfers=free_transfers,
-        num_transfers=num_transfers,
+        free_transfers=outcome.free_transfers,
+        n_transfers=outcome.move.label(),
         points_hit=points_hit,
-        players_in=players_in,
-        players_out=players_out,
+        players_in=_names(outcome.players_in),
+        players_out=_names(outcome.players_out),
         expected_points=squad.get_expected_points(
             tag, gameweek, bench_boost=bench_boost, triple_captain=triple_captain
         ),
@@ -299,7 +285,7 @@ def replay_season(pipeline: AIrsenalPipeline, replay: ReplaySettings) -> ReplayR
             gameweeks, tag, fpl_team_id, is_replay=True
         )
         outcomes.append(_gameweek_outcome(tag, gameweek, squad, plan, season))
-        chip = plan.outcomes[0].chip if plan is not None else None
+        chip = plan.outcomes[0].chip
         if chip is not None:
             # so the searches for later gameweeks know it has been used
             pipeline = pipeline.with_settings(

@@ -17,18 +17,9 @@ from airsenal.prediction.player_models import (
 )
 from airsenal.prediction.team_models import (
     DEFAULT_TEAM_MODEL,
-    TEAM_MODELS,
     build_team_model,
 )
 from airsenal.prediction.team_models.scorelines import ConwayMaxwellScorelines
-
-
-def test_registered_player_models():
-    assert sorted(PLAYER_MODELS) == ["conjugate", "constant", "numpyro", "xg"]
-
-
-def test_registered_team_models():
-    assert sorted(TEAM_MODELS) == ["constant", "extended", "neutral", "random", "xg"]
 
 
 def test_xg_is_the_default_player_model():
